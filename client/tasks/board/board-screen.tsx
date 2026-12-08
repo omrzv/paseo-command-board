@@ -20,6 +20,7 @@ import { PhoneBoard } from "./phone-board";
 import { CatchUp } from "./catch-up";
 import { PhoneAssistant } from "./assistant-panel";
 import { AgentSendContext } from "../actions/pending-answers";
+import { BoardAgentsContext } from "./slack-forward";
 import { BOARD_STRINGS } from "./strings";
 import { useBoard, type BoardLayoutHandlers } from "./use-board";
 import { TaskQuestionDialog } from "../cards/question-dialog";
@@ -102,6 +103,8 @@ function BoardContent(props: PluginScreenProps) {
       <View {...pluginRoot} style={{ flex: 1, backgroundColor: props.theme.colors.surface0 }}>
         <SearchCoverageProvider cancelled={board.searchCancelled} setCancelled={board.setSearchCancelled} cancelText={board.strings.cancelSearch} resumeText={board.strings.resumeSearch} stoppedText={board.strings.searchStopped} status={board.searchStatus} historyLoading={board.searchHistoryLoading} historyError={board.tasks.historyError} retryHistory={board.tasks.clearHistoryError} historyLoadingText={board.strings.historyLoading} historyFailedText={board.strings.historyFailed} query={board.params.query} strings={board.fullConversationSearch ? board.strings.conversationSearchCoverage : board.strings.searchCoverage} fullConversation={board.fullConversationSearch} onFullConversationChange={board.setFullConversationSearch} fullConversationLabel={board.strings.fullConversationSearch} fullConversationShortLabel={board.strings.fullConversationShort} fullConversationHint={board.strings.fullConversationHint(board.fullConversationSearch)}>
           <AgentSendContext.Provider value={send}>
+          {/* This fork: the agents a Slack message can be sent on to (the Slack card's Agent button), unfiltered. */}
+          <BoardAgentsContext.Provider value={board.tasks.byId}>
           <MenuBoundsContext.Provider value={rootRef}>
             {layout}
             {/* This fork: the To review inbox dealt one card at a time. */}
@@ -110,6 +113,7 @@ function BoardContent(props: PluginScreenProps) {
             {compact ? <PhoneAssistant board={board} theme={props.theme} /> : null}
             <TaskQuestionDialog store={board.questionDialog} paseo={board.paseo} cardById={board.cardById} submit={board.submitQuestions} compact={compact} onOpen={board.callbacks.onOpen} theme={props.theme} language={board.language} />
           </MenuBoundsContext.Provider>
+          </BoardAgentsContext.Provider>
           </AgentSendContext.Provider>
         </SearchCoverageProvider>
       </View>

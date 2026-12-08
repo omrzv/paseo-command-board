@@ -20,6 +20,8 @@ import {
 import { LinkedText } from "../cards/linked-text";
 import { todosAddRpc } from "../../../shared/todos-rpc";
 import { todosChanged } from "./todo-events";
+import { SlackAgentPicker, slackOrigin, useSlackForward } from "./slack-forward";
+import type { TaskCard } from "../model";
 
 const POLL_MS = 30_000;
 const COLLAPSED_WIDTH = 40;
@@ -91,16 +93,19 @@ export function SlackColumn(props: { theme: PluginTheme; width: number; visible:
     return () => clearTimeout(timer);
   }, [status, refresh]);
 
-  const change = useCallback((item: SlackItem, state: SlackItem["state"]) => {
-    setItems((current) => current.map((entry) => (entry.id === item.id ? { ...entry, state } : entry)));
-    void rpc.current.setState({ id: item.id, state }).catch(refresh);
+  const change = useCallback((item: SlackItem, state: SlackItem["state"], sentTo?: string) => {
+    setItems((current) => current.map((entry) => (entry.id === item.id ? { ...entry, state, ...(sentTo ? { sentTo } : {}) } : entry)));
+    void rpc.current.setState({ id: item.id, state, ...(sentTo ? { sentTo } : {}) }).catch(refresh);
   }, [refresh]);
+
+  /** This fork: the message went to one of the person's agents (the card's Agent button); it closes as Task's does, naming the agent. */
+  const sentToAgent = useCallback((item: SlackItem, agent: TaskCard) => change(item, "done", agent.title.slice(0, 200)), [change]);
 
   /** The message becomes one of My tasks, keeping what it says, its links and where it came from; the Slack item closes. */
   const makeTask = useCallback((item: SlackItem) => {
     void rpc.current.addTodo({
       title: item.title,
-      notes: `${item.from} in ${item.where}:\n${item.text}`,
+      notes: `${slackOrigin(item)}:\n${item.text}`,
       links: item.links,
       source: { kind: "slack", from: item.from, where: item.where, permalink: item.permalink, slackId: item.id, ...(item.threadTs ? { threadTs: item.threadTs } : {}), direct: item.direct === true },
     }).then(() => {
@@ -147,7 +152,7 @@ export function SlackColumn(props: { theme: PluginTheme; width: number; visible:
               {status.lastScanAt ? `Nothing waiting on you. Scanned ${formatRelative(Date.now() - status.lastScanAt, "en")} ago.` : "Scanning your DMs and mentions…"}
             </Text>
           ) : null}
-          {open.map((item) => <SlackCard key={item.id} item={item} tokens={tokens} onState={change} onMakeTask={makeTask} />)}
+          {open.map((item) => <SlackCard key={item.id} item={item} tokens={tokens} onState={change} onMakeTask={makeTask} onSentToAgent={sentToAgent} />)}
           {closed.length > 0 ? <Text style={{ marginTop: 8, fontSize: F.sm, color: tokens.foregroundMuted }}>Closed today</Text> : null}
           {closed.map((item) => <SlackCard key={item.id} item={item} tokens={tokens} onState={change} />)}
         </ScrollView>
@@ -165,10 +170,13 @@ function HeaderButton(props: { icon: string; label: string; tokens: TaskTokens; 
   );
 }
 
-function SlackCard(props: { item: SlackItem; tokens: TaskTokens; onState(item: SlackItem, state: SlackItem["state"]): void; onMakeTask?(item: SlackItem): void }) {
+function SlackCard(props: { item: SlackItem; tokens: TaskTokens; onState(item: SlackItem, state: SlackItem["state"]): void; onMakeTask?(item: SlackItem): void; onSentToAgent?(item: SlackItem, agent: TaskCard): void }) {
   const { item, tokens } = props;
   const closed = item.state !== "open";
   const [expanded, setExpanded] = useState(false);
+  // This fork: the agent picker under the buttons, open after Agent.
+  const forward = useSlackForward();
+  const [picking, setPicking] = useState(false);
   const tint = item.kind === "review" ? tokens.accent : item.kind === "question" ? tokens.status.warning : SLACK_COLOR;
   return (
     // Only the message itself toggles the card: the links, buttons and reply box below take their own presses.
@@ -199,7 +207,9 @@ function SlackCard(props: { item: SlackItem; tokens: TaskTokens; onState(item: S
       ) : null}
       {/* Wraps on a narrow column, so Done never falls off the edge. */}
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", columnGap: 6, rowGap: 5, marginTop: 2 }}>
-        {item.replied && !closed ? <Text style={{ fontSize: F.sm, color: tokens.success }}>You replied</Text> : null}
+        {item.sentTo ? (
+          <Text testID="slack-sent-to" numberOfLines={1} style={{ flexShrink: 1, fontSize: F.sm, color: tokens.success }}>{`Sent to ${item.sentTo}`}</Text>
+        ) : item.replied && !closed ? <Text style={{ fontSize: F.sm, color: tokens.success }}>You replied</Text> : null}
         <View style={{ flex: 1 }} />
         <CardButton icon="MessageSquare" label="Open in Slack" tokens={tokens} onPress={() => openLink(item.permalink)} />
         {closed ? (
@@ -208,11 +218,16 @@ function SlackCard(props: { item: SlackItem; tokens: TaskTokens; onState(item: S
           <>
             <CardButton icon="Reply" label="Reply" tokens={tokens} labelled onPress={() => setExpanded(true)} />
             {props.onMakeTask ? <CardButton icon="ListPlus" label="Task" tokens={tokens} labelled onPress={() => props.onMakeTask?.(item)} /> : null}
+            {forward && props.onSentToAgent ? <CardButton icon="Bot" label="Agent" tokens={tokens} labelled onPress={() => setPicking((was) => !was)} /> : null}
             <CardButton icon="X" label="Not a task" tokens={tokens} onPress={() => props.onState(item, "dismissed")} />
             <CardButton icon="Check" label="Done" tokens={tokens} strong onPress={() => props.onState(item, "done")} />
           </>
         )}
       </View>
+      {picking && forward && !closed ? (
+        <SlackAgentPicker item={item} tokens={tokens} tint={tint} agents={forward.agents} send={forward.send} onCancel={() => setPicking(false)}
+          onSent={(agent) => { setPicking(false); props.onSentToAgent?.(item, agent); }} />
+      ) : null}
       {expanded && item.state === "open" ? <SlackReply item={item} tokens={tokens} tint={tint} onSent={() => props.onState({ ...item, replied: true }, "done")} /> : null}
     </View>
   );
