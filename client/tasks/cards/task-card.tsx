@@ -1309,15 +1309,15 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
       </PillButton>,
     );
   }
-  const pillWrap = (inline: boolean) => (
-    <View
-      style={inline ? { flexDirection: "row", flexWrap: "wrap", columnGap: 4, rowGap: 6, flexShrink: 0, maxWidth: "100%" } : { flexDirection: "row", flexWrap: "wrap", columnGap: 4, rowGap: 6, marginTop: m.rowGap }}
-      testID="task-card-pills"
-    >
-      {pills}
-    </View>
-  );
-  let pillRow = pills.length > 0 ? pillWrap(false) : null;
+  const pillRow =
+    pills.length > 0 ? (
+      <View
+        style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 4, rowGap: 6, marginTop: m.rowGap }}
+        testID="task-card-pills"
+      >
+        {pills}
+      </View>
+    ) : null;
 
   // Footer: the timer, and the hover buttons at the far right ---------------
   // Whether there is a timer and its tone do not change with the time; the text does, in `TimerText`.
@@ -1332,10 +1332,7 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
   // A desktop card that can open, stop or be read keeps the footer even when
   // it has nothing else, so its buttons have a place to appear. A tablet's
   // buttons take a row of their own under it instead.
-  // This fork: a lean card's hover buttons take a row of their own under it, so they cover nothing (the model, the
-  // subtask counts and the times stay in view); the footer keeps its text height.
-  const leanControls = leanCards() && !compact && !TOUCH;
-  const stopSlot = (footStop || canRead || canUnread || canOpen || canUnarchive || canArchive) && !compact && !TOUCH && !leanControls;
+  const stopSlot = (footStop || canRead || canUnread || canOpen || canUnarchive || canArchive) && !compact && !TOUCH;
   // The footer is as tall as the hover buttons on a desktop card that can
   // show them, hovered or not, so the button sits inside it with the card's
   // own gaps above and below instead of overhanging the pills, and hovering
@@ -1432,48 +1429,11 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
   if (parentStop) hint("stop-options", () => strings.stopOptions);
   // On a request's divider the clock says it waits: the wait shows its length alone, the hover hint says the rest.
   const dividerWait = requestSection && !minimalSummary && timer?.tone === "warning";
-  const stackTimes = leanCards() && pills.length > 0 && !answerRow && !requestSection && !minimalSummary;
-  const leanSlot = leanControls && (footStop || canRead || canUnread || canOpen || canUnarchive || canArchive || !!timer) && !minimalSummary && !requestSection;
   const footerContent =
-    timer || stopSlot || promptNote || leanSlot ? (
+    timer || stopSlot || promptNote ? (
       <>
-        {leanSlot ? (
-          // This fork: the lean card's corner: its times, and on hover its buttons in the same fixed spot (icons when
-          // narrow), so hovering moves nothing and covers neither the model nor the subtask counts.
-          <LeanCorner hovered={showControl} times={timer && !minimalSummary ? (
-// This fork: beside the pills, the start and the length stack, so the model and thinking keep their room.
-          <View style={stackTimes ? { flexDirection: "column", alignItems: "flex-end" } : { flexDirection: "row", alignItems: "center", gap: 10 }}>
-            {started ? (
-              <View
-                style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
-                testID="task-card-started"
-                {...hintProps(hint("started", () => startHint(card, language)))}
-              >
-                <View style={{ width: iconSlot, alignItems: "center" }}>
-                  <Icon name="Clock" size={m.icon} color={muted} />
-                </View>
-                <StartText card={card} now={props.now} clock={props.clock} style={[text(m.footSize, m.footLine, muted), tabular]} />
-              </View>
-            ) : null}
-            <View
-              style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
-              testID="task-card-timer"
-              {...hintProps(hint("timer", () => (dividerWait ? waitedHint : timerHint)(card, props.now ?? Date.now(), language)))}
-            >
-              {timer.tone === "warning" ? <Icon name="Clock" size={dividerWait ? m.icon - 2 : m.icon} color={timerColor} /> : null}
-              {started ? <Icon name="Hourglass" size={m.icon} color={timerColor} /> : null}
-              {dividerWait ? (
-                <WaitText card={card} language={language} now={props.now} clock={props.clock} style={[text(11, m.footLine, timerColor), tabular]} />
-              ) : (
-                <TimerText card={card} language={language} now={props.now} clock={props.clock} style={[text(m.footSize, m.footLine, timerColor), tabular]} />
-              )}
-            </View>
-          </View>
-          ) : null} controls={footControls(buttonHeight)} minWidth={Math.round(LEAN_CORNER_WIDTH * scale)} minHeight={taskControlHeight(buttonHeight, scale)} />
-        ) : null}
-        {!leanSlot && timer && !minimalSummary ? (
-          // This fork: beside the pills, the start and the length stack, so the model and thinking keep their room.
-          <View style={stackTimes ? { flexDirection: "column", alignItems: "flex-end" } : { flexDirection: "row", alignItems: "center", gap: 10 }}>
+        {timer && !minimalSummary ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
             {started ? (
               <View
                 style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
@@ -1502,7 +1462,7 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
           </View>
         ) : null}
         {promptNote ? <Text numberOfLines={1} testID="task-search-prompt-note" style={{ flexShrink: 1, fontSize: 12, lineHeight: m.footLine, color: muted }}>{promptNote}</Text> : null}
-        {(showControl || controlLeaving) && !TOUCH && !requestSection && !leanSlot ? (
+        {(showControl || controlLeaving) && !TOUCH && !requestSection ? (
           // On web the buttons appear on hover, so they float over the ring (the card's
           // fill behind it hides what it covers) instead of taking room from the
           // row: hovering must not move anything. Native shows it all the time, in flow.
@@ -1531,14 +1491,9 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
     ) : null;
   // A request's wait shares the divider label, leaving the answer row clear.
   const dividerFoot = requestSection && !minimalSummary ? footerContent : null;
-  // This fork: the pills and the timer share one line (Opus 5.5 · High … ~1m · 5h ago), so a lane shows more cards.
-  const inlinePills = leanCards() && pillRow !== null && !!footerContent && !answerRow && !dividerFoot && !minimalSummary;
-  if (inlinePills) pillRow = null;
   const footer =
     footerContent && !answerRow && !dividerFoot ? (
-      <View style={{ flexDirection: "row", alignItems: "center", gap: FOOT_GAP, minHeight: footHeight, marginTop: m.rowGap, zIndex: footerZ, ...(inlinePills ? { flexWrap: "wrap" as const, rowGap: 6 } : null) }} testID="task-card-footer">
-        {inlinePills ? pillWrap(true) : null}
-        {inlinePills ? <View style={{ flexGrow: 1 }} /> : null}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: FOOT_GAP, minHeight: footHeight, marginTop: m.rowGap, zIndex: footerZ }} testID="task-card-footer">
         {footerContent}
       </View>
     ) : null;
@@ -1547,7 +1502,7 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
   // request's controls take that row on every card, above its divider. Stop's
   // menu opens downwards over the blocks below, so the row is raised.
   const controlRow =
-    showControl && (TOUCH || requestSection || (leanControls && !leanSlot)) ? (
+    showControl && (TOUCH || requestSection) ? (
       <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: m.rowGap, zIndex: OVERLAY_ROW_Z }} testID="task-card-control-row">
         {footControls(buttonHeight)}
       </View>
@@ -2896,23 +2851,3 @@ export function sameCardProps(prev: TaskCardViewProps, next: TaskCardViewProps):
 }
 
 export const TaskCardView = memo(TaskCardViewImpl, sameCardProps);
-
-/** This fork: room for three icon buttons in a lean card's corner. */
-const LEAN_CORNER_WIDTH = 100;
-
-/**
- * This fork: a lean card's footer corner. Its size is the larger of what it has shown (the times, the buttons), so
- * swapping the times for the buttons on hover moves nothing; the buttons fit it, as icons when it is narrow.
- */
-function LeanCorner(props: { hovered: boolean; times: ReactNode; controls: ReactNode; minWidth: number; minHeight: number }) {
-  const [box, setBox] = useState({ width: 0, height: 0 });
-  const grow = (event: LayoutChangeEvent) => {
-    const { width, height } = event.nativeEvent.layout;
-    setBox((was) => (width <= was.width && height <= was.height ? was : { width: Math.max(was.width, Math.ceil(width)), height: Math.max(was.height, Math.ceil(height)) }));
-  };
-  return (
-    <View testID="task-card-lean-corner" style={{ minWidth: Math.max(box.width, props.minWidth), minHeight: Math.max(box.height, props.minHeight), alignItems: "flex-end", justifyContent: "center", flexShrink: 0 }}>
-      {props.hovered ? <View style={{ width: Math.max(box.width, props.minWidth), alignItems: "flex-end" }}>{props.controls}</View> : <View onLayout={grow}>{props.times}</View>}
-    </View>
-  );
-}
