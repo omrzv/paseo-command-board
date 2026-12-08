@@ -31,6 +31,7 @@ import { identityColor, ProjectIcon, projectViewKey } from "./project-icon";
 import { workspaceColor } from "./workspace-color";
 import { SpinnerRing, StatusIcon, StoppedMark } from "./status-icon";
 import { UnreadIcon } from "./unread-icon";
+import { CardBoardMarks } from "./board-marks";
 import { TitleLoading } from "./title-loading";
 import { TitleUndo } from "./title-undo";
 import { useRevealedTitle } from "./title-reveal";
@@ -1046,6 +1047,8 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
       >
         {mark(shownTitle)}
       </Text>}
+      {/* This fork: the Overseer's tag and a clock while a check-back is scheduled. */}
+      {card.subagent ? null : <CardBoardMarks agentId={card.id} tokens={tokens} />}
       {hasMeta ? null : ringFor(m.titleLine)}
       <View pointerEvents="box-none" style={{ position: "absolute", right: -6, top: 0 }}>
         <TitleUndo agentId={card.id} control={props.titleUpdates} tokens={tokens} language={language} touch={compact || TOUCH} fadeColor={background} />

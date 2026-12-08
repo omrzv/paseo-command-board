@@ -8,6 +8,7 @@ import { setSubagentTimelineLoader } from "../data/subagent-timeline";
 import { conversationSearchRpc } from "../../../shared/conversation-search";
 import { setConversationSearchLoader } from "../data/search-conversations";
 import { startErrorDismissals } from "../data/error-dismissals";
+import { startCheckbacks } from "../data/checkbacks";
 
 /**
  * The Tasks code the board, its sidebar entry and its settings draw with:
@@ -27,6 +28,8 @@ export { BetterPaseoSettingsPage } from "../../settings-page";
 /** Points the data layer at this host's plugin server; returns the cleanup. */
 export function startTasksData(client: PluginClientContext): () => void {
   const stopErrorDismissals = startErrorDismissals(client);
+  // This fork: scheduled check-backs (the cards' clock) and the Overseer's id.
+  const stopCheckbacks = startCheckbacks(client);
   // Cards time the last turn from the server's record of it.
   setLastTurnLoader((agentIds) => client.rpc(lastTurnsRpc, { agentIds }).then((result) => result.turns));
   // Provider subagents (Claude's Agent tool) come from the server, which reads them off the daemon.
@@ -54,6 +57,7 @@ export function startTasksData(client: PluginClientContext): () => void {
   setConversationSearchLoader((input) => client.rpc(conversationSearchRpc, input));
   return () => {
     stopErrorDismissals();
+    stopCheckbacks();
     setLastTurnLoader(null);
     setSubagentLoader(null);
     setReadMarksLoader(null);
