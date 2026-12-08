@@ -391,6 +391,8 @@ export function registerTasksServer(
   parentOrigins: ParentOriginWatch = createParentOriginWatch(),
   unreads = createStopMarks(unreadMarksPath()),
   reviews = createStopMarks(reviewMarksPath()),
+  // This fork: agents snoozed with "Remind me" (server/checkbacks.ts) hold no pending review until their time.
+  snoozed: () => Promise<ReadonlySet<string>> = async () => new Set(),
 ): () => void {
   const errorDismissals = createErrorDismissals();
   server.handle(tasksErrorDismissalsRpc, async () => ({ entries: await errorDismissals.list() }));
@@ -551,10 +553,13 @@ export function registerTasksServer(
     return renameAgent(host, agentId, title);
   });
   server.handle(tasksProjectIconsRpc, async ({ projectIds }) => ({ icons: await readProjectIcons(host, projectIds) }));
-  server.handle(tasksReadsRpc, async () => ({
-    reads: (await reads.list()).map(({ agentId, stoppedAt }) => ({ agentId, readAt: stoppedAt })),
-    pending: (await reviews.list()).map(({ agentId, stoppedAt }) => ({ agentId, endedAt: stoppedAt })),
-  }));
+  server.handle(tasksReadsRpc, async () => {
+    const held = await snoozed().catch(() => new Set<string>());
+    return {
+      reads: (await reads.list()).map(({ agentId, stoppedAt }) => ({ agentId, readAt: stoppedAt })),
+      pending: (await reviews.list()).filter(({ agentId }) => !held.has(agentId)).map(({ agentId, stoppedAt }) => ({ agentId, endedAt: stoppedAt })),
+    };
+  });
   server.handle(tasksStopRpc, async ({ agentIds }, { paseo }) => {
     const cli = await resolveCli();
     const results: Array<{ agentId: string; ok: boolean; error: string | null }> = [];
