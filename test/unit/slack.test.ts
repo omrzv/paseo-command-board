@@ -76,6 +76,9 @@ describe("slack inbox", () => {
     expect(await readFile(path, "utf8")).toContain("xoxp-123-456");
     expect(await inbox.setState(review.id, "done")).toBe(true);
     expect((await inbox.inbox()).find((item) => item.id === review.id)!.state).toBe("done");
+    // This fork: sent on to an agent, the item keeps the agent's title.
+    expect(await inbox.setState(items[0]!.id, "done", "Fix the rollout")).toBe(true);
+    expect((await inbox.inbox()).find((item) => item.id === items[0]!.id)).toMatchObject({ state: "done", sentTo: "Fix the rollout" });
   });
 
   it("closes items the person answered: later in the DM, in the thread, or in the channel soon after", async () => {
