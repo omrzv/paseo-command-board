@@ -31,6 +31,8 @@ export const slackItemSchema = z.object({
   threadTs: z.string().optional(),
   /** A DM or group DM, not a channel. */
   direct: z.boolean().optional(),
+  /** This fork: the title of the agent the person sent the message to (the card's Agent button). */
+  sentTo: z.string().optional(),
 });
 export type SlackItem = z.output<typeof slackItemSchema>;
 
@@ -72,7 +74,7 @@ export const slackInboxRpc = defineRpc({
 
 export const slackSetStateRpc = defineRpc({
   name: "slack.set-state",
-  input: z.object({ id: z.string().min(1), state: z.enum(["open", "done", "dismissed"]) }),
+  input: z.object({ id: z.string().min(1), state: z.enum(["open", "done", "dismissed"]), /** This fork: the agent it went to, kept on the item. */ sentTo: z.string().min(1).max(200).optional() }),
   output: z.object({ ok: z.boolean() }),
 });
 
