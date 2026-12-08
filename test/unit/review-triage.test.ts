@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { OLDER_AFTER_MS, reviewSection, triageReview, withReviewInbox } from "../../client/tasks/board/review-triage";
+import { sampleCards } from "../../client/tasks/sample-cards";
+import { LANE_ORDER, type LaneModel, type TaskCard } from "../../client/tasks/model";
+import type { Ask, AskKind } from "../../shared/asks";
+
+const NOW = Date.parse("2026-12-08T12:00:00Z");
+const base = sampleCards(NOW).find((card) => card.lane === "review" && !card.parent)!;
+
+function card(id: string, kind: AskKind | null, project: string, minutesAgo = 10, extra: Partial<TaskCard> = {}): TaskCard {
+  const ask: Ask | null = kind ? { agentId: id, kind, ask: id, context: null, decisions: [], links: [], source: "agent", at: NOW - minutesAgo * 60_000 } : null;
+  return {
+    ...base, id, parent: null, subagent: undefined, status: "unread", lane: "review", ask,
+    location: { ...base.location, projectId: project, projectName: project },
+    timing: { ...base.timing, updatedAt: new Date(NOW - minutesAgo * 60_000).toISOString() },
+    ...extra,
+  } as TaskCard;
+}
+
+describe("the To review inbox", () => {
+  it("sorts cards by what the person has to do", () => {
+    expect(reviewSection(card("a", "decision", "p"), NOW)).toBe("decide");
+    expect(reviewSection(card("a", "action", "p"), NOW)).toBe("do");
+    expect(reviewSection(card("a", "review", "p"), NOW)).toBe("check");
+    expect(reviewSection(card("a", null, "p"), NOW)).toBe("check");
+    expect(reviewSection(card("a", "done", "p"), NOW)).toBe("update");
+    expect(reviewSection(card("a", "review", "p", 1, { status: "failed" }), NOW)).toBe("do");
+    expect(reviewSection(card("a", "decision", "p", OLDER_AFTER_MS / 60_000 + 5), NOW)).toBe("older");
+  });
+
+  it("orders sections, keeps a project's cards together under one header, and folds updates and older cards", () => {
+    const cards = [
+      card("check-1", "review", "web", 5),
+      card("update-1", "done", "web", 1),
+      card("decide-api-1", "decision", "api", 30),
+      card("decide-web", "decision", "web", 2),
+      card("decide-api-2", "decision", "api", 3),
+      card("old", "action", "web", 5 * 24 * 60),
+    ];
+    const closed = triageReview(cards, NOW, { update: false, older: false });
+    // Projects in the order of their most pressing (here newest) card.
+    expect(closed.cards.map((c) => c.id)).toEqual(["decide-web", "decide-api-2", "decide-api-1", "check-1"]);
+    expect(closed.folds).toMatchObject({ update: 1, older: 1 });
+    expect(closed.triage["decide-web"]).toEqual({ section: "decide", sectionStart: true, sectionCount: 3, stack: null });
+    expect(closed.triage["decide-api-2"]).toEqual({ section: "decide", sectionStart: false, sectionCount: 3, stack: { key: "api", name: "api", count: 2, start: true, end: false } });
+    expect(closed.triage["decide-api-1"]).toMatchObject({ sectionStart: false, stack: { start: false, end: true } });
+    expect(closed.triage["check-1"]).toMatchObject({ section: "check", sectionStart: true, stack: null });
+    // The same card objects: memoized cards keep their render.
+    expect(closed.cards[3]).toBe(cards[0]);
+    const open = triageReview(cards, NOW, { update: true, older: true });
+    expect(open.cards.map((c) => c.id).slice(-2)).toEqual(["update-1", "old"]);
+  });
+
+  it("leaves a sorted board as it is, and counts Older from the board's latest activity", () => {
+    const lanes = Object.fromEntries(LANE_ORDER.map((id) => [id, { id, cards: [], hasMore: false, loading: false }])) as unknown as Record<(typeof LANE_ORDER)[number], LaneModel>;
+    lanes.review = { ...lanes.review, cards: [card("a", "decision", "p", 5 * 24 * 60), card("b", "review", "p", 5 * 24 * 60 + 10)] };
+    expect(withReviewInbox(lanes, true, NOW, { update: false, older: false })).toBe(lanes);
+    // Five days quiet: the newest card is the reference, so nothing folds.
+    const inbox = withReviewInbox(lanes, false, NOW, { update: false, older: false });
+    expect(inbox.review.cards.map((c) => c.id)).toEqual(["a", "b"]);
+    expect(inbox.review.reviewFolds).toMatchObject({ update: 0, older: 0 });
+  });
+});
