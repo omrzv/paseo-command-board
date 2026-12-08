@@ -12,6 +12,8 @@ import { TeamColumn } from "./team-column";
 import { sideColumnWidth } from "./side-columns";
 import { TodayStrip } from "./today-strip";
 import { useOverseerSelect } from "./overseer-button";
+import { useAutoOpenWaiting } from "./auto-open-waiting";
+import { useOverseerId } from "../data/checkbacks";
 import { AssistantColumn, TabletAssistantFab } from "./assistant-panel";
 import { PeopleRail, readPeopleHidden, writePeopleHidden } from "./people-rail";
 import { ReviewCell, ReviewFoldRow } from "./review-inbox";
@@ -525,6 +527,8 @@ export function DesktopBoard(props: {
   );
   // This fork: the toolbar's Overseer button shows the Overseer's card, as a click does.
   useOverseerSelect(board.cardById, showCard);
+  // This fork: a card that starts waiting on you opens in the details by itself.
+  useAutoOpenWaiting(board.lanes, showCard, useOverseerId());
   const callbacks = useMemo<CardCallbacks>(() => ({ ...board.callbacks, onSelect: showCard }), [board.callbacks, showCard]);
 
   // A click or tap on the lanes that no card, button or list takes: the lanes'
