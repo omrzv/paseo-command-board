@@ -42,6 +42,11 @@ import { registerReplyImagesServer } from "./server/reply-images";
 import { createKeyStore, registerKeysServer } from "./server/keys";
 import { createCalendar, registerCalendarServer } from "./server/calendar";
 import { registerTeamServer } from "./server/team";
+import { createStopMarks, readMarksPath, reviewMarksPath } from "./server/tasks/stop-marks";
+import { createCheckbackStore, createPaseoKeeper, registerCheckbacksServer } from "./server/checkbacks";
+import { createOverseer, registerOverseerServer } from "./server/overseer";
+import { overseerTools } from "./server/overseer-tools";
+import { registerBoardTools } from "./server/board-tools";
 import { launches } from "./server/open-path";
 import { createProjectRootsCache, findBesideCwd, type ProjectRootsProvider } from "./server/beside-path";
 import { EditorUnavailableError, installedEditors } from "./server/editor-target";
@@ -239,7 +244,11 @@ export default function contribute(server: PluginServerContext) {
   });
   server.handle(openTerminalRpc, () => openSystemTerminal(updateCommand()));
   // The Tasks board's settings and its stop RPCs.
-  const stopTasksServer = registerTasksServer(server);
+  // This fork: the read and review marks are shared with the check-backs, so neither store overwrites the other's file.
+  const reads = createStopMarks(readMarksPath());
+  const reviews = createStopMarks(reviewMarksPath());
+  const checkbacks = createCheckbackStore();
+  const stopTasksServer = registerTasksServer(server, undefined, undefined, undefined, reads, undefined, undefined, undefined, reviews, () => checkbacks.snoozed());
   // Timeline translation RPCs and settings.
   registerTimelineTranslation(server);
   // Each turn's token usage, kept on disk for the turn details.
@@ -253,6 +262,12 @@ export default function contribute(server: PluginServerContext) {
   void keyStore.relabel().catch(() => undefined);
   registerCalendarServer(server, createCalendar({ keys: keyStore }));
   registerTeamServer(server);
+  // This fork: check-backs (scheduled messages and "Remind me"), the Overseer, and the agent tools both attach at session open.
+  const keeper = createPaseoKeeper();
+  const stopCheckbacks = registerCheckbacksServer(server, { store: checkbacks, reads, reviews, keeper });
+  const overseer = createOverseer();
+  registerOverseerServer(server, overseer, keeper);
+  registerBoardTools(server, { checkbacks, keeper, overseerTools: overseerTools({ overseer, checkbacks, reviews, reads }) });
 
   server.handle(homeDirectoryRpc, () => ({ home: homedir() }));
   server.handle(installedEditorsRpc, async () => ({ apps: await installedEditors() }));
@@ -437,5 +452,5 @@ export default function contribute(server: PluginServerContext) {
 
   // The highlighter and its cache sit at module scope on purpose, shared by
   // every contribution, so a single teardown must not dispose them.
-  return () => { stopAutomaticUpdateCheck(); stopTasksServer(); };
+  return () => { stopAutomaticUpdateCheck(); stopTasksServer(); stopCheckbacks(); };
 }

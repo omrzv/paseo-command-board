@@ -8,6 +8,7 @@ import { useCodexProvider } from "../../state/provider-family";
 import { Icon, ScrollView as SheetScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { revealPathRpc } from "../../../shared/file-rpc";
 import { insightsRefreshRpc } from "../../../shared/insights-rpc";
+import { CheckbackReadContext, CheckbackSection } from "./checkback-section";
 import { copyOpenerFallback, fileOpenError } from "../../i18n/file-open-error";
 import { PathContext } from "../../ui/path-text";
 import { pathRootsFor } from "../../paths/format-path";
@@ -333,7 +334,8 @@ export function TaskDetailCards(props: TaskDetailCardsProps) {
       .catch((error: unknown) => fail(error instanceof Error ? error.message : String(error)));
   }, []);
   const paths = useMemo(() => ({ roots: pathRootsFor({ cwd }), cwd, home, mode, reveal: onRevealPath }), [cwd, home, mode, onRevealPath]);
-  return <NoComposerContext.Provider value><PathContext.Provider value={paths}><TaskDetailContent {...props} /></PathContext.Provider></NoComposerContext.Provider>;
+  // This fork: Done for the check-backs' "Remind me" (`checkback-section.tsx`).
+  return <NoComposerContext.Provider value><PathContext.Provider value={paths}><CheckbackReadContext.Provider value={props.markRead ?? null}><TaskDetailContent {...props} /></CheckbackReadContext.Provider></PathContext.Provider></NoComposerContext.Provider>;
 }
 
 function TaskDetailContent(given: TaskDetailCardsProps) {
@@ -815,8 +817,13 @@ function InsightRefresh(props: { agentId: string; tokens: TaskTokens; language: 
   );
 }
 
-/** The model's two sentences on the task, under the header: what it is, and where it stands. */
+/** This fork: the summary, then the task's check-backs (`checkback-section.tsx`). */
 function InsightSummary(props: { card: TaskCard; tokens: TaskTokens; m: Metrics; language: TasksLanguage; shortScreen?: boolean }) {
+  return <><InsightSummaryText {...props} /><CheckbackSection card={props.card} tokens={props.tokens} padH={props.m.padH} /></>;
+}
+
+/** The model's two sentences on the task, under the header: what it is, and where it stands. */
+function InsightSummaryText(props: { card: TaskCard; tokens: TaskTokens; m: Metrics; language: TasksLanguage; shortScreen?: boolean }) {
   const insight = props.card.insight;
   const [expanded, setExpanded] = useState(false);
   if (!insight?.summary) return null;
