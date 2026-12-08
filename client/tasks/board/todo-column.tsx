@@ -38,7 +38,7 @@ function dueLabel(due: string, today: string, tomorrow: string): string {
 /** The phone's full-screen column. */
 const FILL = { flex: 1, minHeight: 0, paddingLeft: 12, paddingRight: 4, paddingTop: 4 } as const;
 
-export function TodoColumn(props: { theme: PluginTheme; width: number; visible: boolean; /** The phone: the whole screen, never collapsed. */ fill?: boolean; onShown?(shown: boolean): void; paseo?: PaseoApi; onOpenAgent?(agentId: string): void; onOpenWorkspace?(workspaceId: string): void }) {
+export function TodoColumn(props: { theme: PluginTheme; width: number; visible: boolean; /** The phone: the whole screen, never collapsed. */ fill?: boolean; onShown?(shown: boolean): void; paseo?: PaseoApi; onOpenAgent?(agentId: string): void; onOpenWorkspace?(workspaceId: string): void; /** Hears the open and due-or-late counts. */ onCounts?(open: number, urgent: number): void; /** Hides Slack, My tasks and Team at once. */ onHideAll?(): void }) {
   const [newWorkspace, setNewWorkspace] = useState(false);
   const tokens = taskTokens(props.theme);
   const listNow = useRpc(todosListRpc);
@@ -119,6 +119,10 @@ export function TodoColumn(props: { theme: PluginTheme; width: number; visible: 
   const onShown = props.onShown;
   useEffect(() => { onShown?.(shown); }, [shown, onShown]);
   useEffect(() => () => onShown?.(false), [onShown]);
+  const onCounts = props.onCounts;
+  const openCount = todos ? todos.filter((todo) => !todo.done).length : 0;
+  const urgentCount = todos ? todos.filter((todo) => !todo.done && todo.due !== null && todo.due <= localDay(0)).length : 0;
+  useEffect(() => { onCounts?.(openCount, urgentCount); }, [openCount, urgentCount, onCounts]);
   if (todos === null) return null;
   const today = localDay(0);
   const tomorrow = localDay(1);
@@ -148,6 +152,12 @@ export function TodoColumn(props: { theme: PluginTheme; width: number; visible: 
             style={{ height: 26, paddingHorizontal: 8, borderRadius: 6, flexDirection: "row", alignItems: "center", gap: 4, borderWidth: 1, borderColor: tokens.card.border }}>
             <Icon name="FolderPlus" size={13} color={tokens.accentText} />
             <Text style={{ fontSize: F.sm, fontWeight: "600", color: tokens.foreground }}>Workspace</Text>
+          </Pressable>
+        ) : null}
+        {props.onHideAll && !props.fill ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Hide Slack, My tasks and Team" testID="people-hide" onPress={props.onHideAll} hitSlop={4}
+            style={{ width: 28, height: 28, borderRadius: 6, alignItems: "center", justifyContent: "center" }}>
+            <Icon name="ChevronsLeft" size={15} color={tokens.foregroundMuted} />
           </Pressable>
         ) : null}
         {props.fill ? null : (
