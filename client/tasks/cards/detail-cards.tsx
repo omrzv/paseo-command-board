@@ -54,6 +54,9 @@ import { LinkedText } from "./linked-text";
 import { replyDrafts } from "./reply-drafts";
 import { workspaceColor } from "./workspace-color";
 import { AskCard } from "./ask-card";
+// This fork: the reply box's dictate button.
+import { DictateButton, useDictation } from "./dictate-button";
+import { insertAtCaret } from "./dictation";
 import { SheetFoot, SheetScrollRoom, useAfterSheetMotion } from "../sheet-motion";
 import { modeIcon, THINKING_ICON } from "./mode-icons";
 import { BrandMark } from "./brand-mark";
@@ -944,6 +947,30 @@ export function ReplyBox(props: { onReply(text: string, images: ReplyImage[]): P
   const [focused, setFocused] = useState(false);
   const [height, setHeight] = useState(44);
   const input = useRef<unknown>(null);
+  // This fork: dictation. The caret is remembered as it moves (pressing the
+  // button takes the focus away), and the transcript goes in there.
+  const selection = useRef<{ start: number; end: number } | null>(null);
+  const caretAfterDictation = useRef<number | null>(null);
+  const dictation = useDictation({
+    zh,
+    onText: (spoken) => {
+      touched.current = true;
+      setText((current) => {
+        const next = insertAtCaret(current, selection.current, spoken);
+        selection.current = { start: next.caret, end: next.caret };
+        caretAfterDictation.current = next.caret;
+        return next.text;
+      });
+    },
+  });
+  useEffect(() => {
+    const caret = caretAfterDictation.current;
+    if (caret === null) return;
+    caretAfterDictation.current = null;
+    const node = input.current as { focus?(): void; setSelectionRange?(start: number, end: number): void } | null;
+    node?.focus?.();
+    node?.setSelectionRange?.(caret, caret);
+  }, [text]);
   useEffect(() => {
     if (Platform.OS !== "web") return;
     const node = input.current as { addEventListener?(type: string, listener: (event: Event) => void): void; removeEventListener?(type: string, listener: (event: Event) => void): void } | null;
@@ -976,8 +1003,13 @@ export function ReplyBox(props: { onReply(text: string, images: ReplyImage[]): P
   const empty = text.trim().length === 0 && images.length === 0;
   const tint = withAlpha(tokens.accent, tokens.isDark ? 0.12 : 0.06);
   // On a short screen the box is one line until you click into it or it holds a draft.
-  const slim = props.shortScreen === true && !focused && empty;
+  // This fork: nor while dictating (pressing the button takes the focus), so the button stays.
+  const slim = props.shortScreen === true && !focused && empty && dictation.state.phase === "idle";
   const tallest = props.shortScreen ? 120 : 200;
+  // This fork: the dictate button sits over Send, so the input is as tall as the two together.
+  const dictate = dictation.supported && !slim;
+  const inputFloor = dictate ? DICTATE_HEIGHT + 4 + 40 : 44;
+  const dictationError = dictation.state.phase === "idle" ? dictation.state.error : undefined;
   return (
     <View testID="detail-reply" style={{ marginTop: props.docked ? 0 : 10, marginHorizontal: props.docked ? 10 : 6, marginBottom: props.docked ? (props.shortScreen ? 6 : 8) : 0, padding: props.shortScreen ? 6 : 8, gap: props.shortScreen ? 4 : 6, borderRadius: 12, borderWidth: focused ? 2 : 1.5, borderColor: focused ? tokens.accent : withAlpha(tokens.accent, 0.6), backgroundColor: tint }}>
       {slim ? null : <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -1008,6 +1040,7 @@ export function ReplyBox(props: { onReply(text: string, images: ReplyImage[]): P
           multiline
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
+          onSelectionChange={(event) => { selection.current = event.nativeEvent.selection; }}
           placeholder={props.placeholder ?? (zh ? "写下你的回复…" : "Write your reply…")}
           placeholderTextColor={tokens.foregroundMuted}
           onContentSizeChange={(event) => setHeight(Math.min(200, Math.max(44, Math.ceil(event.nativeEvent.contentSize.height))))}
@@ -1018,8 +1051,10 @@ export function ReplyBox(props: { onReply(text: string, images: ReplyImage[]): P
               send();
             }
           } : undefined}
-          style={{ flex: 1, minHeight: slim ? 36 : 44, height: slim ? 36 : Math.min(height, tallest), paddingHorizontal: 10, paddingVertical: slim ? 8 : 10, borderRadius: 8, backgroundColor: tokens.card.background, fontSize: F.base, color: tokens.foreground, outlineStyle: "none" } as unknown as TextStyle}
+          style={{ flex: 1, minHeight: slim ? 36 : inputFloor, height: slim ? 36 : Math.max(inputFloor, Math.min(height, tallest)), paddingHorizontal: 10, paddingVertical: slim ? 8 : 10, borderRadius: 8, backgroundColor: tokens.card.background, fontSize: F.base, color: tokens.foreground, outlineStyle: "none" } as unknown as TextStyle}
         />
+        <View style={{ gap: 4 }}>
+        {dictate ? <DictateButton dictation={dictation} tokens={tokens} zh={zh} height={DICTATE_HEIGHT} disabled={sending} /> : null}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={zh ? "发送" : "Send"}
@@ -1032,10 +1067,17 @@ export function ReplyBox(props: { onReply(text: string, images: ReplyImage[]): P
           <Icon name={sending ? "Loader" : "SendHorizontal"} size={15} color="#ffffff" />
           <Text style={{ fontSize: F.sm, fontWeight: "700", color: "#ffffff" }}>{zh ? "发送" : "Send"}</Text>
         </Pressable>
+        </View>
       </View>
+      {dictate && dictationError ? (
+        <Text testID="detail-reply-dictate-error" numberOfLines={1} style={{ fontSize: F.sm, color: tokens.danger }}>{dictationError}</Text>
+      ) : null}
     </View>
   );
 }
+
+/** This fork: the dictate button's height, over the 40-point Send. */
+const DICTATE_HEIGHT = 28;
 
 type Inner = TaskDetailCardsProps & { m: Metrics; tokens: TaskTokens; now: number; time: TimeSource; gutter?: number };
 
