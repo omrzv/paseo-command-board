@@ -32,6 +32,8 @@ export const ASSISTANT_TOOL_NAMES = [
   "board_todo_add",
   "board_todo_done",
   "board_outbox",
+  // This fork: its memory (`server/assistant-memory.ts`); written silently, so never a prompt.
+  "board_memory",
 ] as const;
 
 /** Claude's `allowedTools` entries for them. */

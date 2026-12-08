@@ -349,8 +349,11 @@ export function isUndrawnRow(item: AgentTimelineItem): boolean {
   if (item.type === "plugin") return true;
   if (item.type === "reasoning") return !item.text.trim();
   if (item.type !== "tool_call") return false;
-  return DROPPED_TOOLS.has(toolName(item)) || TODO_TOOLS.has(toolName(item)) || isUndrawnCall(item);
+  return DROPPED_TOOLS.has(toolName(item)) || TODO_TOOLS.has(toolName(item)) || isSilentTool(toolName(item)) || isUndrawnCall(item);
 }
+
+/** This fork: the Assistant keeps its memory in the background (`server/assistant-memory.ts`); its chat never shows it. */
+const isSilentTool = (name: string) => name === "board_memory" || name.endsWith("_board_memory");
 
 /** A thought or a tool call: what folds into a run. Plans and turn triggers stand on their own. */
 function isStep(item: AgentTimelineItem): boolean {
