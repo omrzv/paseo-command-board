@@ -8,7 +8,8 @@ import { TITLE_GENERATION_SETTINGS } from "../../../shared/title-generation";
 import { useToast } from "@getpaseo/plugin/client/ui";
 import type { PaseoApi } from "@getpaseo/client";
 import { useOverseerId } from "../data/checkbacks";
-import { withoutCard } from "./without-card";
+import { withoutCard, withoutHiddenReview } from "./without-card";
+import { isHiddenFromReview, useReviewHiddenVersion } from "../actions/review-hidden";
 import { dismissAsk } from "../actions/ask-dismissals";
 import { DEFAULT_TASKS_SETTINGS, TASKS_SETTINGS, effectiveCard, type CardSettings, type LaneWidth, type TasksSettings } from "../../../shared/tasks-settings";
 import { permissionButtons, respondToPermission, useArchiveControl, useReadControl, useStopControl, useUnarchiveControl, useUnreadControl, type ArchiveControl, type PermissionButton, type ReadControl, type StopControl, type UnarchiveControl, type UnreadControl } from "../actions";
@@ -422,7 +423,8 @@ export function useBoard(
   const compareNames = useMemo(() => nameCompare(language), [language]);
   // This fork: the Assistant lives in its own panel, not in the lanes (its card still opens in the details).
   const assistantId = useOverseerId();
-  const shown = useMemo(() => withoutCard(filtered, assistantId), [filtered, assistantId]);
+  const hiddenVersion = useReviewHiddenVersion();
+  const shown = useMemo(() => withoutHiddenReview(withoutCard(filtered, assistantId), (card) => isHiddenFromReview(card)), [filtered, assistantId, hiddenVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   const sorted = useMemo(() => sortLaneCards(shown, sort, Date.now(), compareNames), [shown, sort, compareNames]);
   // A lane whose cards and paging held keeps its identity, so it skips its render when another lane changes.
   // This fork: To review as an inbox, its updates and older cards folded until opened.

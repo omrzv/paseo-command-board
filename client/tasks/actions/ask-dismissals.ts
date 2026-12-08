@@ -7,22 +7,10 @@ import { useSyncExternalStore } from "react";
 const hidden = new Map<string, number>();
 const listeners = new Set<() => void>();
 let remote: ((agentId: string) => Promise<unknown>) | null = null;
-let markDone: ((agentId: string) => void) | null = null;
 const notify = () => { for (const listener of [...listeners]) listener(); };
 
 export function setAskDismisser(next: ((agentId: string) => Promise<unknown>) | null): void {
   remote = next;
-}
-
-/** The board's Done for an agent, set while a board is open: the ask's × settles the whole card (you answered in its chat). */
-export function setAskDone(next: ((agentId: string) => void) | null): void {
-  markDone = next;
-}
-
-/** × on an ask: it is handled, so the card is Done as well. */
-export function closeAsk(agentId: string, at: number): void {
-  dismissAsk(agentId, at);
-  markDone?.(agentId);
 }
 
 export function dismissAsk(agentId: string, at: number): void {
@@ -47,6 +35,5 @@ export function useAskDismissed(agentId: string, at: number): boolean {
 export function resetAskDismissalsForTests(): void {
   hidden.clear();
   remote = null;
-  markDone = null;
   notify();
 }

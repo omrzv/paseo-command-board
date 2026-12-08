@@ -32,12 +32,12 @@ export function ReviewCell(props: { card: TaskCard; triage: ReviewTriage | undef
   const tokens = taskTokens(props.theme);
   const section = SECTION[triage.section];
   const stack = triage.stack;
-  // This fork: an update needs nothing: × clears it (the same as Done).
+  // This fork: an update needs nothing: × takes it out of view (not Done) until it has something newer.
   const clear = triage.section === "update" && props.onClear ? props.onClear : null;
   const card = clear ? (
     <View>
       {props.children}
-      <Pressable accessibilityRole="button" accessibilityLabel={props.language === "zh" ? "清除" : "Clear"} testID="review-clear" onPress={() => clear(props.card)} hitSlop={6}
+      <Pressable accessibilityRole="button" accessibilityLabel={props.language === "zh" ? "从视图中移除" : "Remove from view"} testID="review-clear" onPress={() => clear(props.card)} hitSlop={6}
         style={{ position: "absolute", top: 6, right: 6, width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: tokens.card.background, borderWidth: 1, borderColor: tokens.card.border }}>
         <Icon name="X" size={12} color={tokens.foregroundMuted} />
       </Pressable>
