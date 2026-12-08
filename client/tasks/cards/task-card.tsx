@@ -1433,10 +1433,45 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
   // On a request's divider the clock says it waits: the wait shows its length alone, the hover hint says the rest.
   const dividerWait = requestSection && !minimalSummary && timer?.tone === "warning";
   const stackTimes = leanCards() && pills.length > 0 && !answerRow && !requestSection && !minimalSummary;
+  const leanSlot = leanControls && (footStop || canRead || canUnread || canOpen || canUnarchive || canArchive || !!timer) && !minimalSummary && !requestSection;
   const footerContent =
-    timer || stopSlot || promptNote ? (
+    timer || stopSlot || promptNote || leanSlot ? (
       <>
-        {timer && !minimalSummary ? (
+        {leanSlot ? (
+          // This fork: the lean card's corner: its times, and on hover its buttons in the same fixed spot (icons when
+          // narrow), so hovering moves nothing and covers neither the model nor the subtask counts.
+          <LeanCorner hovered={showControl} times={timer && !minimalSummary ? (
+// This fork: beside the pills, the start and the length stack, so the model and thinking keep their room.
+          <View style={stackTimes ? { flexDirection: "column", alignItems: "flex-end" } : { flexDirection: "row", alignItems: "center", gap: 10 }}>
+            {started ? (
+              <View
+                style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+                testID="task-card-started"
+                {...hintProps(hint("started", () => startHint(card, language)))}
+              >
+                <View style={{ width: iconSlot, alignItems: "center" }}>
+                  <Icon name="Clock" size={m.icon} color={muted} />
+                </View>
+                <StartText card={card} now={props.now} clock={props.clock} style={[text(m.footSize, m.footLine, muted), tabular]} />
+              </View>
+            ) : null}
+            <View
+              style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+              testID="task-card-timer"
+              {...hintProps(hint("timer", () => (dividerWait ? waitedHint : timerHint)(card, props.now ?? Date.now(), language)))}
+            >
+              {timer.tone === "warning" ? <Icon name="Clock" size={dividerWait ? m.icon - 2 : m.icon} color={timerColor} /> : null}
+              {started ? <Icon name="Hourglass" size={m.icon} color={timerColor} /> : null}
+              {dividerWait ? (
+                <WaitText card={card} language={language} now={props.now} clock={props.clock} style={[text(11, m.footLine, timerColor), tabular]} />
+              ) : (
+                <TimerText card={card} language={language} now={props.now} clock={props.clock} style={[text(m.footSize, m.footLine, timerColor), tabular]} />
+              )}
+            </View>
+          </View>
+          ) : null} controls={footControls(buttonHeight)} minWidth={Math.round(LEAN_CORNER_WIDTH * scale)} minHeight={taskControlHeight(buttonHeight, scale)} />
+        ) : null}
+        {!leanSlot && timer && !minimalSummary ? (
           // This fork: beside the pills, the start and the length stack, so the model and thinking keep their room.
           <View style={stackTimes ? { flexDirection: "column", alignItems: "flex-end" } : { flexDirection: "row", alignItems: "center", gap: 10 }}>
             {started ? (
@@ -1467,7 +1502,7 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
           </View>
         ) : null}
         {promptNote ? <Text numberOfLines={1} testID="task-search-prompt-note" style={{ flexShrink: 1, fontSize: 12, lineHeight: m.footLine, color: muted }}>{promptNote}</Text> : null}
-        {(showControl || controlLeaving) && !TOUCH && !requestSection && !leanControls ? (
+        {(showControl || controlLeaving) && !TOUCH && !requestSection && !leanSlot ? (
           // On web the buttons appear on hover, so they float over the ring (the card's
           // fill behind it hides what it covers) instead of taking room from the
           // row: hovering must not move anything. Native shows it all the time, in flow.
@@ -1512,7 +1547,7 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
   // request's controls take that row on every card, above its divider. Stop's
   // menu opens downwards over the blocks below, so the row is raised.
   const controlRow =
-    showControl && (TOUCH || requestSection || leanControls) ? (
+    showControl && (TOUCH || requestSection || (leanControls && !leanSlot)) ? (
       <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: m.rowGap, zIndex: OVERLAY_ROW_Z }} testID="task-card-control-row">
         {footControls(buttonHeight)}
       </View>
@@ -2861,3 +2896,23 @@ export function sameCardProps(prev: TaskCardViewProps, next: TaskCardViewProps):
 }
 
 export const TaskCardView = memo(TaskCardViewImpl, sameCardProps);
+
+/** This fork: room for three icon buttons in a lean card's corner. */
+const LEAN_CORNER_WIDTH = 100;
+
+/**
+ * This fork: a lean card's footer corner. Its size is the larger of what it has shown (the times, the buttons), so
+ * swapping the times for the buttons on hover moves nothing; the buttons fit it, as icons when it is narrow.
+ */
+function LeanCorner(props: { hovered: boolean; times: ReactNode; controls: ReactNode; minWidth: number; minHeight: number }) {
+  const [box, setBox] = useState({ width: 0, height: 0 });
+  const grow = (event: LayoutChangeEvent) => {
+    const { width, height } = event.nativeEvent.layout;
+    setBox((was) => (width <= was.width && height <= was.height ? was : { width: Math.max(was.width, Math.ceil(width)), height: Math.max(was.height, Math.ceil(height)) }));
+  };
+  return (
+    <View testID="task-card-lean-corner" style={{ minWidth: Math.max(box.width, props.minWidth), minHeight: Math.max(box.height, props.minHeight), alignItems: "flex-end", justifyContent: "center", flexShrink: 0 }}>
+      {props.hovered ? <View style={{ width: Math.max(box.width, props.minWidth), alignItems: "flex-end" }}>{props.controls}</View> : <View onLayout={grow}>{props.times}</View>}
+    </View>
+  );
+}
