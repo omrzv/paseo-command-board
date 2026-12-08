@@ -1332,7 +1332,10 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
   // A desktop card that can open, stop or be read keeps the footer even when
   // it has nothing else, so its buttons have a place to appear. A tablet's
   // buttons take a row of their own under it instead.
-  const stopSlot = (footStop || canRead || canUnread || canOpen || canUnarchive || canArchive) && !compact && !TOUCH;
+  // This fork: a lean card's hover buttons take a row of their own under it, so they cover nothing (the model, the
+  // subtask counts and the times stay in view); the footer keeps its text height.
+  const leanControls = leanCards() && !compact && !TOUCH;
+  const stopSlot = (footStop || canRead || canUnread || canOpen || canUnarchive || canArchive) && !compact && !TOUCH && !leanControls;
   // The footer is as tall as the hover buttons on a desktop card that can
   // show them, hovered or not, so the button sits inside it with the card's
   // own gaps above and below instead of overhanging the pills, and hovering
@@ -1464,7 +1467,7 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
           </View>
         ) : null}
         {promptNote ? <Text numberOfLines={1} testID="task-search-prompt-note" style={{ flexShrink: 1, fontSize: 12, lineHeight: m.footLine, color: muted }}>{promptNote}</Text> : null}
-        {(showControl || controlLeaving) && !TOUCH && !requestSection ? (
+        {(showControl || controlLeaving) && !TOUCH && !requestSection && !leanControls ? (
           // On web the buttons appear on hover, so they float over the ring (the card's
           // fill behind it hides what it covers) instead of taking room from the
           // row: hovering must not move anything. Native shows it all the time, in flow.
@@ -1474,9 +1477,7 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
             style={[
               {
                 position: "absolute",
-                // This fork: beside the pills, the buttons cover only their own width at the right, so the model and the
-                // subtask counts stay in view and can still be hovered.
-                left: stackTimes ? undefined : 0,
+                left: 0,
                 right: 0,
                 top: (footHeight - taskControlHeight(buttonHeight, scale)) / 2,
                 paddingLeft: GAP,
@@ -1511,7 +1512,7 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
   // request's controls take that row on every card, above its divider. Stop's
   // menu opens downwards over the blocks below, so the row is raised.
   const controlRow =
-    showControl && (TOUCH || requestSection) ? (
+    showControl && (TOUCH || requestSection || leanControls) ? (
       <View style={{ flexDirection: "row", justifyContent: "flex-end", marginTop: m.rowGap, zIndex: OVERLAY_ROW_Z }} testID="task-card-control-row">
         {footControls(buttonHeight)}
       </View>
