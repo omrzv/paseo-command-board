@@ -20,3 +20,16 @@ export function withoutHiddenReview(lanes: Record<LaneId, LaneModel>, hidden: (c
   if (!review.cards.some(hidden)) return lanes;
   return { ...lanes, review: { ...review, cards: review.cards.filter((card) => !hidden(card)) } };
 }
+
+/** This fork: provider subagents ("In session") get no card of their own; they show under their parent's subtasks. */
+export function withoutSubagentCards(lanes: Record<LaneId, LaneModel>): Record<LaneId, LaneModel> {
+  let changed = false;
+  const next = { ...lanes };
+  for (const lane of Object.keys(lanes) as LaneId[]) {
+    const model = lanes[lane];
+    if (!model.cards.some((card) => card.subagent)) continue;
+    changed = true;
+    next[lane] = { ...model, cards: model.cards.filter((card) => !card.subagent) };
+  }
+  return changed ? next : lanes;
+}
