@@ -39,6 +39,7 @@ import { registerInsightsServer } from "./server/insights";
 import { registerSlackServer } from "./server/slack";
 import { registerTodosServer } from "./server/todos";
 import { registerReplyImagesServer } from "./server/reply-images";
+import { registerSubagentConversationServer } from "./server/subagent-conversation";
 import { createKeyStore, registerKeysServer } from "./server/keys";
 import { createCalendar, registerCalendarServer } from "./server/calendar";
 import { registerTeamServer } from "./server/team";
@@ -248,6 +249,8 @@ export default function contribute(server: PluginServerContext) {
   registerSlackServer(server);
   registerTodosServer(server);
   registerReplyImagesServer(server);
+  // This fork: a provider subagent's whole conversation for the details panel.
+  registerSubagentConversationServer(server);
   const keyStore = createKeyStore();
   registerKeysServer(server, keyStore);
   void keyStore.relabel().catch(() => undefined);
