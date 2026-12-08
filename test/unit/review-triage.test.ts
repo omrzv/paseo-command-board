@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("react-native", () => import("./helpers/rn-mock"));
 import { OLDER_AFTER_MS, reviewSection, triageReview, withReviewInbox } from "../../client/tasks/board/review-triage";
 import { sampleCards } from "../../client/tasks/sample-cards";
 import { LANE_ORDER, type LaneModel, type TaskCard } from "../../client/tasks/model";
@@ -72,5 +74,34 @@ describe("the Assistant stays out of the lanes (this fork)", () => {
     expect(without.review).toBe(lanes.review);
     expect(withoutCard(lanes, null)).toBe(lanes);
     expect(withoutCard(lanes, "nobody")).toBe(lanes);
+  });
+});
+
+describe("still working, and × out of view (this fork)", () => {
+  it("keeps a card whose agent waits on its own background work in Running, for two hours at most", async () => {
+    const { withStillWorking, STILL_WORKING_MS } = await import("../../client/tasks/data");
+    const working = card("w", "working", "p", 5);
+    const moved = withStillWorking(working, NOW);
+    expect(moved).toMatchObject({ lane: "running", status: "running", waitingOnSubtasks: true });
+    expect(moved.ask).toBeUndefined();
+    const stale = withStillWorking(working, NOW + STILL_WORKING_MS + 10 * 60_000);
+    expect(stale.lane).toBe("review");
+    expect(stale.ask).toBeUndefined();
+    expect(withStillWorking(card("d", "decision", "p"), NOW).lane).toBe("review");
+  });
+
+  it("hides a review card until it has something newer", async () => {
+    const { hideFromReview, isHiddenFromReview, resetReviewHiddenForTests } = await import("../../client/tasks/actions/review-hidden");
+    const { withoutHiddenReview } = await import("../../client/tasks/board/without-card");
+    resetReviewHiddenForTests();
+    const update = card("u", "done", "p", 10);
+    hideFromReview(update);
+    expect(isHiddenFromReview(update)).toBe(true);
+    const newer = { ...update, timing: { ...update.timing, updatedAt: new Date(NOW + 60_000).toISOString() } };
+    expect(isHiddenFromReview(newer)).toBe(false);
+    const lanes = Object.fromEntries(LANE_ORDER.map((id) => [id, { id, cards: [], hasMore: false, loading: false }])) as unknown as Record<(typeof LANE_ORDER)[number], LaneModel>;
+    lanes.review = { ...lanes.review, cards: [update, card("x", "review", "p")] };
+    expect(withoutHiddenReview(lanes, (c) => isHiddenFromReview(c)).review.cards.map((c) => c.id)).toEqual(["x"]);
+    resetReviewHiddenForTests();
   });
 });

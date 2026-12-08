@@ -30,7 +30,7 @@ const SYSTEM_PROMPT = [
   "Be specific: name files, features, numbers and decisions from the conversation. No filler like \"The user asked\".",
   "Write in the language of the person's messages.",
   'Add a third field, "needs": what the LATEST agent message needs from the person, as an object:',
-  '"kind": "decision" (it asks them to choose), "action" (only they can do something: approve, test, log in, send), "review" (it asks them to check something it made), or "done" (nothing is needed);',
+  '"kind": "decision" (it asks them to choose), "action" (only they can do something: approve, test, log in, send), "review" (it asks them to check something it made), "working" (nothing yet: it says it is waiting for subagents, background commands or other work it started, and will continue by itself when they finish), or "done" (nothing is needed);',
   '"ask": one line, at most 120 characters, saying what they have to do or decide (for done: what was finished);',
   '"options": for a decision, 2 to 5 short labels for the choices the agent offered, in its order, else [];',
   '"recommend": the index of the option the agent recommends, or null.',

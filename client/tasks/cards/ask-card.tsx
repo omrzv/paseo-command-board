@@ -12,7 +12,7 @@ import type { TaskTokens } from "./tokens";
 import { GrowingInput } from "../../components/growing-input";
 import { DictateInline } from "./dictate-button";
 import { HoverBox } from "../../components/hover-box";
-import { closeAsk, useAskDismissed } from "../actions/ask-dismissals";
+import { dismissAsk, useAskDismissed } from "../actions/ask-dismissals";
 import { tipProps } from "./card-hints";
 
 const LETTERS = "ABCDE";
@@ -23,6 +23,7 @@ const KIND: Record<AskKind, { icon: string; en: string; zh: string }> = {
   action: { icon: "Hand", en: "Your action", zh: "需要你操作" },
   review: { icon: "Eye", en: "Review", zh: "需要审阅" },
   done: { icon: "CircleCheck", en: "Finished", zh: "已完成" },
+  working: { icon: "Loader", en: "Still working", zh: "仍在进行" },
 };
 
 export function askKindLabel(kind: AskKind, language: TasksLanguage): string {
@@ -117,8 +118,8 @@ export function AskCard(props: { ask: Ask; agentId: string; tokens: TaskTokens; 
       </Text>
       {!props.compact && ask.source === "model" ? <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{zh ? "推测" : "inferred"}</Text> : null}
       {/* This fork: not needed any more: wave it away (until the agent asks something new). */}
-      <Pressable accessibilityRole="button" accessibilityLabel={zh ? "不再需要" : "Not needed"} {...tipProps(zh ? "已处理：标记完成" : "Handled (you answered in its chat): Done")}
-        testID="ask-dismiss" onPress={() => closeAsk(props.agentId, ask.at)} hitSlop={6} style={{ paddingTop: 2 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={zh ? "不再需要" : "Not needed"} {...tipProps(zh ? "从视图中移除（不标记完成）" : "Remove from view (not Done)")}
+        testID="ask-dismiss" onPress={() => dismissAsk(props.agentId, ask.at)} hitSlop={6} style={{ paddingTop: 2 }}>
         <Icon name="X" size={13} color={tokens.foregroundMuted} />
       </Pressable>
     </View>

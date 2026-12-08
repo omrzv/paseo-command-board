@@ -124,7 +124,7 @@ export function createAskStore(path = asksPath(), now: () => number = Date.now) 
 export type AskStore = ReturnType<typeof createAskStore>;
 
 const toolInput = z.object({
-  kind: z.enum(ASK_KINDS).describe("decision: they choose between options; action: only they can do it (approve, log in, merge, test by hand, send); review: they should read or check something you made; done: nothing needed, you finished."),
+  kind: z.enum(ASK_KINDS).describe("decision: they choose between options; action: only they can do it (approve, log in, merge, test by hand, send); review: they should read or check something you made; working: nothing yet, you wait for subagents or background work you started and will continue when it finishes; done: nothing needed, you finished."),
   ask: z.string().trim().min(1).max(200).describe("One line, at most 200 characters: what they have to do or decide. For done: \"Nothing needed. <what you finished>.\""),
   context: z.string().trim().max(600).optional().describe("Only what they need to decide or act, briefly."),
   decisions: z.array(askDecisionSchema).max(3).optional().describe("For kind decision: up to 3 questions, each with 2-5 short options (label, optional consequence) and the index you recommend."),
