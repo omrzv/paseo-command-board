@@ -5617,7 +5617,7 @@ describe("lean cards (this fork)", () => {
     setLeanCardsForTests(false);
   });
 
-  it("leads every lane's card with the project letter, and puts the pills on the timer's line", async () => {
+  it("leads every lane's card with the project letter, with the pills and the footer each on their own line", async () => {
     const { setLeanCardsForTests } = await import("../../client/tasks/cards/lean-cards");
     setLeanCardsForTests(true);
     const base = sample("sample-running");
@@ -5626,9 +5626,10 @@ describe("lean cards (this fork)", () => {
     const all = (id: string) => tree.root.findAll((node) => typeof node.type === "string" && node.props.testID === id);
     expect(all("task-card-meta-location")).toHaveLength(0);
     expect(all("task-card-meta")).toHaveLength(0);
-    // The pills sit inside the footer, before the timer.
+    // One fixed layout: the pills on their line, then the footer with the times (and the hover buttons at its right).
     const footer = hostByTestId(tree.root, "task-card-footer");
-    expect(footer.findAll((node) => typeof node.type === "string" && node.props.testID === "task-card-pills")).toHaveLength(1);
+    expect(footer.findAll((node) => typeof node.type === "string" && node.props.testID === "task-card-pills")).toHaveLength(0);
+    expect(all("task-card-pills")).toHaveLength(1);
     expect(footer.findAll((node) => typeof node.type === "string" && node.props.testID === "task-card-timer")).toHaveLength(1);
     // A failed card keeps its status icon; a search keeps the location to show its matches.
     await act(async () => tree.update(cardElement({ ...card, lane: "review", status: "failed", error: "boom" })));
