@@ -260,6 +260,8 @@ export function registerInsightsServer(
   server: PluginServerContext,
   store = createInsightStore(insightsPath(), (prompt) => runClaude(prompt, join(pluginDataDir(), "insight-helper"))),
   asks?: AskStore,
+  /** This fork: the agent whose asks the board does not guess (the Assistant: its own panel shows what it needs). */
+  noModelAsk: () => Promise<string | null> = async () => null,
 ): void {
   onHookEvent(server, "agent.turn.after", async ({ agent, outcome }, context) => {
     // Subtasks are summarized through their parent's card; helpers not at all.
@@ -275,7 +277,8 @@ export function registerInsightsServer(
     const insights = await store.get(agentIds);
     if (!asks) return { insights, available: store.available() };
     const byAgent = new Map(insights.map((insight) => [insight.agentId, insight]));
-    return { insights, available: store.available(), asks: await asks.effective(agentIds, (id) => modelAsk(byAgent.get(id))) };
+    const skip = await noModelAsk().catch(() => null);
+    return { insights, available: store.available(), asks: await asks.effective(agentIds, (id) => (id === skip ? undefined : modelAsk(byAgent.get(id)))) };
   });
   server.handle(insightsRefreshRpc, async ({ agentId }, { paseo }) => {
     try {
