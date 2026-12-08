@@ -8,6 +8,8 @@ import { setSubagentTimelineLoader } from "../data/subagent-timeline";
 import { conversationSearchRpc } from "../../../shared/conversation-search";
 import { setConversationSearchLoader } from "../data/search-conversations";
 import { startErrorDismissals } from "../data/error-dismissals";
+import { setAskDismisser } from "../actions/ask-dismissals";
+import { asksDismissRpc } from "../../../shared/asks-rpc";
 import { startCheckbacks } from "../data/checkbacks";
 import { startAssistantOutbox } from "../data/assistant-outbox";
 
@@ -29,6 +31,8 @@ export { BetterPaseoSettingsPage } from "../../settings-page";
 /** Points the data layer at this host's plugin server; returns the cleanup. */
 export function startTasksData(client: PluginClientContext): () => void {
   const stopErrorDismissals = startErrorDismissals(client);
+  // This fork: an ask waved away (× or Done) is hidden on the server too.
+  setAskDismisser((agentId) => client.rpc(asksDismissRpc, { agentId }));
   // This fork: scheduled check-backs (the cards' clock) and the Overseer's id.
   const stopCheckbacks = startCheckbacks(client);
   // This fork: the Assistant's outbox (drafts waiting for the person's Send).

@@ -9,6 +9,7 @@ import { useToast } from "@getpaseo/plugin/client/ui";
 import type { PaseoApi } from "@getpaseo/client";
 import { useOverseerId } from "../data/checkbacks";
 import { withoutCard } from "./without-card";
+import { dismissAsk } from "../actions/ask-dismissals";
 import { DEFAULT_TASKS_SETTINGS, TASKS_SETTINGS, effectiveCard, type CardSettings, type LaneWidth, type TasksSettings } from "../../../shared/tasks-settings";
 import { permissionButtons, respondToPermission, useArchiveControl, useReadControl, useStopControl, useUnarchiveControl, useUnreadControl, type ArchiveControl, type PermissionButton, type ReadControl, type StopControl, type UnarchiveControl, type UnreadControl } from "../actions";
 import type { CardCallbacks, TaskClock } from "../cards";
@@ -590,7 +591,8 @@ export function useBoard(
       onStop: stopAvailable ? (card, stopOptions) => latest.current.stop.press(card, stopOptions) : undefined,
       onCancelStop: (agentId) => latest.current.stop.cancel(agentId),
       // The server cannot reach the daemon itself: no Mark read either.
-      onRead: readAvailable ? (card) => write(card.id, "read", () => latest.current.read.press(card)) : undefined,
+      // This fork: Done also settles the card's ask.
+      onRead: readAvailable ? (card) => { if (card.ask) dismissAsk(card.id, card.ask.at); return write(card.id, "read", () => latest.current.read.press(card)); } : undefined,
       // A file the plugin keeps: not gated on the daemon, and not a blocked write.
       onUnread: (card) => latest.current.unread.press(card),
       onUnarchive: unarchiveAvailable ? (agentId) => write(agentId, "unarchive", () => latest.current.unarchive.press(agentId)) : undefined,

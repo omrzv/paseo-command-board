@@ -265,7 +265,8 @@ export default function contribute(server: PluginServerContext) {
   registerTurnUsageServer(server);
   const askStore = createAskStore();
   registerAsksServer(server, askStore);
-  registerInsightsServer(server, undefined, askStore);
+  // The Assistant gets no guessed asks; `overseer` is created below, before any request arrives.
+  registerInsightsServer(server, undefined, askStore, async () => (await overseer.state()).agentId);
   registerSlackServer(server);
   // This fork: one to-do store, shared with the Assistant's tools.
   const todoStore = createTodoStore();

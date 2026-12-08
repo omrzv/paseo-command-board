@@ -4,6 +4,7 @@ import { defineAgentTool, type AgentToolDefinition, type PluginServerContext, ty
 import { z } from "zod";
 import { ASK_KINDS, askDecisionSchema, askLinkSchema, askSchema, type Ask } from "../shared/asks";
 import { onHookEvent } from "./hooks";
+import { asksDismissRpc } from "../shared/asks-rpc";
 import { pluginDataDir } from "./plugin-data";
 
 /**
@@ -82,6 +83,14 @@ export function createAskStore(path = asksPath(), now: () => number = Date.now) 
       turns.set(agentId, now());
       await persist();
     },
+    /** The person waved the ask away: hidden, the agent's own and the model's reading, until something newer. */
+    async dismiss(agentId: string) {
+      await load();
+      asks.delete(agentId);
+      turns.delete(agentId);
+      turns.set(agentId, now());
+      await persist();
+    },
     async forget(agentId: string) {
       await load();
       const had = asks.delete(agentId) || turns.delete(agentId);
@@ -106,7 +115,7 @@ export function createAskStore(path = asksPath(), now: () => number = Date.now) 
           continue;
         }
         const model = modelAsk(id);
-        if (model && model.writtenAt >= (turns.get(id) ?? 0)) out.push(model.ask);
+        if (model && model.writtenAt > (turns.get(id) ?? 0)) out.push(model.ask);
       }
       return out;
     },
@@ -180,6 +189,7 @@ export function attachSessionTools(server: ToolHooks, tools: (request: PluginSes
 
 export function registerAsksServer(server: PluginServerContext, store: AskStore): void {
   attachSessionTools(server, () => [needsYouTool(store)]);
+  server.handle(asksDismissRpc, async ({ agentId }) => { await store.dismiss(agentId); return { ok: true }; });
   onHookEvent(server, "agent.turn.before", async ({ agent }) => { await store.turnStarted(agent.id); });
   onHookEvent(server, "agent.archive.after", async ({ agent }) => { await store.forget(agent.id); });
 }

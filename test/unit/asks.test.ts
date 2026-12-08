@@ -114,3 +114,33 @@ describe("answers wait before they go", () => {
     expect(send).toHaveBeenLastCalledWith("c", "Staging");
   });
 });
+
+describe("waving an ask away (this fork)", () => {
+  let dir: string;
+  beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), "asks-dismiss-")); });
+  afterEach(async () => { await rm(dir, { recursive: true, force: true }); });
+
+  it("hides the agent's ask and the model's reading until a newer one", async () => {
+    let clock = 1_000;
+    const store = createAskStore(join(dir, "asks.json"), () => clock);
+    await store.set({ agentId: "a", kind: "action", ask: "Log in", context: null, decisions: [], links: [] });
+    const model = { ask: { agentId: "a", kind: "action" as const, ask: "Run the digest", context: null, decisions: [], links: [], source: "model" as const, at: 1_500 }, writtenAt: 1_500 };
+    clock = 2_000;
+    await store.dismiss("a");
+    expect(await store.effective(["a"], () => model)).toEqual([]);
+    // A reading written later shows again.
+    expect(await store.effective(["a"], () => ({ ...model, writtenAt: 2_500 }))).toHaveLength(1);
+  });
+
+  it("hides it on the board at once, and a newer ask from the agent shows", async () => {
+    const { dismissAsk, isAskDismissed, resetAskDismissalsForTests, setAskDismisser } = await import("../../client/tasks/actions/ask-dismissals");
+    resetAskDismissalsForTests();
+    const remote = vi.fn(async () => ({ ok: true }));
+    setAskDismisser(remote);
+    dismissAsk("a", 100);
+    expect(remote).toHaveBeenCalledWith("a");
+    expect(isAskDismissed("a", 100)).toBe(true);
+    expect(isAskDismissed("a", 200)).toBe(false);
+    resetAskDismissalsForTests();
+  });
+});
