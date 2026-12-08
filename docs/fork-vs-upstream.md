@@ -24,17 +24,17 @@ Beautiful Chat 是 [ABorakati/beautiful-chat](https://github.com/ABorakati/beaut
 | Markdown | 宿主渲染，包含 mermaid | 自研解析器，整篇重解析。没闭合的代码围栏会先当成普通文本，闭合时再跳成代码块 | `marked` + `remend`，按块增量解析。表格有列线、表头底色、圆角外框；单元格比正文小一号、行距更紧；列宽按等宽数字和中文宽度估算。关掉「助手 Markdown」就把回复交回宿主，mermaid 和宿主图片走那条路 |
 | 大段输出 | 宿主一次画完 | 展开后整段挂上 | 代码和终端先画 400 行，再分批补上，并提供「显示全部」 |
 | 图片 | 宿主能画它认识的图片 | 工具读图有缩略图 | 回复里的本地图片也会画出来，一段里多张都画。缩略图按内容撑满，不再上下留空。点开全屏后可缩放、平移，桌面上可用默认应用打开（触控设备上改为复制绝对路径）。手机点按图片行，或在 iOS、Android 上长按图片卡片的标题，打开同一个查看器。iOS 上显示/隐藏和关闭查看器不再把页面闪走 |
-| 路径 | 宿主的路径 | 绝对路径。点一下在 daemon 那台机器上打开 | 相对工作区显示，中间省略但保留文件名。复制始终是绝对路径。桌面点击请 daemon 在它那台机器上打开：macOS 用默认应用打开文件、在访达里打开文件夹，应用、脚本、安装包和带执行位的文件只在访达中显示；Windows 在资源管理器里选中；其他系统用 `xdg-open` 打开所在文件夹。触控设备改为复制，因为远程手机打不开 daemon 那台机器的屏幕 |
+| 路径 | 宿主的路径 | 绝对路径。点一下在 daemon 那台机器上打开 | 相对工作区显示，中间省略但保留文件名。复制始终是绝对路径。桌面点击请 daemon 在它那台机器上打开：macOS 用默认应用打开文件、在访达里打开文件夹，应用、脚本、安装包和带执行位的文件只在访达中显示；Windows 在资源管理器里选中；其他系统用 `xdg-open` 打开所在文件夹，没有 `xdg-open` 的无界面主机改为复制路径。触控设备改为复制，因为远程手机打不开 daemon 那台机器的屏幕 |
 | 复制 | 宿主的复制 | 代码块走浏览器剪贴板，原生端会报成功但没复制 | 统一走宿主的 `copyText`。桌面悬停、触控长按、`⋯` 菜单；复制的是原文。纯文本代码块可换行，并有复制按钮。iOS 上长按回复正文可以放光标、拖动选区 |
 | 用户气泡 | Paseo 的气泡：粘贴的图片、回退菜单 | 插件自己画，增强气泡默认开 | 默认交回 Paseo 的气泡。打开「增强的提问气泡」后，复制按钮一直在，并接上宿主有回退菜单时的那一项。对话大纲在 Paseo 0.11 上又能跳到插件画的 prompt |
 | 字体 | 跟随外观里的界面字体和等宽字体 | Web 注入 Iosevka，字体打进客户端包；原生端字体名没注册 | 默认跟随 Paseo。顺序是：宿主把字体设置传给插件（需要宿主支持）→ 桌面和 Web 上读取 Paseo 外观里设的等宽字体 → Paseo 默认等宽栈。字号 10–22。Inter 和品牌图标改由 daemon 按需下发；不再内嵌 Iosevka，客户端包小了约三成。Android 阅读文字跟随内容字号，不再乘系统字体缩放 |
 | 间距 | 宿主自己的行距 | 宿主在插件行之间多留一截 | 「紧凑行距」和「紧凑回复间距」默认开。回复紧挨工具、思考或待办行时，间距从 Paseo 的 16pt 收到 4pt |
-| 查找 | Ctrl/Cmd+F 能搜到宿主画的正文 | 插件接过 Ctrl+F，因为宿主的查找到不了插件画的字 | 同一套查找。关掉助手 Markdown 后，回复交回宿主，查找也交回宿主 |
+| 查找 | Ctrl/Cmd+F 能搜到宿主画的正文 | 插件接过 Ctrl+F，因为宿主的查找到不了插件画的字 | 同一套查找，按键跟 Paseo 一致：macOS 用 Cmd+F，Ctrl+F 留给输入框前移光标；Windows 和 Linux 用 Ctrl+F。聊天输入框里也能打开。关掉助手 Markdown 后，回复交回宿主，查找也交回宿主 |
 | 设置 | Paseo 的外观和聊天设置 | 存在浏览器 `localStorage`，手机上留不住 | 存在 daemon，同一台 daemon 上的桌面和手机会同步。设置页中英双语，并铺满 Paseo 的内容列 |
 
 ## 性能
 
-最新的三方比较是 2026-10-15 在 rrd-mac-studio（Apple M5 Max，18 核，64 GB，macOS 27.0.1）完成的。三种模式共用宿主行探针：不开插件（Paseo 0.11.2）、Beautiful Chat `42b61d8`、Better Paseo `37bfb60`。11 个场景每种模式均测量；Web 每格 3 次，iOS 多数 2 次，`history-100` 和 `shell-log-large` 各 6 次。四版本方法、身份核验和原始数据见[基准文档](bench/native-vs-fork/README.md) §10；这里不把更早机器或不同探针口径的数据混入当前表。
+最新的三方比较是 2026-10-15 在一台 Apple M5 Max 机器（18 核，64 GB，macOS 27.0.1）上完成的。三种模式共用宿主行探针：不开插件（Paseo 0.11.2）、Beautiful Chat `42b61d8`、Better Paseo `37bfb60`。11 个场景每种模式均测量；Web 每格 3 次，iOS 多数 2 次，`history-100` 和 `shell-log-large` 各 6 次。四版本方法、身份核验和原始数据见[基准文档](bench/native-vs-fork/README.md) §10；这里不把更早机器或不同探针口径的数据混入当前表。
 
 ### Web：整段回放主线程时间（2026-10-15）
 
@@ -293,6 +293,6 @@ iOS 模拟器开发版，单次提交里所有行之和的 p95：
 - 插件包在原生端执行前，把 `class` 降成 Hermes 能跑的语法。这也是能把 `marked` 放进 iOS 的前提。
 - 当前轮 prompt 吸顶、展开卡片的标题吸顶：插件已经接上，宿主原型在 fork 分支。发布版上表现和现在一样。
 
-截至 2026-10-23，getpaseo/paseo 上相关的 PR 都还开着，没有合入：#6602（行距）、[#7318](https://github.com/getpaseo/paseo/pull/7318)（在原生文件面板打开文件）、[#6677](https://github.com/getpaseo/paseo/pull/6677) 和 [#7462](https://github.com/getpaseo/paseo/pull/7462)（回退和分叉菜单）、[#6736](https://github.com/getpaseo/paseo/pull/6736)（保留 prompt 里的图片，草稿）、[#7482](https://github.com/getpaseo/paseo/pull/7482)（标签颜色和项目图标）、[#6731](https://github.com/getpaseo/paseo/pull/6731) 和 [#6732](https://github.com/getpaseo/paseo/pull/6732)（断线重连时保留插件、不重发包）、[#7000](https://github.com/getpaseo/paseo/pull/7000)（持久化轮次时间）、[#7543](https://github.com/getpaseo/paseo/pull/7543)（重复的工具行）、[#7637](https://github.com/getpaseo/paseo/pull/7637)（Claude 额度用完的轮次判为失败）、[#7571](https://github.com/getpaseo/paseo/pull/7571)（0.13 的流式揭示）、[#7647](https://github.com/getpaseo/paseo/pull/7647)（`paseo agent mark-read`）。每一项插件这边怎么退回，见 README 的 [What a plugin cannot do](../README.md#what-a-plugin-cannot-do)。
+截至 2026-10-23，getpaseo/paseo 上相关的 PR 都还开着，没有合入：#6602（行距）、[#7318](https://github.com/getpaseo/paseo/pull/7318)（在原生文件面板打开文件）、[#6677](https://github.com/getpaseo/paseo/pull/6677) 和 [#7462](https://github.com/getpaseo/paseo/pull/7462)（回退和分叉菜单）、[#6736](https://github.com/getpaseo/paseo/pull/6736)（保留 prompt 里的图片，草稿）、[#7482](https://github.com/getpaseo/paseo/pull/7482)（标签颜色和项目图标）、[#6731](https://github.com/getpaseo/paseo/pull/6731) 和 [#6732](https://github.com/getpaseo/paseo/pull/6732)（断线重连时保留插件、不重发包）、[#7000](https://github.com/getpaseo/paseo/pull/7000)（持久化轮次时间）、[#7543](https://github.com/getpaseo/paseo/pull/7543)（重复的工具行）、[#7637](https://github.com/getpaseo/paseo/pull/7637)（Claude 额度用完的轮次判为失败）、[#7571](https://github.com/getpaseo/paseo/pull/7571)（0.13 的流式揭示）、[#7647](https://github.com/getpaseo/paseo/pull/7647)（`paseo agent mark-read`）。每一项插件这边怎么退回，见 [插件做不到的事](limitations-zh.md)。
 
 还没做的：跨工具收成「Read 12 files」要 Paseo 的「摘要」分组接受插件行，提议在 [Discussion #7687](https://github.com/getpaseo/paseo/discussions/7687)；展开 5,000 行代码在开发版模拟器上仍要大约 30 秒，彻底解决需要宿主虚拟滚动。

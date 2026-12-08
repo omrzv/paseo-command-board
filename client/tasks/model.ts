@@ -146,9 +146,18 @@ export interface TaskPermission {
   requestId: string;
   kind: PermissionKind;
   title: string;
-  /** The command or file the request is about, one line; null when none. */
+  /** The command or file the request is about, one line; null when none. A plan's is its title. */
   summary: string | null;
-  questions?: import("../tools/user-questions").UserQuestion[];
+  /** A plan's whole text, in Markdown, for "View plan"; absent for every other request. */
+  body?: string;
+  questions?: import("./question-form").TaskQuestion[];
+  name?: string;
+  /**
+   * A question's tool call in the timeline: Claude's `metadata.toolUseId`,
+   * else the request id past Codex's `permission-` prefix. The question
+   * dialog reads the text the agent wrote right before that row.
+   */
+  callId?: string;
   /** The request's own buttons; empty means draw Allow and Deny. */
   actions: TaskPermissionAction[];
   remaining: number;
@@ -237,6 +246,8 @@ export interface TaskCard {
   usage: TaskUsage | null;
   /** `lastError`, or "Stopped manually" after a stop from the board; review and done lanes only. */
   error: string | null;
+  /** Latest known turn or provider-subagent failure, in epoch milliseconds. */
+  errorOccurredAt?: number;
   /** Stopped from the board and not run since: drawn with the solid stop square. */
   stoppedManually?: boolean;
   permission: TaskPermission | null;
@@ -259,8 +270,10 @@ export interface TaskCard {
    * next prompt (`withReadMark`), unless something fails after the mark.
    */
   readable?: boolean;
-  /** The daemon has not loaded the agent: reading its timeline would resume it. */
+  /** The daemon snapshot reports status "closed". */
   closed?: boolean;
+  /** The snapshot positively identifies a session eligible for automatic timeline reads. */
+  autoReadTimeline?: boolean;
   /**
    * In the archived lane: "agent" when the task itself is archived (Unarchive
    * brings it back), "workspace" when its workspace or project is.
@@ -281,6 +294,11 @@ export interface TaskCard {
  */
 export function opensInPaseo(card: { archived?: "agent" | "workspace" }): boolean {
   return card.archived !== "agent";
+}
+
+/** A finished Paseo task can be archived from review or done. */
+export function archivable(card: Pick<TaskCard, "lane" | "archived" | "subagent">): boolean {
+  return !card.subagent && !card.archived && (card.lane === "review" || card.lane === "done");
 }
 
 /** Its parent's tab opens in Paseo: an archived parent's would not, for the same reason. */

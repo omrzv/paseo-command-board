@@ -1,7 +1,8 @@
+vi.mock("../../client/state/home-directory", () => ({ useHomeDirectory: () => undefined }));
 import React from "react";
 import TestRenderer, { act, type ReactTestInstance } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Animated, StyleSheet } from "react-native";
+import { Animated, Dimensions, StyleSheet } from "react-native";
 import "./helpers/quiet-renderer";
 
 const motion = vi.hoisted(() => ({ reduced: false }));
@@ -20,15 +21,21 @@ vi.mock("react-native", async () => {
     </rn.ScrollView>,
   };
 });
-vi.mock("@getpaseo/plugin/client", () => ({ useRpc: () => vi.fn() }));
-vi.mock("@getpaseo/plugin/client/react-native", async () => {
+vi.mock("@getpaseo/plugin/client", () => {
+  const paseo = {};
+  return { useRpc: () => vi.fn(), usePaseo: () => paseo };
+});
+vi.mock("@getpaseo/plugin/client/ui", async () => {
   const rn = await import("react-native");
   return { Icon: () => null, ScrollView: (props: React.ComponentProps<typeof rn.ScrollView>) => <rn.ScrollView {...props} />, copyText: vi.fn(), useToast: () => ({ show() {}, error() {} }) };
 });
-vi.mock("../../client/components/markdown/markdown-view", () => ({ MarkdownView: () => null }));
+vi.mock("../../client/components/markdown/markdown-view", () => ({
+  MarkdownView: () => <PathContext.Consumer>{(paths) => <span data-cwd={paths.cwd} />}</PathContext.Consumer>,
+}));
+import { PathContext } from "../../client/ui/path-text";
 
 import { TaskDetailCards, type TaskDetailCardsProps } from "../../client/tasks/cards/detail-cards";
-import { Icon, ScrollView } from "@getpaseo/plugin/client/react-native";
+import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { taskTokens } from "../../client/tasks/cards/tokens";
 import { permissionButtons } from "../../client/tasks/actions";
 import { useLastMessage } from "../../client/tasks/data/last-message";
@@ -36,9 +43,13 @@ import { resetSectionChoices, setSectionClosed } from "../../client/tasks/cards/
 import { BOARD_STRINGS } from "../../client/tasks/board/strings";
 import { cardStrings } from "../../client/tasks/cards/strings";
 import { previewSampleCards } from "../../client/tasks/sample-cards";
+import { asExitPlan } from "./helpers/plan-request";
 import { MarkdownView } from "../../client/components/markdown/markdown-view";
+import { SelectionTranslationScope } from "../../client/translation/ui";
+import { InlineTranslation } from "../../client/translation/inline";
 import { TasksTypography, TasksTypographyScale, HOST_FONT } from "../../client/tasks/typography";
 import { variantMetrics } from "../../client/components/markdown/render/styles";
+import { measureHostTree } from "./helpers/yoga-host-layout";
 
 const NOW = Date.parse("2026-10-20T09:00:00Z");
 const THEME = { colors: {
@@ -74,11 +85,206 @@ function props(children: boolean): TaskDetailCardsProps {
 function host(root: ReactTestInstance, id: string) {
   return root.find((node) => typeof node.type === "string" && node.props.testID === id);
 }
+function texts(root: ReactTestInstance): string[] {
+  return root.findAll((node) => (node.type as unknown) === "Text").flatMap((node) => node.children.filter((child): child is string => typeof child === "string"));
+}
+/** This fork folds the first prompt once there is a reply; opens it so its body can be read. */
+async function openPrompt(root: ReactTestInstance) {
+  const heading = root.findAll((node) => typeof node.type === "string" && node.props.testID === "detail-prompt-heading")[0];
+  if (heading && heading.props.accessibilityState?.expanded === false) await act(async () => heading.props.onPress({}));
+}
 function order(root: ReactTestInstance) {
   return root.findAll((node) => typeof node.type === "string" && ORDER.includes(node.props.testID)).map((node) => node.props.testID);
 }
 
 describe("details columns", () => {
+  it("resolves all sidebar messages against the selected task directory", async () => {
+    const base = props(false);
+    const message = (text: string) => ({ prompt: { state: "ready" as const, text }, load() {} });
+    for (const cwd of ["/workspace/first", "/workspace/second"]) {
+      const details = <TaskDetailCards {...base} tabs card={{ ...base.card, id: cwd, location: { ...base.card.location, cwd } }}
+        firstPrompt={message("First")} humanMessage={message("Follow-up")} lastMessage={message("Reply")} />;
+      await act(async () => { if (renderer) renderer.update(details); else renderer = TestRenderer.create(details); });
+      await openPrompt(renderer!.root);
+      for (const section of ["detail-prompt", "detail-human", "detail-message"]) {
+        expect(host(renderer!.root, section).findByType("span").props["data-cwd"]).toBe(cwd);
+      }
+    }
+  });
+
+  it.each([{ tabs: true, columns: false }, { tabs: false, columns: true }, { tabs: false, columns: false }])("shows and updates the plan in details ($tabs, $columns)", async (layout) => {
+    const todo = { completed: 1, total: 2, items: [{ text: "First step", completed: true }, { text: "A long second step", status: "in_progress" }] };
+    const base = { ...props(false), ...layout, todo, initialTab: "info" as const };
+    await act(async () => { renderer = TestRenderer.create(<TaskDetailCards {...base} />); });
+    const plan = host(renderer!.root, "detail-plan");
+    expect(texts(plan)).toEqual(expect.arrayContaining(["Plan steps", "1/2 tasks", "First step", "A long second step"]));
+    expect(host(plan, "todo-row-completed")).toBeDefined();
+    expect(host(plan, "todo-row-in_progress")).toBeDefined();
+    const heading = plan.find((node) => node.props.accessibilityLabel === "Collapse Plan steps");
+    await act(async () => heading.props.onPress());
+    expect(plan.find((node) => node.props.accessibilityLabel === "Expand Plan steps")).toBeDefined();
+    await act(async () => heading.props.onPress());
+    await act(async () => renderer!.update(<TaskDetailCards {...base} todo={{ ...todo, completed: 2, items: todo.items.map((item) => ({ ...item, completed: true })) }} />));
+    expect(texts(host(renderer!.root, "detail-plan"))).toContain("2/2 tasks");
+    await act(async () => renderer!.update(<TaskDetailCards {...base} todo={null} />));
+    expect(renderer!.root.findAll((node) => node.props.testID === "detail-plan")).toHaveLength(0);
+  });
+
+  it("matches the translation button's icon and hover feedback to copy", async () => {
+    const message = { prompt: { state: "ready" as const, text: "Reply" }, load() {} };
+    await act(async () => { renderer = TestRenderer.create(<TaskDetailCards {...props(false)} lastMessage={message} translationAgentId="session-1" columns={false} tabs />); });
+    const translate = host(renderer!.root, "detail-message-translate");
+    const copy = host(renderer!.root, "detail-message-copy");
+    await act(async () => { translate.props.onHoverIn({}); copy.props.onHoverIn({}); });
+    const translateFill = host(renderer!.root, "detail-message-translate-fill");
+    const copyFill = host(renderer!.root, "detail-message-copy-fill");
+    expect(translateFill.props.style).toEqual(copyFill.props.style);
+    expect(translateFill.props.style).toMatchObject({ width: 24, height: 24, borderRadius: 6 });
+    expect(translateFill.findByType(Icon).props.size).toBe(copyFill.findByType(Icon).props.size);
+    expect(translate.props.style).toEqual(copy.props.style);
+    expect(translate.props.style).toMatchObject({ width: 28, height: 28 });
+    await act(async () => translate.props.onPress({ stopPropagation() {} }));
+    expect(host(translateFill, "detail-message-translate-spinner")).toBeDefined();
+    expect(renderer!.root.findAll((node) => node.props.testID === "inline-translation-status")).toHaveLength(0);
+  });
+
+  it("opens a closed section when its message is translated, where the result and errors show", async () => {
+    const message = { prompt: { state: "ready" as const, text: "Reply" }, load() {} };
+    await act(async () => { renderer = TestRenderer.create(<TaskDetailCards {...props(false)} lastMessage={message} translationAgentId="session-1" columns={false} tabs />); });
+    const expanded = () => host(renderer!.root, "detail-message-heading").props.accessibilityState.expanded;
+    if (expanded()) await act(async () => host(renderer!.root, "detail-message-heading").props.onPress({}));
+    expect(expanded()).toBe(false);
+    await act(async () => host(renderer!.root, "detail-message-translate").props.onPress({ stopPropagation() {} }));
+    expect(expanded()).toBe(true);
+    // A later press on the active translation (Retry, Show original) leaves the section as the reader set it.
+    await act(async () => host(renderer!.root, "detail-message-heading").props.onPress({}));
+    expect(expanded()).toBe(false);
+    await act(async () => host(renderer!.root, "detail-message-translate").props.onPress({ stopPropagation() {} }));
+    expect(expanded()).toBe(false);
+  });
+
+  it.each(["en", "zh"] as const)("places %s message times beside their titles and keeps actions at the right", async (language) => {
+    const message = { prompt: { state: "ready" as const, text: "Message", timestamp: new Date(NOW - 60_000).toISOString() }, load() {} };
+    await act(async () => { renderer = TestRenderer.create(<TaskDetailCards {...props(false)} language={language} firstPrompt={message} humanMessage={{ ...message, prompt: { ...message.prompt, text: "Follow-up" } }} lastMessage={message} translationAgentId="session-1" columns={false} tabs />); });
+    for (const id of ["detail-prompt", "detail-human", "detail-message"]) {
+      const heading = host(renderer!.root, `${id}-heading`);
+      const title = host(renderer!.root, `${id}-heading-title`);
+      const time = host(renderer!.root, `${id}-heading-time`);
+      const copy = host(renderer!.root, `${id}-copy`);
+      expect(texts(time).join("")).toMatch(/^· /);
+      for (const width of [240, 320, 600]) {
+        const frames = measureHostTree(heading, { width });
+        const titleFrame = frames.get(title)!;
+        const timeFrame = frames.get(time)!;
+        const copyFrame = frames.get(copy)!;
+        // The icon starts on the section text's edge (the row's 6 padding, as the body's), 4 before the title.
+        const iconFrame = frames.get(host(renderer!.root, `${id}-heading-icon`))!;
+        expect(iconFrame.left).toBeCloseTo(6, 0);
+        expect(titleFrame.left - iconFrame.left).toBeCloseTo(18, 0);
+        expect(timeFrame.left - (titleFrame.left + titleFrame.width)).toBeCloseTo(6, 0);
+        expect(copyFrame.left).toBeGreaterThanOrEqual(timeFrame.left + timeFrame.width);
+        expect(copyFrame.left + copyFrame.width).toBeCloseTo(width - 28, 0);
+      }
+    }
+  });
+
+  it("scopes first, human and reply text to the real session, keeping previews unscoped", async () => {
+    const base = props(false);
+    const messages = {
+      firstPrompt: { prompt: { state: "ready" as const, text: "First" }, load() {} },
+      humanMessage: { prompt: { state: "ready" as const, text: "Follow-up" }, load() {} },
+      lastMessage: { prompt: { state: "ready" as const, text: "Reply" }, load() {} },
+    };
+    await act(async () => { renderer = TestRenderer.create(<TaskDetailCards {...base} {...messages} columns={false} tabs />); });
+    expect(renderer!.root.findAllByType(SelectionTranslationScope)).toHaveLength(0);
+    await act(async () => { renderer!.update(<TaskDetailCards {...base} {...messages} translationAgentId="session-1" columns={false} tabs />); });
+    await openPrompt(renderer!.root);
+    const scopes = renderer!.root.findAllByType(SelectionTranslationScope);
+    expect(scopes.map((scope) => ({ agentId: scope.props.agentId, kind: scope.props.kind }))).toEqual([
+      // This fork's order: the latest reply, the last message sent, the first prompt.
+      { agentId: "session-1", kind: "assistant_message" },
+      { agentId: "session-1", kind: "user_message" },
+      { agentId: "session-1", kind: "user_message" },
+    ]);
+    expect(scopes[0]!.props.streaming).toBe(false);
+    expect(scopes[1]!.props.streaming).toBe(false);
+    const buttons = renderer!.root.findAllByType(InlineTranslation);
+    expect(buttons.map((node) => [node.props.agentId, node.props.kind, node.props.text])).toEqual([
+      ["session-1", "assistant_message", "Reply"],
+      ["session-1", "user_message", "Follow-up"],
+      ["session-1", "user_message", "First"],
+    ]);
+  });
+
+  it.each([["zh", "基本信息", "消息"], ["en", "Info", "Messages"]] as const)("keeps %s tab labels unchanged when search matches both pages", async (language, info, messages) => {
+    const base = props(false);
+    await act(async () => {
+      renderer = TestRenderer.create(<TaskDetailCards {...base} card={{ ...base.card, location: { ...base.card.location, branch: "needle" } }} language={language} columns={false} tabs searchQuery="needle" firstPrompt={{ prompt: { state: "ready", text: "needle" }, load() {} }} />);
+    });
+    for (const [id, label] of [["info", info], ["messages", messages]]) {
+      const text = host(renderer!.root, `detail-tab-${id}`).find((node) => (node.type as unknown) === "Text");
+      expect(text.props.children).toBe(label);
+    }
+  });
+  it.each([
+    { os: "android", touch: true, scrollHeader: true, corner: "detail-sheet-toggle" },
+    { os: "ios", touch: true, scrollHeader: true, corner: "detail-sheet-toggle" },
+    { os: "web", touch: false, scrollHeader: false, corner: "detail-close" },
+  ] as const)("puts the $os corner control on the card corner's diagonal", async ({ os, touch, scrollHeader, corner }) => {
+    vi.stubGlobal("__rnMockOS", os);
+    await act(async () => {
+      renderer = TestRenderer.create(<TaskDetailCards {...props(false)} touch={touch} columns={false} tabs scrollHeader={scrollHeader} onMenu={() => {}} onClose={touch ? undefined : () => {}} sheetToggle={touch ? { full: false, label: "Expand", onPress() {} } : undefined} />);
+    });
+    const card = host(renderer!.root, "detail-cards");
+    const frames = measureHostTree(card, { width: 560 });
+    const box = frames.get(card)!;
+    const control = frames.get(host(renderer!.root, corner))!;
+    const right = box.left + box.width - (control.left + control.width / 2);
+    const top = control.top + control.height / 2 - box.top;
+    expect(Math.abs(right - top)).toBeLessThan(0.6);
+    // The menu beside it keeps its place against it.
+    const menu = frames.get(host(renderer!.root, "detail-menu"))!;
+    expect(menu.top + menu.height / 2).toBeCloseTo(control.top + control.height / 2, 1);
+    expect(control.left - (menu.left + menu.width)).toBeCloseTo(0, 1);
+  });
+  it.each(["ios", "android", "web"].flatMap((os) => [false, true].map((sheet) => ({ os, sheet }))))("sizes detail action bar spacing for $os sheet=$sheet", async ({ os, sheet }) => {
+    vi.stubGlobal("__rnMockOS", os);
+    await act(async () => {
+      renderer = TestRenderer.create(<TaskDetailCards {...props(false)} columns={false} tabs scrollHeader onOpen={() => {}} sheetToggle={sheet ? { full: false, label: "Expand", onPress() {} } : undefined} />);
+    });
+    expect(StyleSheet.flatten(host(renderer!.root, "detail-action-bar").props.style).paddingTop).toBe((os === "android" && sheet ? 6 : 10) + (os === "web" ? 0 : 4));
+    expect(StyleSheet.flatten(host(renderer!.root, "detail-action-bar-frame").props.style).paddingBottom).toBe(os === "android" && sheet ? 6 : 10);
+    // A tablet sidebar's buttons start on its text's 16 line; a tablet sheet keeps the phone sheet's.
+    expect(StyleSheet.flatten(host(renderer!.root, "detail-action-bar").props.style).paddingHorizontal).toBe(sheet ? 8 : 16);
+    expect(StyleSheet.flatten(host(renderer!.root, "detail-bar-open").props.style).height).toBe(os === "web" ? 34 : 36);
+  });
+  it.each(["ios", "android", "web"])("keeps the status toolbar above the scrolling header and sticky tabs on %s", async (os) => {
+    vi.stubGlobal("__rnMockOS", os);
+    const onMenu = vi.fn();
+    const onClose = vi.fn();
+    const toggle = vi.fn();
+    await act(async () => {
+      renderer = TestRenderer.create(<TaskDetailCards {...props(false)} columns={false} tabs scrollHeader onMenu={onMenu} onClose={onClose} sheetToggle={{ full: false, label: "Expand", onPress: toggle }} />, {
+        createNodeMock: (element) => (element.props as { collapsable?: boolean }).collapsable === false ? { measureInWindow: (callback: (x: number, y: number, width: number, height: number) => void) => callback(10, 20, 30, 40) } : null,
+      });
+    });
+    const root = renderer!.root;
+    const scroll = host(root, "detail-tab-short-scroll");
+    const toolbar = host(root, "detail-status-row");
+    expect(scroll.findAll((node) => node === toolbar)).toHaveLength(0);
+    const order = host(root, "detail-cards").findAll((node) => typeof node.type === "string" && (node.props.testID === "detail-status-row" || node.props.testID === "detail-tab-short-scroll"));
+    expect(order).toEqual([toolbar, scroll]);
+    expect(scroll.props.stickyHeaderIndices).toEqual([1]);
+    await act(async () => {
+      scroll.props.onScroll({ nativeEvent: { contentOffset: { y: 500 } } });
+      host(root, "detail-sheet-toggle").props.onPress();
+      host(root, "detail-menu").props.onPress();
+      host(root, "detail-close").props.onPress();
+    });
+    expect(toggle).toHaveBeenCalledOnce();
+    expect(onMenu).toHaveBeenCalledWith({ x: 40, y: 60 });
+    expect(onClose).toHaveBeenCalledOnce();
+  });
   it.each([false, true])("shows a read-only pending question with selection marks (multiSelect: %s)", async (multiSelect) => {
     const base = props(false);
     const card = { ...base.card, lane: "needs_input" as const, permission: {
@@ -190,7 +396,8 @@ describe("details columns", () => {
     });
     for (const id of ["info", "messages"]) {
       const button = host(renderer!.root, `detail-tab-${id}`);
-      expect(StyleSheet.flatten(button.props.style).height).toBe(32);
+      // 28 inside the 2-point track: the whole control stays 32 tall.
+      expect(StyleSheet.flatten(button.props.style).height).toBe(28);
       expect(StyleSheet.flatten(button.find((node) => (node.type as unknown) === "Text").props.style).fontSize).toBe(HOST_FONT.base);
     }
   });
@@ -385,7 +592,7 @@ describe("details columns", () => {
     expect(StyleSheet.flatten(host(root, "detail-tabs").props.style).backgroundColor).toBe(taskTokens(THEME).card.background);
     const tabs = host(root, "detail-tabs");
     expect(StyleSheet.flatten(tabs.props.style)).toMatchObject({ flexDirection: "row" });
-    expect(tabs.children.map((child) => (child as ReactTestInstance).find((node) => typeof node.type === "string" && node.props.accessibilityRole === "tab").props.testID)).toEqual(["detail-tab-info", "detail-tab-messages"]);
+    expect(host(root, "detail-tab-track").children.map((child) => (child as ReactTestInstance).find((node) => typeof node.type === "string" && node.props.accessibilityRole === "tab").props.testID)).toEqual(["detail-tab-info", "detail-tab-messages"]);
     expect(scroll.findAll((node) => node.props.testID === "detail-action-bar")).toHaveLength(0);
     const bar = host(root, "detail-action-bar");
     const read = (y: number) => scroll.props.onScroll({ nativeEvent: { contentOffset: { y } } });
@@ -408,7 +615,7 @@ describe("details columns", () => {
     });
     await act(async () => messages.props.onLayout());
     expect(scrollTo).toHaveBeenLastCalledWith({ y: 320, animated: false });
-    expect(host(root, "detail-prompt-text").props.style).toMatchObject({ overflow: "hidden" });
+    expect(host(root, "detail-prompt-text").props.style).toMatchObject({ overflow: os === "web" ? "hidden" : "scroll" });
     expect(host(root, "detail-action-bar")).toBe(bar);
     scrollTo.mockClear();
     await act(async () => {
@@ -427,15 +634,27 @@ describe("details columns", () => {
     const root = renderer!.root;
     const info = host(root, "detail-tab-info-scroll");
     const messages = host(root, "detail-tab-messages-scroll");
-    expect(order(info)).toEqual(["detail-location", "detail-subtasks", "detail-usage", "detail-activity"]);
+    // Info mounts on its first visit, on touch too: the card opens with Messages alone.
+    expect(order(info)).toEqual([]);
     expect(order(messages)).toEqual(["detail-message", "detail-prompt"]);
     expect(host(root, "detail-tab-messages").props.accessibilityState.selected).toBe(true);
-    expect(StyleSheet.flatten(host(root, "detail-tab-messages").props.style)).toMatchObject({ borderRadius: 999, backgroundColor: taskTokens(THEME).surface2 });
-    expect(StyleSheet.flatten(host(root, "detail-tab-info").props.style)).toMatchObject({ borderRadius: 999, borderColor: taskTokens(THEME).card.pillBorder, backgroundColor: "transparent" });
+    // A segmented track: only the picked tab is filled, and its fill differs from the card on both themes.
+    expect(StyleSheet.flatten(host(root, "detail-tab-track").props.style)).toMatchObject({ borderRadius: 999, borderColor: taskTokens(THEME).card.pillBorder });
+    expect(StyleSheet.flatten(host(root, "detail-tab-messages").props.style)).toMatchObject({ borderRadius: 999, backgroundColor: taskTokens(THEME).card.segmentOn });
+    expect(StyleSheet.flatten(host(root, "detail-tab-info").props.style)).toMatchObject({ borderRadius: 999, backgroundColor: "transparent" });
+    for (const isDark of [false, true]) {
+      // On a dark theme the card is surface2 itself, which the picked tab used to be filled with.
+      const card = taskTokens({ colors: { ...THEME.colors, surface0: isDark ? "#18181b" : "#ffffff", surface2: isDark ? "#27272a" : "#f4f4f5", foreground: isDark ? "#fafafa" : "#09090b" } } as typeof THEME).card;
+      expect(card.segmentOn).not.toBe(card.background);
+    }
     expect(host(root, "detail-header")).toBeDefined();
     await act(async () => host(root, "detail-tab-info").props.onPress());
     expect(host(root, "detail-tab-info").props.accessibilityState.selected).toBe(true);
     expect(host(root, "detail-tab-info-scroll")).toBe(info);
+    expect(order(info)).toEqual(["detail-location", "detail-subtasks", "detail-usage", "detail-activity"]);
+    // Once visited, Info stays mounted behind Messages.
+    await act(async () => host(root, "detail-tab-messages").props.onPress());
+    expect(order(info)).toEqual(["detail-location", "detail-subtasks", "detail-usage", "detail-activity"]);
   });
   it("shows expanded sections and keeps archive before open in the shared footer", async () => {
     const card = previewSampleCards(NOW).find((item) => item.id === "sample-done")!;
@@ -448,6 +667,7 @@ describe("details columns", () => {
     expect(buttons.map((node) => node.props.testID)).toEqual(["detail-bar-archive", "detail-bar-open"]);
     expect(StyleSheet.flatten(buttons[0]!.props.style).borderColor).toBe(taskTokens(THEME).card.archiveBorder);
     expect(host(root, "detail-header").findAll((node) => node.props.testID === "detail-actions")).toHaveLength(0);
+    await act(async () => host(root, "detail-tab-info").props.onPress());
     for (const id of ["detail-message", "detail-location", "detail-usage", "detail-activity"]) {
       const heading = host(root, id).find((node) => typeof node.type === "string" && typeof node.props.accessibilityState?.expanded === "boolean");
       expect(heading.props.accessibilityState.expanded).toBe(true);
@@ -460,15 +680,55 @@ describe("details columns", () => {
     expect(onOpen).toHaveBeenCalledWith(card.id);
     await act(async () => host(root, "detail-tab-info").props.onPress());
     expect(host(root, "detail-action-bar")).toBe(bar);
+    const markUnread = { pending: () => false, press: vi.fn() };
+    await act(async () => { renderer!.update(<TaskDetailCards {...props(false)} card={card} columns={false} tabs onOpen={onOpen} archive={archive} markUnread={markUnread} />); });
+    const withUnread = host(renderer!.root, "detail-action-bar").findAll((node) => typeof node.type === "string" && ["detail-bar-unread", "detail-bar-archive", "detail-bar-open"].includes(node.props.testID));
+    expect(withUnread.map((node) => node.props.testID)).toEqual(["detail-bar-unread", "detail-bar-archive", "detail-bar-open"]);
+    await act(async () => withUnread[0]!.props.onPress());
+    expect(markUnread.press).toHaveBeenCalledWith(card);
   });
-  it("keeps permission and stop actions in the footer", async () => {
+  // Every request kind, a real ExitPlanMode among them, answers in its section
+  // as a tool permission does, with Stop (and Open, but beside "Answer") above it.
+  it.each(["plan", "plan-resume", "mode", "other"] as const)("answers a %s request in its section and keeps Stop on the controls row above it", async (kind) => {
+    const input = previewSampleCards(NOW).find((item) => item.id === "sample-input")!;
+    const card = kind === "plan" || kind === "plan-resume" ? asExitPlan(input, { resume: kind === "plan-resume" }) : { ...input, permission: { ...input.permission!, kind, actions: [] } };
+    const stop = vi.fn();
+    const onPermission = vi.fn();
+    const buttons = permissionButtons(card.permission!, "en", true);
+    await act(async () => { renderer = TestRenderer.create(<TaskDetailCards {...props(false)} card={card} columns={false} tabs onOpen={() => {}} stop={{ phase: "idle", onPress: stop }} permissionButtons={buttons} onPermission={onPermission} />); });
+    const root = renderer!.root;
+    expect(root.findAll((node) => node.props.testID === "detail-action-bar")).toHaveLength(0);
+    expect(host(root, "detail-question-section").props.style).toMatchObject({ borderTopWidth: 0.5 });
+    const answers = host(host(root, "detail-question-section"), "detail-permission-actions").findAll((node) => typeof node.type === "string" && node.props.accessibilityRole === "button");
+    expect(answers.map((node) => node.props.accessibilityLabel)).toEqual({
+      plan: ["Reject", "Implement"], "plan-resume": ["Reject", "Implement", "Implement with Bypass"], mode: ["Allow", "Deny"], other: ["Answer"],
+    }[kind]);
+    // A plan reads as one, not as the tool that asks for it.
+    if (kind !== "mode" && kind !== "other") expect(texts(host(root, "detail-permission"))).toContain("Plan");
+    if (kind !== "mode" && kind !== "other") expect(texts(host(root, "detail-permission"))).not.toContain("ExitPlanMode");
+    const controls = host(root, "detail-question-controls");
+    expect(controls.findAll((node) => typeof node.type === "string" && node.props.accessibilityRole === "button").map((node) => node.props.testID)).toEqual(kind === "other" ? ["detail-bar-stop"] : ["detail-bar-stop", "detail-bar-open"]);
+    for (const [index, answer] of answers.entries()) {
+      await act(async () => answer.props.onPress());
+      expect(onPermission).toHaveBeenLastCalledWith(buttons[index]);
+    }
+    await act(async () => host(controls, "detail-bar-stop").props.onPress());
+    expect(stop).toHaveBeenCalledOnce();
+  });
+  it("answers a tool permission in its section and keeps Stop on the controls row above it", async () => {
     const card = previewSampleCards(NOW).find((item) => item.id === "sample-input")!;
     const stop = vi.fn();
-    await act(async () => { renderer = TestRenderer.create(<TaskDetailCards {...props(false)} card={card} columns={false} tabs onOpen={() => {}} stop={{ phase: "idle", onPress: stop }} permissionButtons={permissionButtons(card.permission!, "en")} onPermission={() => {}} />); });
+    const onPermission = vi.fn();
+    await act(async () => { renderer = TestRenderer.create(<TaskDetailCards {...props(false)} card={card} columns={false} tabs onOpen={() => {}} stop={{ phase: "idle", onPress: stop }} permissionButtons={permissionButtons(card.permission!, "en")} onPermission={onPermission} />); });
     const root = renderer!.root;
-    expect(host(root, "detail-permission").findAll((node) => node.props.testID === "detail-permission-actions")).toHaveLength(0);
-    expect(host(root, "detail-action-bar").findAll((node) => node.props.accessibilityRole === "button").length).toBeGreaterThan(1);
-    await act(async () => host(root, "detail-bar-stop").props.onPress());
+    // As a question's: Allow and Deny under the request, no bottom bar.
+    const answers = host(root, "detail-permission-actions").findAll((node) => typeof node.type === "string" && node.props.accessibilityRole === "button");
+    expect(answers.map((node) => node.props.accessibilityLabel)).toEqual(["Allow", "Deny"]);
+    expect(root.findAll((node) => node.props.testID === "detail-action-bar")).toHaveLength(0);
+    expect(host(root, "detail-question-section").props.style).toMatchObject({ borderTopWidth: 0.5 });
+    await act(async () => answers[1]!.props.onPress());
+    expect(onPermission).toHaveBeenCalledWith(expect.objectContaining({ kind: "respond", action: expect.objectContaining({ behavior: "deny" }) }));
+    await act(async () => host(host(root, "detail-question-controls"), "detail-bar-stop").props.onPress());
     expect(stop).toHaveBeenCalledOnce();
   });
   it("shows all three messages and remembers a manually collapsed section", async () => {
@@ -489,17 +749,17 @@ describe("details columns", () => {
     setSectionClosed("prompt", false);
     let emit: (event: unknown) => void = () => {};
     const refetch = vi.fn(async () => ({
-      error: null, epoch: "epoch", entries: [{ timestamp: "2026-10-20T09:00:00Z", seqEnd: 0, turnId: "turn", item: { type: "assistant_message", text: reply, messageId: "message" } }],
-      endCursor: { epoch: "epoch", seq: 0 }, window: { nextSeq: 1 },
+      error: null, epoch: "epoch", entries: [{ timestamp: "2026-10-20T09:00:00Z", seqStart: 1, seqEnd: 1, turnId: "turn", item: { type: "assistant_message", text: reply, messageId: "message" } }],
+      endCursor: { epoch: "epoch", seq: 1 }, window: { nextSeq: 2 },
     }));
     const subscribe = (handler: (event: unknown) => void) => { emit = handler; return Object.assign(() => {}, { ready: Promise.resolve() }); };
     const api = { agents: { ref: () => ({ timeline: { refetch, subscribe } }) } };
     function LiveDetails() {
       const lastMessage = useLastMessage(api as never, "running", "v1", true, true);
-      return <TaskDetailCards {...props(false)} columns={false} tabs firstPrompt={{ prompt: { state: "ready", text: first }, load() {} }} humanMessage={{ prompt: { state: "ready", text: human }, load() {} }} lastMessage={lastMessage} />;
+      return <TaskDetailCards {...props(false)} columns={false} tabs firstPrompt={{ prompt: { state: "ready", text: first }, load() {} }} humanMessage={{ prompt: { state: "ready", text: human, position: { epoch: "epoch", seq: 0 } }, load() {} }} lastMessage={lastMessage} />;
     }
     await act(async () => { renderer = TestRenderer.create(<LiveDetails />); });
-    expect(host(renderer!.root, "detail-prompt-text").props.style).toMatchObject({ overflow: "hidden" });
+    expect(host(renderer!.root, "detail-prompt-text").props.style).toMatchObject({ overflow: "scroll" });
     expect(host(renderer!.root, "detail-prompt-more").props.accessibilityState.expanded).toBe(false);
     for (const id of ["detail-human", "detail-message"]) {
       expect(host(renderer!.root, `${id}-text`).props.style).toBeNull();
@@ -507,16 +767,17 @@ describe("details columns", () => {
     }
     const markdown = () => host(renderer!.root, "detail-message-text").findByType(MarkdownView);
     expect(markdown().props).toMatchObject({ text: reply.trim(), streaming: true });
-    await act(async () => emit({ epoch: "epoch", seq: 1, timestamp: "2026-10-20T09:00:01Z", event: { type: "timeline", turnId: "turn", item: { type: "assistant_message", text: "More output", messageId: "message" } } }));
+    await act(async () => emit({ epoch: "epoch", seq: 2, timestamp: "2026-10-20T09:00:01Z", event: { type: "timeline", turnId: "turn", item: { type: "assistant_message", text: "More output", messageId: "message" } } }));
     expect(markdown().props.text).toBe(`${reply}More output`);
     expect(host(renderer!.root, "detail-message-text").props.style).toBeNull();
     expect(refetch).toHaveBeenCalledOnce();
     await act(async () => host(renderer!.root, "detail-message-more").props.onPress());
-    expect(host(renderer!.root, "detail-message-text").props.style).toMatchObject({ overflow: "hidden" });
+    expect(host(renderer!.root, "detail-message-text").props.style).toMatchObject({ overflow: "scroll" });
   });
   it("keeps usage above activity and both expanded for failed tasks", async () => {
     const card = previewSampleCards(NOW).find((item) => item.id === "sample-failed")!;
     await act(async () => { renderer = TestRenderer.create(<TaskDetailCards {...props(false)} card={card} columns={false} tabs />); });
+    await act(async () => host(renderer!.root, "detail-tab-info").props.onPress());
     const info = host(renderer!.root, "detail-tab-info-scroll");
     expect(order(info)).toEqual(["detail-location", "detail-usage", "detail-activity"]);
     expect(host(info, "detail-usage").find((node) => typeof node.type === "string" && typeof node.props.accessibilityState?.expanded === "boolean").props.accessibilityState.expanded).toBe(true);
@@ -640,6 +901,37 @@ describe("detail message typography", () => {
       renderer = undefined;
     }
   });
+
+  it.each([
+    ["android", 1200, 800, true, true, 1],
+    ["ios", 800, 1200, true, true, 1],
+    ["android", 844, 390, true, true, 0.9],
+    ["ios", 1200, 800, true, false, 0.9],
+    ["web", 1200, 800, false, true, 0.9],
+  ] as const)("sizes %s messages at %ix%i with touch=%s tabs=%s", async (os, width, height, touch, tabs, scale) => {
+    vi.stubGlobal("__rnMockOS", os);
+    vi.spyOn(Dimensions, "get").mockReturnValue({ width, height, scale: 2, fontScale: 1 });
+    const message = (text: string) => ({ prompt: { state: "ready" as const, text }, load() {} });
+    const theme = { ...THEME, typography: { fontSize: { ui: 14, content: 20 } } };
+    await act(async () => { renderer = TestRenderer.create(<TaskDetailCards {...props(false)} theme={theme} touch={touch} tabs={tabs} columns={false}
+      firstPrompt={message("First")} humanMessage={message("Follow-up")} lastMessage={message("Reply")} />); });
+    await openPrompt(renderer!.root);
+    for (const id of ["detail-prompt", "detail-human", "detail-message"]) {
+      expect(host(renderer!.root, id).findByType(MarkdownView).props.size).toBe(Math.round(20 * scale));
+    }
+  });
+
+  it.each(["codex", "claude"])("enables directives for %s latest replies only", async (provider) => {
+    const detailProps = props(false);
+    const message = { prompt: { state: "ready" as const, text: '::browser-complete{title="Done"}' }, load() {} };
+    const human = { prompt: { state: "ready" as const, text: "Follow-up" }, load() {} };
+    await act(async () => { renderer = TestRenderer.create(<TaskDetailCards {...detailProps} card={{ ...detailProps.card, provider }} columns={false}
+      firstPrompt={message} humanMessage={human} lastMessage={message} />); });
+    await openPrompt(renderer!.root);
+    expect(host(renderer!.root, "detail-message").findByType(MarkdownView).props.codexDirectives).toBe(provider === "codex");
+    expect(host(renderer!.root, "detail-prompt").findByType(MarkdownView).props.codexDirectives).toBe(false);
+    expect(host(renderer!.root, "detail-human").findByType(MarkdownView).props.codexDirectives).toBe(false);
+  });
 });
 
 describe("detail message times", () => {
@@ -653,14 +945,14 @@ describe("detail message times", () => {
     return root.findAll((node) => (node.type as unknown) === "Text").map((node) => node.props.children);
   }
 
-  it.each(["web", "ios", "android"])("shows each message's local time on the right, including when folded, on %s", async (os) => {
+  it.each(["web", "ios", "android"])("shows each message's local time beside its title, including when folded, on %s", async (os) => {
     vi.stubGlobal("__rnMockOS", os);
     const first = new Date(NOW);
     first.setHours(8, 13, 7, 0);
     const last = new Date(first);
     last.setDate(last.getDate() - 1);
     last.setHours(21, 47, 52, 0);
-    const day = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    const day = (date: Date) => `${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
     for (const language of ["zh", "en"] as const) {
       for (const columns of [false, true]) {
         resetSectionChoices();
@@ -678,7 +970,7 @@ describe("detail message times", () => {
           ["detail-prompt", words.prompt, "08:13", `${day(first)} 08:13:07`],
           ["detail-message", words.message, `${last.getMonth() + 1}/${last.getDate()} 21:47`, `${day(last)} 21:47:52`],
         ] as const) {
-          expect(labels(messageHeading(root, id))).toEqual([title, time]);
+          expect(labels(messageHeading(root, id))).toEqual([title, `· ${time}`]);
           const stamp = messageHeading(root, id).findAll((node) => (node.type as unknown) === "Text")[1]!;
           expect(stamp.props.numberOfLines).toBe(1);
           expect(stamp.props.dataSet?.bctip).toBe(os === "web" ? fullTime : undefined);
@@ -687,7 +979,7 @@ describe("detail message times", () => {
           expect(StyleSheet.flatten(stamp.props.style)).toMatchObject({ flexShrink: 1, fontVariant: ["tabular-nums"] });
           await act(async () => heading(root, id).props.onPress());
           expect(heading(root, id).props.accessibilityState.expanded).toBe(false);
-          expect(labels(messageHeading(root, id))).toEqual([title, time]);
+          expect(labels(messageHeading(root, id))).toEqual([title, `· ${time}`]);
           const foldedStamp = messageHeading(root, id).findAll((node) => (node.type as unknown) === "Text")[1]!;
           expect(foldedStamp.props.dataSet?.bctip).toBe(os === "web" ? fullTime : undefined);
           expect(heading(root, id).props.dataSet?.bctip).toBe(os === "web" ? words.expand(title) : undefined);

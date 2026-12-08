@@ -12,7 +12,7 @@ import { describe, expect, it, vi } from "vitest";
 import React from "react";
 
 vi.mock("react-native", () => import("./helpers/rn-mock"));
-vi.mock("@getpaseo/plugin/client/react-native", async () => {
+vi.mock("@getpaseo/plugin/client/ui", async () => {
   const rn = await import("./helpers/rn-mock");
   return {
     Icon: (props: Record<string, unknown>) => React.createElement("Icon", props),
@@ -21,14 +21,17 @@ vi.mock("@getpaseo/plugin/client/react-native", async () => {
     Modal: rn.View,
     copyText: () => Promise.resolve(true),
     useToast: () => ({ show() {}, error() {}, success() {} }),
-    useRevealedText: (text: string) => text,
   };
 });
+// usePaseo is a context read in the SDK: one pane, one object; useRpc is a
+// useCallback over that context, so it is stable too.
+const stablePaseo = vi.hoisted(() => ({}));
+const stableRpc = vi.hoisted(() => () => Promise.resolve(null));
 vi.mock("@getpaseo/plugin/client", () => ({
   useAgent: () => undefined,
   useWorkspace: () => undefined,
-  useRpc: () => () => Promise.resolve(null),
-  usePaseo: () => ({}),
+  useRpc: () => stableRpc,
+  usePaseo: () => stablePaseo,
   useSettings: () => ({ data: undefined, status: "loading" }),
 }));
 

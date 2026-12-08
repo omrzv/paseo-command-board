@@ -4,43 +4,42 @@
 
 **English** | [简体中文](README-zh.md)
 
+![Better Paseo](https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/promo-v18-cover-en.png)
+
 A [Paseo](https://paseo.sh) plugin that redraws the chat timeline of every agent Paseo runs,
 whichever provider is behind it (Claude Code, Codex, Oh My Pi and the rest): tool calls, reasoning,
 replies, prompts, checklists and errors become compact, typed, syntax-aware rows that follow the
 active Paseo theme. It adds a **Tasks** board that lays out every agent on the host in lanes by state,
 and it is drawn for the device in your hand: a phone gets a details drawer you can pinch and a
-one-lane board you swipe through, an iPad gets floating and side panels and a board with a details
-sidebar or sheet. The performance section compares the timeline with Paseo's own.
+one-lane board you swipe through, a pad gets floating and side panels and a board with a details
+sidebar or sheet. The performance section compares timeline performance against native Paseo, with full measurements in [Performance Benchmarks](docs/performance.md).
 
-https://github.com/user-attachments/assets/493499a2-411f-45bb-9274-d33c92255099
+| Timeline · 62 s | Tasks board · 53 s |
+| --- | --- |
+| [![Play the timeline film: an iPhone reply opens its screenshots in the image viewer](https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/promo-v18-timeline-phone.png)](https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/promo-v18-timeline.mp4) | [![Play the Tasks film: live lanes on the iPad board](https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/promo-v18-tasks-pad.png)](https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/promo-v18-tasks.mp4) |
 
-<sub>No player in the GitHub app? [Open the timeline video](https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/better-paseo-promo-v14-timeline-web.mp4).</sub>
-
-https://github.com/user-attachments/assets/afe5505c-d5da-4418-bd78-3cbcb44ef790
-
-<sub>No player in the GitHub app? [Open the tasks video](https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/better-paseo-promo-v14-tasks-web.mp4).</sub>
-
-<img alt="Better Paseo, a Paseo plugin: the Tasks board on a desktop window, with a failed subtask card, a parent card with its subtasks expanded and a dashed read-only subagent card, beside a chat timeline on an iPhone" src="https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/media--images--hero-cover.png">
-
-<picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/media--images--tasks-board-dark.png"><img alt="The Tasks board: every agent in lanes by state, including a failed subtask card with its error, a parent card with its subtasks expanded and a dashed read-only subagent card, and the sidebar's counts by state and groups by agent" src="https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/media--images--tasks-board-light.png"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/media--images--timeline-dark.png"><img alt="A chat timeline of compact tool rows and a checklist, with an edit's diff open in the block details side panel" src="https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/media--images--timeline-light.png"></picture>
+The timeline film follows one turn on iPhone from its plan to the reply, steps through the reply's screenshots, opens a linked file in the iPad details panel, and on the web shows a file link's size and actions and copies two selected table rows as a PNG. The Tasks film answers a question and opens a linked file from the iPad board, then switches lanes and approves a command on iPhone.
 
 > Better Paseo is a fork of [ABorakati/beautiful-chat](https://github.com/ABorakati/beautiful-chat),
 > continued from `42b61d8` (2026-09-23). It keeps Beautiful Chat's cards except the Eval, Ask,
 > Task and approval cards, which current Paseo never feeds a plugin (see
-> [Compatibility](#compatibility)). This README describes what the fork adds and how it performs.
+> [Known Limitations](docs/limitations.md)). This README describes what the fork adds and how it performs.
+
+> **Requirement:** Requires Paseo `>=0.14.0`. Install via `paseo plugin install roundreddot/better-paseo` (see [Installation Guide](docs/install.md)).
 
 ## Highlights
 
-- **Made for phones and iPad.** A tap on a row opens it in a bottom drawer on a phone, where two
-  fingers set the text size, and in a floating or side panel on an iPad. The Tasks board shows one
-  lane at a time on a phone and lanes with a details sidebar, panel or sheet on a tablet. See
-  [Phones and iPad](#phones-and-ipad).
+- **Made for phones and pads.** A tap on a row opens it in a bottom drawer on a phone, where two
+  fingers set the text size, and in a floating or side panel on a pad. The Tasks board shows one
+  lane at a time on a phone and lanes with a details sidebar, panel or sheet on a pad. See
+  [Phones and pads](#phones-and-pads).
 
-- **Measured performance.** Against Paseo 0.13.0, 220 serial Web and iOS replays (five runs per cell) show 66% less Web main-thread time on the long reply, 16.189 seconds down to 5.520. Details in [Performance](#performance).
+- **Measured performance.** Against Paseo 0.18.2, 220 serial Web and iOS replays (five runs per cell) show 88% less Web main-thread time on the long reply, 18.984 seconds down to 2.221. History replay is higher with the plugin, against a no-plugin baseline that is bimodal. Details in [Performance](#performance) and [full benchmarks](docs/performance.md).
 
-- **One row per tool call.** Calls start collapsed to a 26pt row with a typed summary and stay
-  open or closed across completion, history and remounts.
+- **Agent steps at three levels.** **Standard**, the default, folds a turn's successful reads,
+  edits and commands into one work card; **Detailed** gives every call a collapsed 26pt row with a
+  typed summary that stays open or closed across completion, history and remounts; **Simple**
+  keeps only the conversation and its results. See [Agent steps](#agent-steps).
 - **An icon for every tool.** Shell rows draw the program they run (101 icons for 209 programs,
   from `python` to `kubectl`), MCP rows the service they call (75 services, from Linear to Feishu)
   and other calls their kind. See [Tool icons](#tool-icons).
@@ -59,27 +58,9 @@ https://github.com/user-attachments/assets/afe5505c-d5da-4418-bd78-3cbcb44ef790
   so the plugin catalog Paseo sends on every reconnect fell from 1,977 KB to 722 KB (measured on a
   Paseo 0.12 daemon when the change landed, 2026-10-23).
 
-- **Measured memory.** Across the Web scenarios, Better Paseo uses 5.1–13.2 MB more post-GC JavaScript heap than no plugin. See [Memory comparison](#memory-comparison).
-
-## Install
-
-```bash
-paseo plugin install RoundRedDot/better-paseo
-```
-
-Paseo `>=0.14.0` is required; the published performance measurements use Paseo 0.13.0. See
-[Compatibility](#compatibility) for older and pre-release versions. Open **Settings → Plugins →
-Better Paseo** (the page is titled **Settings**) to configure it. Paseo installs plugins from
-GitHub and builds the client on install, so pull a new version with:
-
-```bash
-paseo plugin update better-paseo        # reviews the update and asks
-paseo plugin update better-paseo --yes  # applies it without asking
-```
-
 ---
 
-## Phones and iPad
+## Phones and pads
 
 Paseo runs the same plugin on desktop, web, iOS and Android. Better Paseo does not scale a desktop
 layout down; each surface picks its form from the device and the room it has.
@@ -121,15 +102,19 @@ plugin treats that session as having a pointer as well.
 - **Images.** The full-screen viewer pinches about your fingers from a quarter to eight times,
   pans when zoomed, resets on a double tap and closes on a drag up or down. Its file button reads
   **Copy path** and copies the file's absolute path, since the file lives on the daemon's machine.
+  A long press on an image in a reply opens **Copy path** and **Quote** at its corner; Quote writes
+  the path into the message box, where the agent can read the file, and copies it where there is
+  no message box.
 - **Tasks in one hand.** The board shows one lane at a time under tabs with each lane's count
   (Input, Running, Review, Done and, while the archived lane is on, Archived); swipe or tap to
   switch. The lanes are native pages, so past the first lane a sideways swipe changes lane instead
   of opening Paseo's agent list. A card ends in its buttons, with Open last at the right. A tap opens
-  a details sheet that steps through the lane's cards, with Open or Open to answer and Stop or
-  Archive, or Deny and Allow, pinned at the bottom; Stop asks in the system dialog first. The header
+  a details sheet that steps through the lane's cards, with Open or Open to answer and the card's
+  Stop, Mark as read, Keep unread or Archive, or Deny and Allow, pinned at the bottom; Stop asks in
+  the system dialog first. A text file linked in the sheet opens over it. The header
   keeps search and the archived-lane switch plus Filters; the filter sheet holds the empty-groups
-  and subtasks switches, agents, labels, the done window and the sort, and ends with the workspaces
-  under a search field. Reset and "Show N tasks" stay pinned at its foot.
+  and subtasks switches, agents, labels, the done window and the sort, and ends with the projects
+  and workspaces under a search field. Reset and "Show N tasks" stay pinned at its foot.
 
 | Timeline | Block details drawer, mid-pinch | Tasks board |
 | --- | --- | --- |
@@ -137,7 +122,7 @@ plugin treats that session as having a pointer as well.
 | **A running card's details** | **A waiting card's details** | **Filters** |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/media--images--mobile-tasks-sheet-dark.png"><img width="260" alt="iPhone: a running card's details sheet with the Running 3 of 6 stepper, the turn timer and context, and Stop and Open pinned at the bottom" src="https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/media--images--mobile-tasks-sheet-light.png"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/media--images--mobile-tasks-sheet-input-dark.png"><img width="260" alt="iPhone: a waiting card's details sheet showing the command it asks to run, with Deny, Allow and an Open arrow pinned at the bottom" src="https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/media--images--mobile-tasks-sheet-input-light.png"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/media--images--mobile-tasks-filters-dark.png"><img width="260" alt="iPhone: the Tasks filter sheet with the Show groups with no active tasks switch, agent choices, label choices with counts, and Reset and Show 4 tasks at the bottom" src="https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/media--images--mobile-tasks-filters-light.png"></picture> |
 
-### On iPad
+### On a pad
 
 - **Panels instead of a drawer.** From 600pt wide the details open as a floating panel centred over
   the chat, up to 760pt wide; from 960pt, when the chat keeps at least 400pt beside it, as a side
@@ -145,14 +130,15 @@ plugin treats that session as having a pointer as well.
   in portrait and the side panel in landscape, and a 13-inch iPad gets the side panel already in
   portrait; by the same thresholds a Split View window under 600pt falls back to the drawer. Paseo hands plugins only full-screen modals on
   iOS and Android, so a tap outside the panel closes it (see
-  [What a plugin cannot do](#what-a-plugin-cannot-do)).
+  [What a plugin cannot do](docs/limitations.md)).
 - **Touch sizes, then pointer sizes.** The details header is 52pt with 36pt buttons and the toolbar
   44pt while you use your fingers. Once a trackpad hovers a row, they shrink to the desktop's 44pt
   and 36pt, a click expands a row in place, and the row's hover actions appear; long press still
   works.
 - **A board that keeps its lanes.** The Tasks board keeps the desktop layout on a tablet. With no
-  hover to reveal them, every card shows its buttons in a row under its timer: Stop, Mark as read or
-  Archive, then Open at the right; a subtask with an openable parent also has Open parent; Stop asks
+  hover to reveal them, every card shows its buttons in a row under its timer: Stop while it runs,
+  Mark as read or Keep unread and Archive once it has finished, then Open at the right; a subtask
+  with an openable parent also has Open parent; Stop asks
   in the system dialog. A tap chooses a card for the details. Where the details go depends on the
   board's width: a sidebar beside
   the lanes from 1,020pt (a 13-inch iPad in landscape), a floating panel over them from 784pt, and
@@ -180,163 +166,69 @@ them.
 
 ## Performance
 
-### Web
+Tested revision `65cad852` (a development revision 50 commits after the 1.8.0 release) against Paseo 0.18.2 on a Mac Studio (Apple M5 Max, 18 cores, 64 GB, macOS 27.0.1) on 2026-12-02, across 220 serial replays in 11 scenarios (iOS tests ran on a simulator and do not establish physical-device performance). The code block streaming row was re-measured at `8b8c7bc7`, which fixes two regressions it had at `65cad852`, in a separate batch on 2026-12-03 where both configurations ran slower; its verdicts use ratios within that batch, and the other ten rows are the `65cad852` matrix:
 
-Measured on 2026-10-26 and 27 on a Mac Studio with an Apple M5 Max, 18 cores, 64 GB and macOS 27.0.1, against Paseo 0.13.0 (React Native 0.86; replies are still drawn by react-native-enriched-markdown). The tested Better Paseo revision was 948b8720, built through the plugin install flow; the running minified bundle was verified on every run. Web and iOS each covered 11 scenarios × 2 configurations (no plugin and Better Paseo) × 5 runs: 110 per platform, 220 total, serially with configuration order rotated by scenario. The clean bench daemon held one workspace and one agent. A batch started only on a quiet machine: no other simulator booted, no other build running, and at least 90% CPU idle over a minute; one-minute load at run completion ranged from 1 to 7 on Web (median 2) and from 1.0 to 8.3 on iOS (median 1.7). Web used Chrome 156.0.8078.48 at 1280×900. Tasks and Block details were enabled by default. The later commits up to this README, 948b8720..8802deb8, change only the Tasks board's phone search and filter sheet and its search index, not the timeline. 50143ce1 then changes the iOS timeline: a reply that is still streaming draws its prose as plain text and switches to native text views when it settles, which in a separate interleaved iOS long-reply A/B (n=5, not on the quiet gate above) lowered app CPU from 12.35 to 11.01 seconds. The tables are the 220-run results for 948b8720 and were not re-measured for 50143ce1.
+- **88% less Web main-thread task time on long replies:** Whole-replay task duration dropped from 18.984s to 2.221s; across 11 scenarios, 6 improved, 4 were even, and 1 was higher. Paseo 0.18 folds a completed turn into one summary row, so several scenarios where Better Paseo used to save time are now even.
+- **98% less Web timeline-row render time on long replies:** Host React Profiler row render time dropped from 10,418.4ms to 207.9ms.
+- **iOS whole-app CPU time:** Dropped 58% on long replies (11.68s vs 27.95s, with dropped frames down from 1,063 to 49); across 11 scenarios, 5 improved, 4 were even, and 2 were higher.
+- **Regressions:** history replay is higher on Web (34% more main-thread time, 0.681s vs 0.506s; the no-plugin baseline is bimodal, landing near 0.42s or 0.54s per run, and fresh arrays on host agent updates are [one known source](docs/performance.md#method-and-limits) of the overhead) and on iOS (24% more app CPU, 1.26s vs 1.02s); the longest iOS frame on the long reply is 468.8ms against the host's 200.5ms.
+- **Streaming layout shift (CLS):** Across 11 scenarios, 3 improved, 3 were even, and 5 were higher; apart from code block streaming (0.030 vs 0.0013, from the `8b8c7bc7` batch), Better Paseo's higher readings stay below 0.002.
+- **Measured memory:** Across the Web scenarios, Better Paseo uses 9.2–15.9 MB more post-GC JavaScript heap than no plugin.
 
 ![Web main-thread time](docs/perf/readme/web-cpu.en.svg)
 
-Whole-replay main-thread Task time versus no plugin: 9 lower, 1 even and 1 higher. A change under 10% is even; if both whole-replay times are below 0.5 seconds, it is also even. On the long reply, Task time was 16.189 seconds without the plugin and 5.520 seconds with Better Paseo, a 66% reduction.
-
-| Scenario | No plugin | Better Paseo | vs no plugin |
-| --- | ---: | ---: | :--- |
-| Code block streaming | 3.789 | **2.351** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;38% |
-| Large diff | 0.368 | **0.328** | even |
-| History replay | 0.784 | **1.075** | <img src="docs/perf/readme/arrow-down.svg" width="11" height="13" alt="worse">&ensp;37% |
-| Long reply | 16.189 | **5.520** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;66% |
-| Mixed turn | 1.514 | **1.221** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;19% |
-| 20 file reads | 1.077 | **0.945** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;12% |
-| Reasoning, prose | 2.985 | **1.737** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;42% |
-| Reasoning, sections | 2.586 | **1.470** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;43% |
-| Large shell log | 0.943 | **0.657** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;30% |
-| Table streaming | 2.783 | **1.651** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;41% |
-| Growing tool log | 1.736 | **1.450** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;16% |
-
-Total timeline-row render time (host Profiler allRows.sum, milliseconds), versus no plugin: 9 lower, 0 even and 2 higher.
-
-| Scenario | No plugin | Better Paseo | vs no plugin |
-| --- | ---: | ---: | :--- |
-| Code block streaming | 1,247.1 | **222.5** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;82% |
-| Large diff | 27.6 | **19.1** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;31% |
-| History replay | 147.0 | **236.5** | <img src="docs/perf/readme/arrow-down.svg" width="11" height="13" alt="worse">&ensp;61% |
-| Long reply | 8,887.4 | **438.7** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;95% |
-| Mixed turn | 164.6 | **89.6** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;46% |
-| 20 file reads | 120.7 | **87.7** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;27% |
-| Reasoning, prose | 493.7 | **132.1** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;73% |
-| Reasoning, sections | 457.5 | **120.1** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;74% |
-| Large shell log | 26.2 | **17.0** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;35% |
-| Table streaming | 886.4 | **147.8** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;83% |
-| Growing tool log | 56.8 | **94.3** | <img src="docs/perf/readme/arrow-down.svg" width="11" height="13" alt="worse">&ensp;66% |
-
-### Streaming layout shift
-
-Cumulative layout shift (CLS) for the same Web runs; lower is better and values are shown to six decimal places. The 0.5-second rule does not apply. Percentages can magnify tiny baselines, so read the absolute values too; values below 0.002 are generally hard to see. Versus no plugin: 2 lower, 3 even and 6 higher.
-
-| Scenario | No plugin | Better Paseo | vs no plugin |
-| --- | ---: | ---: | :--- |
-| Code block streaming | 0.001168 | **0.030875** | <img src="docs/perf/readme/arrow-down.svg" width="11" height="13" alt="worse">&ensp;2543% |
-| Large diff | 0.000015 | **0.000015** | even |
-| History replay | 0.000015 | **0.000347** | <img src="docs/perf/readme/arrow-down.svg" width="11" height="13" alt="worse">&ensp;2278% |
-| Long reply | 0.053955 | **0.000015** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;100% |
-| Mixed turn | 0.002791 | **0.026655** | <img src="docs/perf/readme/arrow-down.svg" width="11" height="13" alt="worse">&ensp;855% |
-| 20 file reads | 0.000015 | **0.000793** | <img src="docs/perf/readme/arrow-down.svg" width="11" height="13" alt="worse">&ensp;5335% |
-| Reasoning, prose | 0.000015 | **0.000778** | <img src="docs/perf/readme/arrow-down.svg" width="11" height="13" alt="worse">&ensp;5235% |
-| Reasoning, sections | 0.000015 | **0.000778** | <img src="docs/perf/readme/arrow-down.svg" width="11" height="13" alt="worse">&ensp;5235% |
-| Large shell log | 0.000015 | **0.000015** | even |
-| Table streaming | 0.045756 | **0.016243** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;65% |
-| Growing tool log | 0.000015 | **0.000015** | even |
-
-### iOS
-
-Paseo 0.13.0 Release simulator build on an iPhone 17 Pro / iOS 26.5 simulator, cold-launched for every sample, with the React profiling renderer for the row probe. Paseo 0.13 lays out Markdown on native threads, so the main iOS metric is whole-app-process CPU time over the replay. These simulator measurements do not establish physical-device performance. During the iOS batch, a restart of the simulator service from outside the bench shut down every simulator; rounds 1 and 2 were set aside and re-run in full under the same quiet checks, with a check that the simulator stayed up through every sample. Seven samples, all without the plugin, ended in a crash of the Paseo app and were run again, so every cell has five complete samples.
-
-![iOS app CPU time](docs/perf/readme/ios-cpu.en.svg)
-
-Whole-app CPU time versus no plugin: 4 lower, 6 even and 1 higher. On the long reply, the host used 25.56 seconds and Better Paseo 11.76 seconds (54% less). The frame probe recorded medians of 894 dropped frames on the host and 15 with Better Paseo; the longest frames were 155.1 ms and 47.9 ms. History replay is bimodal on iOS, its app CPU depending on how many frames the replay draws: all ten samples of this round fell in the low mode, while those of the earlier Paseo 0.12 round all fell in the high one. iOS seconds are therefore not comparable across rounds; compare the ratios within a round.
-
-| Scenario | No plugin | Better Paseo | vs no plugin |
-| --- | ---: | ---: | :--- |
-| Code block streaming | 4.54 | **4.23** | even |
-| Large diff | 0.55 | **0.50** | even |
-| History replay | 0.38 | **0.58** | <img src="docs/perf/readme/arrow-down.svg" width="11" height="13" alt="worse">&ensp;53% |
-| Long reply | 25.56 | **11.76** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;54% |
-| Mixed turn | 2.04 | **1.90** | even |
-| 20 file reads | 1.50 | **1.63** | even |
-| Reasoning, prose | 3.40 | **3.31** | even |
-| Reasoning, sections | 2.98 | **2.54** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;15% |
-| Large shell log | 1.32 | **0.92** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;30% |
-| Table streaming | 3.10 | **2.98** | even |
-| Growing tool log | 2.80 | **2.33** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;17% |
-
-JavaScript timeline-row render time (host Profiler allRows.sum, milliseconds), versus no plugin: 3 lower, 0 even and 8 higher. Paseo performs Markdown layout on native threads, so this JavaScript-only probe does not represent total app CPU.
-
-| Scenario | No plugin | Better Paseo | vs no plugin |
-| --- | ---: | ---: | :--- |
-| Code block streaming | 647.2 | **407.6** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;37% |
-| Large diff | 11.9 | **45.9** | <img src="docs/perf/readme/arrow-down.svg" width="11" height="13" alt="worse">&ensp;286% |
-| History replay | 34.7 | **82.1** | <img src="docs/perf/readme/arrow-down.svg" width="11" height="13" alt="worse">&ensp;137% |
-| Long reply | 13,968.3 | **798.9** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;94% |
-| Mixed turn | 107.6 | **168.8** | <img src="docs/perf/readme/arrow-down.svg" width="11" height="13" alt="worse">&ensp;57% |
-| 20 file reads | 101.0 | **175.9** | <img src="docs/perf/readme/arrow-down.svg" width="11" height="13" alt="worse">&ensp;74% |
-| Reasoning, prose | 144.5 | **215.1** | <img src="docs/perf/readme/arrow-down.svg" width="11" height="13" alt="worse">&ensp;49% |
-| Reasoning, sections | 133.1 | **179.5** | <img src="docs/perf/readme/arrow-down.svg" width="11" height="13" alt="worse">&ensp;35% |
-| Large shell log | 12.0 | **40.9** | <img src="docs/perf/readme/arrow-down.svg" width="11" height="13" alt="worse">&ensp;241% |
-| Table streaming | 358.6 | **285.2** | <img src="docs/perf/readme/arrow-up.svg" width="11" height="13" alt="better">&ensp;20% |
-| Growing tool log | 87.9 | **144.5** | <img src="docs/perf/readme/arrow-down.svg" width="11" height="13" alt="worse">&ensp;64% |
-
-Green ⬆ is lower; red ⬇ is higher. Percentages use unrounded medians. `history-100` is a fixture name, not 100 actual provider turns; it is labelled “History replay”. `tool-expanded-streaming` performs no expand action and is labelled “Growing tool log”.
-
-**Method and limits.** Web main-thread time is CDP TaskDuration for a whole replay; the row table is the sum of the host React Profiler row timings. iOS app CPU covers the whole process, including native threads; iOS row timings cover JavaScript work only. Every table uses the median of five runs per cell; percentage changes use unrounded medians. Changes under 10% are even; for whole Web replays, both sides below 0.5 seconds are also even. CLS has no 0.5-second floor; use its six-decimal absolute values because percentages can grow around near-zero baselines. The comparison with Beautiful Chat 42b61d8 was measured on Paseo 0.11.2 and was not repeated on 0.12 or 0.13. Tasks and Block details were on by default. Separate A/B runs on Paseo 0.12, not repeated on 0.13, showed Tasks increased Web history-replay main-thread time from 0.885 to 0.941 seconds (+6%), and increased JS heap by about 1.3–2.1 MB across the paired fixtures; iOS history-replay app CPU changed about 2%. Turning Block details off reduced iOS JavaScript row time by 12–17% in three fixtures, while app CPU changed only about 2–4%. One known source of history-replay overhead is that each host agent update supplies a fresh `features` array even when it is unchanged, making the whole agent view and row-render callbacks render again whether Tasks is on or off; reported upstream as [getpaseo/paseo#7773](https://github.com/getpaseo/paseo/issues/7773) with a fix in [#7774](https://github.com/getpaseo/paseo/pull/7774), which is still open, so Paseo 0.13.0 behaves the same way.
-
 ### Where the time goes
 
-- **Skip unchanged rows.** Semantic theme/data comparisons let unchanged cards skip rendering.
-- **Parse replies incrementally.** Finished Markdown blocks are cached; only the growing tail is
-  repaired. Long replies split into blocks that the native host can virtualize; Copy retains the
-  full source.
-- **Draw tool bodies on demand.** Collapsed rows do not mount their bodies. Completed code requests
-  daemon highlighting; large code and terminal output render in batches with a Show all control.
-- **Reduce continuous animation work.** The Web running dot uses CSS and stops for Reduced Motion;
-  decorative shadows, blur and breathing loops are removed.
-- **Send less on reconnect.** Paseo sends every plugin's client bundle again each time an app
-  reconnects, and behind the relay a phone decrypts it in JavaScript. The install step minifies the
-  client, and the Tasks board, its sidebar entry and its settings tab are a separate 304 KB chunk
-  fetched once per app launch while the board is on and never while it is off: the catalog on a
-  Paseo 0.12 daemon fell from 1,977 KB to 722 KB. Brand marks and Inter are delivered on demand,
-  and the client source stays ASCII for Hermes one-byte strings.
+- **Skip unchanged rows.** Semantic theme and data comparisons let unchanged cards skip rendering entirely.
+- **Parse replies incrementally.** Finished Markdown blocks are cached; only the growing tail is repaired during streaming. Long replies split into blocks that the native host can virtualize; Copy retains full source.
+- **Draw tool bodies on demand.** Collapsed rows do not mount their bodies. Completed code requests daemon highlighting; large code and terminal output render in batches with a Show all control.
+- **Reduce continuous animation work.** The Web running dot uses CSS and stops for Reduced Motion; decorative shadows, blur and breathing loops are removed.
+- **Send less on reconnect.** The client ships minified and the Tasks board loads only when enabled (cutting reconnect catalog payload from 1,977 KB to 722 KB on a Paseo 0.12 daemon). Brand marks and Inter are delivered on demand, and client source stays ASCII for Hermes one-byte strings.
 
----
-
-## Memory comparison
-
-2026-10-26 Web production-profiling runs; each value is the median of five post-GC readings, from the same replay matrix as the main-thread table. This is JavaScript heap, not total process or app memory. Differences are Better Paseo minus no plugin, in MB; the 10% even rule does not apply. Better Paseo used 5.1–13.2 MB more heap across the listed scenarios.
-
-![Web JavaScript heap and DOM nodes](docs/perf/readme/web-memory.en.svg)
-
-| Scenario | No plugin | Better Paseo | Difference |
-| --- | ---: | ---: | ---: |
-| Code block streaming | 83.9 | **89.0** | +5.1 |
-| Large diff | 78.3 | **86.6** | +8.2 |
-| History replay | 85.8 | **99.1** | +13.2 |
-| Long reply | 83.8 | **96.4** | +12.6 |
-| Mixed turn | 80.6 | **90.2** | +9.6 |
-| 20 file reads | 81.6 | **92.1** | +10.6 |
-| Reasoning, prose | 79.4 | **87.4** | +8.0 |
-| Reasoning, sections | 79.3 | **87.0** | +7.7 |
-| Large shell log | 78.9 | **87.3** | +8.4 |
-| Table streaming | 80.4 | **89.0** | +8.6 |
-| Growing tool log | 81.2 | **91.6** | +10.4 |
-
-Raw Web samples from this round are kept in the local, git-ignored docs/bench/2026-10-26-paseo-013-948b8720 archive; they are not stored in git.
+> [!NOTE]
+> For complete measurement methodology, testing conditions, simulator limits, and full 11-scenario comparison tables for Web, iOS, CLS, and JavaScript heap, see the dedicated [Performance Benchmarks](docs/performance.md) documentation.
 
 ---
 
 ## Timeline
 
-Screenshots taken on 2026-10-26 and 27. The desktop board and timeline shots and the cover come
-from `948b8720` on Paseo 0.13.0's web app; the phone and iPad shots were taken or rechecked at
+The cover, videos and the file-preview and selected-row examples show `65cad852`, a development revision 50 commits after the 1.8.0 release, on Paseo 0.18.2: a Release build on iPhone 17 Pro and 11-inch iPad Pro simulators (iOS 26.5) and Paseo's web client, with sample agents and data. They are simulator and web captures, not recordings from a physical device. Earlier reference screenshots date from October 26–27, 2026. The desktop board and timeline shots come from `948b8720` on Paseo
+0.13.0's web app; the phone and iPad shots were taken or rechecked at
 `8802deb8` on Paseo 0.13.0 Release builds on iOS 26.5 simulators (iPhone 17 Pro, 11-inch and
 13-inch iPad). `948b8720..8802deb8` changes only the phone search and filter sheet, which the
 desktop shots do not show. Card and setting screenshots come from the offline Web showcase and were
 rechecked at `948b8720`; where nothing had changed, the earlier capture was kept. All data is
-sample fixture data. Every screenshot defaults to light
-and switches to dark with the reader's theme. Performance versions and conditions are identified
-above. [Capture manifest](docs/images/screenshots.json).
+sample fixture data. The other screenshots default to light
+and switches to dark with the reader's theme. Performance versions and conditions are identified in [Performance](#performance) (full details in [Performance Benchmarks](docs/performance.md)).
 
 Everything below is on top of what Beautiful Chat already drew: typed tool cards, Shiki
 highlighting, image reads, opening files and the plugin's own find bar.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/media--images--thread-dark.png"><img alt="One whole turn, top to bottom" src="https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/media--images--thread-light.png"></picture>
+
+### Agent steps
+
+**Agent steps** sets how much of each turn the chat shows. It sits under **General** in the
+settings, in a pill beside Paseo's message box and behind the `/bp-timeline` command (`1`, `2` or `3`
+picks a level, nothing cycles), and like every setting it is shared by all clients of the host:
+
+- **Simple:** the conversation and its results. Tool calls, reasoning, checklists and compaction
+  rows are hidden; questions, plans, agent notices and Oh My Pi's background jobs stay.
+- **Standard** (default): a turn's successful reads, edits, writes and commands fold into one work
+  card above its final reply (under the newest row while the turn runs). Failed calls and commands,
+  sub-agents, agents started through Paseo, questions and plans keep their own rows; reasoning is
+  hidden. Edits fold only while **Plugin markdown for replies** is on, since the card sits on the
+  reply.
+- **Detailed:** every call, thought and checklist has its own row, as described below.
+
+The work card's first row, **Work · N steps · M tool calls**, opens the turn in the details panel:
+its first thought, which can be translated in place, then every call under a filter bar by kind.
+**Edited N files** carries the turn's `+N −M` and **View changes**, which opens the first file's
+changes; a press on the row lists the files. Each file has a round badge counting how many of the
+turn's calls edited or wrote it, then its own `+N −M`. The path opens the whole file as it is now in
+the details panel and the count opens only the turn's changes to it; a file that cannot show as
+text (no workspace path, larger than 1 MB, binary or gone) opens its changes from the path as well.
+With block details off, a file's changes open under the card.
 
 ### Tool rows
 
@@ -347,8 +239,27 @@ Paseo's own tools. Calls Paseo passes as plain text get a label-and-text card.
 
 Oh My Pi's `hub` tool and its GitHub device calls are matched by name and have cards of their
 own; no other agent sends them. On Paseo 0.11 and later, Oh My Pi's `eval` and `ask` calls reach
-plugins as plain text and `task` arrives as a sub-agent item. If `ask` also carries structured
-`questions` data, it gets a question transcript; otherwise it stays a generic text card.
+plugins as plain text and `task` arrives as a sub-agent item. `eval` reads as **Run code** with its
+output and line count. An answered `ask` becomes a question card with the option each question
+chose (the options it did not choose are not recorded), or an **Answered** row with the chosen
+values when only those reach the plugin; a waiting or interrupted `ask` stays a plain text card.
+
+Some other providers' calls are matched by name too:
+
+- **Antigravity:** `update_steps` reads as **Update steps** with the step under way and its progress
+  (2/4) and draws its steps as a checklist; `ask_question` draws as a question card with the chosen
+  options marked and written-in answers kept; `call_mcp_tool`, which reaches Paseo as a shell call,
+  draws as an MCP call; `manage_task` reads as "Task status", "Stop task" or "List tasks". The
+  checklist and question cards switch to the raw JSON from their toolbar.
+- **Codex:** Paseo's supervisor notices (`agent_finished`, `agent_needs_permission`,
+  `agent_closed`, `heartbeat` and the rest) draw as the same agent status card Claude and
+  Antigravity get, at every [Agent steps](#agent-steps) level.
+- **Claude and Paseo:** Claude's `Monitor` reads as its description; Paseo's schedule and workspace
+  tools get rows with counts, and Paseo answers a provider wraps (Claude's `{ output }`,
+  Antigravity's summary lines) are still read.
+
+**Tools left to other plugins** in the settings takes tool names or MCP server names, separated by
+commas; those calls are left to Paseo or another plugin's renderer, as are the known Bots cards.
 
 - Every call starts as one borderless row with a summary built for its type: the command, the path
   and line range, `+4 −2` for an edit, the exit code and duration. The row is 26pt, 28pt in
@@ -375,7 +286,7 @@ plugins as plain text and `task` arrives as a sub-agent item. If `ask` also carr
   for readability.
 - When a background sub-agent from an earlier turn keeps reporting, Paseo 0.12 can append a second
   copy of a tool row; the plugin hides such copies (see
-  [Paseo issues the plugin works around](#paseo-issues-the-plugin-works-around)).
+  [Paseo issues the plugin works around](docs/limitations.md#paseo-issues-the-plugin-works-around)).
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/media--docs--images--questions-dark.png"><img alt="Structured question transcript with recorded answers" src="https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/media--docs--images--questions-light.png"></picture>
 
@@ -649,8 +560,10 @@ only their whole names, so `github` and `timeline` stay out.
 
 ### Reasoning and checklists
 
-- Reasoning is split only on real structure (`**Title**` and headings), not on blank lines. It is
-  collapsed by default, and while it streams the row previews the current heading.
+- Reasoning rows appear at the **Detailed** level. Reasoning is split only on real structure
+  (`**Title**` and headings), not on blank lines. It is collapsed by default, and while it streams
+  the row previews the current heading. A long paragraph folds to four lines behind the same fold
+  control the Tasks details use.
 - Durations are shown only when this client actually watched the reasoning stream; nothing is
   estimated.
 - Checklists show the phase, per-task status, durations, and a blocked task with its reason. A
@@ -683,15 +596,28 @@ only their whole names, so `github` and `timeline` stay out.
   order, under their header. The corner menu always offers
   **Copy selected**, and **Add to chat** where Paseo lets the plugin write into the composer.
 - Each completed turn has a footer under its final reply with Copy and its time, plus the provider
-  mark, model, thinking level and observed duration when available. Hover or long-press it for a
-  **Turn details** table: agent, model, thinking level, start, end, elapsed time and input, cached
-  and output tokens. The model name copies when pressed and confirms with a toast; completed-turn
+  mark, model, thinking level and observed duration when available. Hover over it, or on a touch
+  screen tap the model or the time, for a **Turn details** bottom sheet: agent,
+  model, thinking level, start, end, elapsed time and input, cached and output tokens. With a mouse
+  the model name copies when clicked and confirms with a toast; on touch the sheet copies it. Completed-turn
   footers remain during a later run. Turn **Plugin markdown for replies** off to restore Paseo's
   full footer, including its Fork action.
-- Every local image in a reply is drawn, not only the first.
+- Open a local image full screen and use the arrows to browse other images in the same reply.
+- On web and desktop, a right-click on a reply block opens **Copy**, **Quote** and, with
+  [translation](#translation) on, **Translate**; over selected text they act on the selection.
+  Quote on a block that holds only images attaches the image files to the message box, as pasting
+  them would. On iOS and Android a long press on a reply image offers **Copy path** and **Quote**
+  (see [On a phone](#on-a-phone)).
+- Code blocks, Codex cards and notices sit on the code surface under a compact header: the title,
+  then icon actions that name themselves on hover, with **Translate** among them when translation
+  is on and the card has text to translate.
 - Completed `mermaid` code blocks use Paseo’s diagram renderer, including its source and
   fullscreen controls. The plugin shows source while an unfinished fence is streaming.
 - Turn **Plugin markdown for replies** off for Paseo’s own images and file links.
+
+Choose **Copy as image** from the selection menu to copy the selected rows with the header. The PNG preserves the table styling and has transparent margins.
+
+![Clipboard PNG of the Payment and Shipping rows with the four column headers](https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/promo-v18-table-export.png)
 
 | Table copy menu | Selected cell actions |
 | --- | --- |
@@ -730,29 +656,49 @@ floating window, and a Markdown code block can open its own maximized preview. W
 following live output, it glides along as the content grows. With block details on, the preview's
 header gains **Open in panel**. With block details off, long-press a collapsed row on a phone or
 tablet to open the same preview between Paseo's top bar and composer, where it can be dragged,
-resized and its text selected.
+resized and its text selected. While a preview translates, its content dims and the panel stays
+under the pointer.
+
+On web and desktop, resting the pointer on a web link in a reply opens a link card: the site's icon
+and domain, the page's title and the address, with **Open in browser**, **Copy link** and, with
+translation on, **Translate** for the title. The daemon reads the title (**Page titles in link cards**); intranet
+names and addresses are never read. A local file link gets a file card instead (see
+[Opening files](#opening-files)).
 
 ### Paths, copying and selection
 
 - Paths are relative to the workspace and shortened in the middle, keeping the file name; a
-  worktree's main repository is shown by name. Copying always gives the absolute path.
+  worktree's main repository is shown by name. Copying a path from a row or a menu gives the
+  absolute path.
 - Copy goes through the host's `copyText` everywhere, so it works on iOS and Android too: hover on
   desktop, the row menu on touch (long press), or the `⋯` menu. Plain-text code blocks can wrap and
   have a copy button.
 - Selecting text in a card on web or desktop raises **Copy** and **Add to chat**, which quotes the
-  selection in the composer, fenced when it came from code. The bar closes on scroll; if no composer
-  is visible, **Add to chat** copies the selection instead.
+  selection in the composer, fenced when it came from code, plus **Translate** when
+  [translation](#translation) is on. The bar closes on scroll; if no composer is visible, **Add to
+  chat** copies the selection instead.
+- On a touch screen, a press on a path inside a reply copies the text as shown, and a path in a tool
+  row copies the absolute path (a text file opens in the details panel instead; see
+  [Opening files](#opening-files)). On any device, a link to a file that no longer exists copies
+  the pressed text.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/media--docs--images--selection-actions-dark.png"><img alt="Selected text with Copy and Add to chat actions" src="https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/media--docs--images--selection-actions-light.png"></picture>
 
 ### Prompt bubble
 
-Paseo draws the prompt by default, keeping pasted images and its rewind menu. **Enhanced prompt
-bubble** switches eligible prompts to the plugin's bubble: an always-visible copy button and, for
-the newest prompt while this client watches its turn, the turn's token usage. It draws images when
-it can extract a supported image source; a prompt with an attachment it cannot render stays with
-Paseo. Released Paseo does not hand plugins its rewind menu, so the plugin's bubble has none (see
-[What a plugin cannot do](#what-a-plugin-cannot-do)).
+Paseo draws the prompt by default, keeping pasted images, attachments and its rewind menu.
+**Enhanced prompt bubble** (off by default) switches prompts to the plugin's bubble: an
+always-visible copy button and, for the newest prompt while this client watches its turn, the
+turn's token usage.
+
+Paseo 0.14.0 to 0.19.1 (the releases checked on 2026-12-04) do not pass a prompt's images or
+attachments to plugins, so with this bubble on, a prompt you sent with an image or file shows its
+text only. Released Paseo also does not hand plugins its rewind menu, so the bubble has none. If
+you send images or attachments, or use rewind, leave the bubble off. Turning it off is a
+workaround, not a fix: the plugin cannot show these until Paseo passes them on
+([getpaseo/paseo#11559](https://github.com/getpaseo/paseo/issues/11559),
+[#11609](https://github.com/getpaseo/paseo/pull/11609); see
+[What a plugin cannot do](docs/limitations.md)).
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/media--docs--images--user-dark.png"><img alt="Prompt bubble" src="https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/media--docs--images--user-light.png"></picture>
 
@@ -775,7 +721,25 @@ when Paseo follows the system; English and Simplified Chinese are drawn. That co
 page, the Tasks board and the timeline's own words: tooltips, copy menus and toasts, the details
 panel, the thought row's verb and step count, the reply footer and its turn details, question
 transcripts, status words and image-viewer button names. Other accessibility labels and everything
-the agent wrote stay as they are.
+the agent wrote stay as they are; to read those in another language, use translation.
+
+### Translation
+
+Translation is off by default and never runs on its own: nothing is translated until you press
+**Translate**, and the original stays in place beside the translation. Turn it on under
+**Translation** on the settings page and choose how it translates:
+
+- **Free:** public machine translation (Microsoft, Google, Tencent TranSmart or Yandex, or
+  **Automatic**, which tries them in turn). No key; the device sends the text itself.
+- **OpenAI compatible:** your own endpoint, key and model; the daemon sends the text, and the prompt
+  can be edited.
+- **Agent:** a provider already signed in to Paseo. It waits for a Paseo release that can start a
+  helper agent without tools, and shows as unavailable until then.
+
+The target language follows the interface language unless you pick one. **Translate** appears in a
+reply block's gutter and right-click menu, on a thought, on the selection bar and in the details
+panel's right-click menu (web), in hover and full-screen previews, and in card headers such as
+questions, notices, tables and checklists.
 
 ---
 
@@ -784,7 +748,11 @@ the agent wrote stay as they are.
 A block's details open from its row: a tap on a touch screen; on desktop and web, **Open in
 panel** in the hover preview or **Open details** in the row menu (right-click). Tool, thought,
 activity, checklist and code block rows open them; an image row opens the image viewer instead.
-A second tap on the open row closes the panel.
+A second tap on the open row closes the panel. The same panel shows the work card's steps and file
+changes and a text file opened from a link (see [Opening files](#opening-files)). A link pressed
+inside the panel stacks its view: **Back** in the header, Esc or Android's back button returns to
+the view it opened over, at its height, width and scroll, and closes the panel only when nothing is
+stacked.
 
 The form follows the window, and changes once the window has held its new size for a moment,
 keeping the block, its scroll position and wrap:
@@ -805,28 +773,31 @@ panels close on a tap outside them, and Android's back button closes any form.
   place in the turn, and previous, next and close. On a touch screen, swipe the header to step
   between blocks; at the oldest loaded block a swipe back asks for older rows. The timeline scrolls
   the open row into view and marks it.
-- **Toolbar.** Wrap, the content's own controls (the pager of a merged row or a question, render
-  or raw), the tool's copy actions and full screen. Copies that do not fit fold into **More**; the
-  first stays visible. A streaming block follows its tail, with a **Back to latest · N new lines**
-  pill once you scroll up.
+- **Toolbar.** Wrap, the text size (smaller, the size, which resets it, and larger), the content's
+  own controls (the pager of a merged row or a question, render or raw), the tool's copy actions
+  and full screen. Copies that do not fit fold into **More**; the first stays visible. A streaming
+  block follows its tail, with a **Back to latest · N new lines** pill once you scroll up.
 - **Drawer.** Its height fits the content, up to 58% of the screen, and a running block grows it
   up to that cap. Tap the handle to switch between fit and full height; drag the handle or the
   header, or pull down once the body is at its top. A drag down from fit closes it, and a quick
   flick down from full height closes it too.
-- **Pinch to size the text (iOS and Android, drawer only).** Two fingers on the body set the text
-  size from 4pt smaller to 10pt larger than the timeline's body text; prose and code move by the
-  same step and the header and toolbar keep their size. The line under your fingers stays under
-  them, and a **Text size** badge with **Reset** shows while you pinch and for two seconds after.
-  The size is saved on the daemon when you lift your fingers, so every phone connected to it reads
-  with the same size; it has no control on the settings page, and resetting all settings clears
-  it. On a very long body the text is laid out once when the fingers lift rather than live.
-- **Prose size.** In the drawer, block prose reads at the timeline's body size; rows, previews and
-  the other forms keep **Block text size**.
+- **Text size.** One size, **Details font size** (9–26, default 13), sets the details text; prose
+  and code move by the same step and the header and toolbar keep their size. Change it from the
+  toolbar, from the settings page, with +, − and 0 on web and desktop, or on iOS and Android by
+  pinching the body with two fingers: the line under your fingers stays under them, and a **Text
+  size** badge with **Reset** shows while you pinch and for two seconds after. The size is saved on
+  the daemon, so every client of the host reads with it. On a very long body a pinch lays the text
+  out once when the fingers lift rather than live.
+- **Prose size.** On iOS and Android, block prose in the details starts from the timeline's body
+  size (7/8 of it on a tablet) and scales with the details size; rows and previews keep **Block
+  text size**.
 - **Row menu.** A long press, or a right-click, opens the row's menu: the tool's copies first, then
   view image, open details and expand or collapse in the timeline.
+- **Selected text (web and desktop).** A right-click on text selected in the panel offers **Copy**
+  and, with translation on, **Translate**.
 - **Keys (web and desktop).** ← and → step blocks, `[` and `]` page a merged row, W wraps, R
-  renders, F goes full screen, Cmd/Ctrl+C copies the main content when no text is selected, and Esc
-  closes.
+  renders, F goes full screen, + and − change the text size and 0 resets it, Cmd/Ctrl+C copies the
+  main content when no text is selected, and Esc goes back or closes.
 - Turn **Block details panel** off to go back to tap-to-expand and the long-press preview on touch
   screens.
 
@@ -837,15 +808,16 @@ panels close on a tap outside them, and Android's back button closes any form.
 **Tasks** sits in the sidebar's top group (counting waiting · running · to review) and in the
 Command Center. It opens a board of every agent on the host in lanes, sorted the way the sidebar's
 workspace status sorts them: **waiting** (oldest wait first), **running** (longest first),
-**to review** (finished unread, or failed), **done** (last 24 hours by default, 50 at a time) and
+**to review** (finished unread, or failed), **done** (last 7 days by default, 50 at a time) and
 **archived** (archived agents, and those of archived workspaces, in the same window). A parent
 whose own turn has ended stays in running while a subtask still runs or waits, timed by their work;
 a failed parent stays in to review.
 
 The board is on by default. Its switch heads both tabs of the settings page, and the Tasks tab
 follows it with a live preview of the board. Turned off, there is no sidebar entry or Command Center item, no agent
-subscription, and the board's code is not fetched. Its options are listed under
-[Tasks board settings](#tasks-board-settings).
+subscription, and the board's code is not fetched. On web and desktop, Cmd+Shift+Y (Ctrl+Shift+Y
+off the Mac) opens the board; the shortcut can be changed or cleared in the Tasks settings and is
+kept per device. Its options are listed under [Tasks board settings](#tasks-board-settings).
 
 ### Cards
 
@@ -859,7 +831,7 @@ subscription, and the board's code is not fetched. Its options are listed under
   long it has run) and the card's buttons. Which fields show is set by **Card density**.
 - Label colours follow Paseo's label definitions, and project icons are the ones Paseo shows in its
   sidebar. On Paseo 0.12 the plugin's server reads both from the daemon itself; see
-  [What a plugin cannot do](#what-a-plugin-cannot-do).
+  [What a plugin cannot do](docs/limitations.md).
 - The status marks are Paseo's own sidebar marks. A failed card is tinted red. The timer of a
   finished turn comes from the turn's recorded end, so opening an old agent's tab does not stretch
   it, and a Claude turn that ended on an error (a session limit, an invalid key) counts as failed.
@@ -878,12 +850,17 @@ subscription, and the board's code is not fetched. Its options are listed under
   answer.
 - **Mark as read** takes Stop's place on a card in to review, finished or failed, in the unread
   green. It clears the agent's attention in Paseo and moves the card to done until the next
-  prompt, unless a turn or sub-agent fails after it.
-- **Archive** on a done card archives the agent, as Paseo's own Archive does. An archived task has
+  prompt, unless a turn or sub-agent fails after it. **Keep unread** on a done card sends it back to
+  to review.
+- **Archive** on a review or done card archives the agent, as Paseo's own Archive does; on a review
+  card it sits between Mark as read and Open. An archived task has
   **Unarchive** where Open was, because Paseo cannot keep an archived agent's tab open for a plugin;
-  Open returns once the task is back.
-- On desktop and web a right-click opens the card's menu: open the tab; copy its session ID,
-  title, workspace or project; Stop, Mark as read, Archive or Unarchive as the card allows.
+  Open returns once the task is back. If archiving the workspace removed its worktree and Paseo can recover the workspace, Unarchive has Paseo rebuild it first, as Paseo's own Restore does.
+- On desktop and web a right-click opens the card's menu: open the tab, rename it, update its title
+  automatically, open the parent's tab or show the parent's card; copy its session ID, title,
+  workspace or project; filter the board by its agent, project or workspace; Stop, Mark as read,
+  Keep unread, Archive or Unarchive as the card allows. Each row shows its key (see
+  [Filters, sort and keys](#filters-sort-and-keys)).
 - **Automatically update title** generates a title without adding another card. Configure its
   provider, model and prompt under **Tasks board → Automatic titles**, then choose the action
   from an active card's right-click or long-press menu. The new title streams in on the card
@@ -901,12 +878,17 @@ subscription, and the board's code is not fetched. Its options are listed under
 
 ### Filters, sort and keys
 
-- Filter by project, workspace, agent and label. The project and workspace menus have a search
+- Filter by agent, label, project and workspace. The project and workspace menus have a search
   field, each project shows its folder under its name, and picking a project picks all its
   workspaces. The search box matches titles and project, workspace and branch names. Several picks
   of one filter fold into one chip ("2 projects and 1 workspace selected") led by the filter's
   icon. When the filters leave out some of a lane's cards, a line under the lane says how many and
-  which filters.
+  which filters. While searching, a line beside the field reports how many tasks' first messages
+  are loaded ("86 loaded") and disappears when they finish; closed sessions and unavailable
+  providers are not counted or retried, and their titles, projects and labels still match. The
+  yellow number at the end of the sidebar's Tasks row opens "Hidden tasks"; "Clear filters" at the
+  bottom of that dialog (bottom right on desktop) clears the search and filters the same way the
+  board toolbar does, and closes the dialog.
 - The bar ends with the done window (24h, 7d, ∞), switches for subtasks, the archived lane and
   groups with no tasks, the sort and the lane width; a pointer resting on a control shows
   what it does. With subtasks hidden, a subtask folds into its parent's card, but running, waiting
@@ -914,17 +896,23 @@ subscription, and the board's code is not fetched. Its options are listed under
   workspace, project, branch, folder, title, created, updated, context or duration; the sort covers
   the cards already loaded.
 - Keys on desktop and web: J/K or ↑/↓ within a lane, H/L or ←/→ across lanes, Enter opens the
-  focused card's tab, / searches, I toggles the sidebar, Esc backs out one layer at a time.
+  focused card's tab, / searches, ] toggles the sidebar, Esc backs out one layer at a time. On the
+  focused or selected card, the letters its right-click menu shows run that row without opening
+  the menu: A archives (or unarchives), U marks read, N marks unread, R renames, T updates the
+  title, S stops, C/I/W/P copy, O opens the parent's tab, B shows the parent's card, F opens the
+  filter rows. Shift+S and Shift+A switch subtasks and the archived lane. `.` or Shift+F10 opens
+  the card's menu, Space shows or hides its details, E folds or unfolds the empty lanes, G switches
+  groups with no tasks and `,` opens the Tasks settings.
 
 ### Card details
 
 A click or tap on a card opens it in the details. With no card chosen, the sidebar shows the lanes'
 counts after the filters, with the filters summed up beside the total, and groups the board by
-agent, project, workspace and label with their counts; a click on a group filters by it.
+agent, label, project and workspace with their counts; a click on a group filters by it.
 
 The header carries the status, title, model, thinking level, mode and labels, and the actions:
-Open (or Open to answer for a question, first on desktop and last on touch), Stop, and Archive or
-Unarchive. Then comes what the card needs first: the running turn (its clock ticking each second,
+Open (or Open to answer for a question, first on desktop and last on touch), Stop, Mark as read
+or Keep unread, and Archive or Unarchive. Then comes what the card needs first: the running turn (its clock ticking each second,
 the session's total tokens with
 the cached share for Claude Code and Codex, and the context), the pending permission, the error of
 a failed run, or a summary of the last turn's time, cost and tokens. Then, with a waiting or failed
@@ -941,6 +929,11 @@ card putting Properties first:
   paths fold their middle. An archived parent is tagged and offers **Unarchive**.
 - **Usage**: context, a token mix chart, total cost and the last turn's time.
 - **Activity**: created, last message, turn started or waiting, and the last update or failure.
+
+A text or Markdown file linked in the details (in the first prompt or the last reply) opens over
+them, rendered or as raw text, with **Copy file content** and, where the device can open it,
+**Open file**; closing it returns to
+the card. The details have no message box, so their menus offer no Quote or Add to chat.
 
 ### By screen size
 
@@ -967,7 +960,7 @@ instead of starting over.
 
 ## Settings
 
-The Version tab compares the installed Git revision with the version reviewed in the Paseo plugin directory and displays version numbers from the public revision map. It checks on request and does not install updates. A different revision does not by itself establish which is newer.
+The Version tab compares the installed Git revision with the version reviewed in the Paseo plugin directory and displays version numbers from the public revision map. It checks when asked and, with **Automatically check for updates** on (the default), the daemon checks on its own at most once every 24 hours, whether or not a client is open. It never installs anything: it offers the update command to copy (from web or desktop, a macOS host can also take it in Terminal, where you check it and press Enter) and lists the release notes by version. A different revision does not by itself establish which is newer. **Agent versions** on the same tab checks the Agent CLIs enabled on the host against their release source and offers a verified update command where it can find one.
 
 **Settings → Plugins → Better Paseo**, page **Settings**. The page has three tabs: **Chat presentation**, **Tasks board**, and **Version**. The board enable switch sits at the top of the chat and Tasks tabs. On the chat tab a sample turn drawn with the timeline's own components follows every change:
 beside the options on a wide window, above them elsewhere. The Read row's hover preview is drawn
@@ -975,19 +968,21 @@ open in it. On web and desktop a **Desktop / Mobile** switch draws the same turn
 with iOS styling and the inline-code colour you picked. Options whose parent is off are dimmed,
 options a platform cannot use are hidden there, and **Reset** asks for a second press.
 
-**General → Enable Better Paseo chat** is on by default. Off leaves the whole chat to Paseo and other plugins,
-and hides the Tool calls, Spacing, Messages and Hover previews groups. The Tasks board does not depend on it.
+**General → Enhance conversation timeline** is on by default. Off leaves the whole chat to Paseo and other plugins,
+and hides Agent steps and the Tool calls, Spacing, Messages and Hover previews groups. The Tasks board and translation do not depend on it.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/media--docs--images--settings-dark.png"><img alt="Settings page with its live preview" src="https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/media--docs--images--settings-light.png"></picture>
 <picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/media--docs--images--settings-tools-dark.png"><img alt="Block text size setting with its live preview" src="https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/media--docs--images--settings-tools-light.png"></picture>
 
 | Group | Setting | Default | Effect |
 | --- | --- | --- | --- |
-| General | Enable Better Paseo chat | On | Draws tool calls, reasoning, checklists, notices, compaction rows, prompts and replies with this plugin. Off leaves the whole chat to Paseo, so its Summary tool call display can fold tool calls. |
+| General | Enhance conversation timeline | On | Draws tool calls, reasoning, checklists, notices, compaction rows, prompts and replies with this plugin. Off leaves the whole chat to Paseo, so its Summary tool call display can fold tool calls. |
 | General | Language | Follow Paseo | English or 简体中文 for the settings page, the Tasks board and the timeline's own words. Follow Paseo uses Paseo's language, or the device's when Paseo follows the system. |
-| Appearance | Accent colour | Theme | Follow the Paseo theme, or Jade, Violet, Amber or Rose. Only the accent changes. |
+| General | Open files with | System app | The app a file press opens on the daemon's host: the system app, or one of the editors installed there (Cursor, VS Code, Zed, Xcode, the JetBrains IDEs and others). Folders and anything that would run keep the system's reveal. See [Opening files](#opening-files). |
+| General | Agent steps | Standard | Simple, Standard or Detailed; see [Agent steps](#agent-steps). At Simple the Tool calls group folds behind **Adjust anyway**. |
+| Appearance | Accent colour | Theme | Follow the Paseo theme, or Rose, Claude, Amber, Jade, Zinc, Midnight, Ghostty, Violet or Pure black. Only the accent changes. |
 | Appearance | Interface font | Follow Paseo | Paseo's interface font, Inter (web only, fetched from the daemon) or the system face. |
-| Appearance | Inline code on mobile | Dark grey | Text colour of inline code on iOS and Android: Dark grey, Blue, Violet, Green or Coral. Web keeps its grey chip. |
+| Appearance | Inline code on mobile | Dark grey | Text colour of inline code on iOS and Android: Dark grey, Coral, Claude, Amber, Jade, Green, Midnight, Blue, Violet or Pure black. Web keeps its grey chip. |
 | Code font | Monospace font | Follow Paseo | Choose Follow Paseo or Custom. Follow Paseo uses, in order: the host's font settings once Paseo shares them; on web and desktop, the monospace font and size from Paseo's Appearance settings; otherwise Paseo's default monospace. On iOS and Android, Custom lists faces the platform ships. |
 | Code font | Custom monospace family | Empty | Only used when Monospace font is Custom. Web accepts a family name up to 200 characters and falls back through the monospace stack if unavailable; iOS and Android offer only platform families. |
 | Code font | Code font size | Follow Paseo | Or 10–22px; lines are 1.5× the size. Applies to code, diffs, terminals and paths. |
@@ -997,19 +992,26 @@ and hides the Tool calls, Spacing, Messages and Hover previews groups. The Tasks
 | Tool calls | Open failed calls | Off | On, a failed call opens to show its error. A call you opened or closed yourself keeps your choice. |
 | Spacing | Tight rows | On | Reduces the gap under a plugin row from 16pt to 4pt when another row follows. Rows Paseo already stacks are left alone. Turn off if rows overlap. |
 | Spacing | Tight reply | On | Reduces the gap from 16pt to 4pt when a finished reply is followed by a plugin row, including a checklist. Turn off if they overlap. |
-| Messages | Enhanced prompt bubble | Off | Keeps Copy visible and shows the newest turn's token usage. Readable pasted images are drawn; prompts with other attachments stay with Paseo. Changing it updates existing prompts too. |
+| Messages | Enhanced prompt bubble | Off | Keeps Copy visible and shows the newest turn's token usage. Paseo 0.14.0 to 0.19.1 do not pass a prompt's images or attachments to it, and it has no rewind menu; leave it off if you need them. Changing it updates existing prompts too. |
 | Messages | Plugin markdown for replies | On | Off hands replies to Paseo, restoring its full footer and enabling host images and Paseo's file links. Mermaid diagrams work with plugin Markdown on. |
+| Messages | Let genui render interactive replies | On | Hands replies with `ui` or `app` code blocks to another renderer. Without one, Paseo shows ordinary Markdown without the plugin reply footer. |
+| Messages | Reply footer | On | The plugin footer under each completed turn's final reply: Copy, model, time, duration and Translate. Paseo 0.17.5 and later draw their own footer (Copy, Fork, duration) below it; turn this off to keep only Paseo's. |
+| Messages | Select text in table cells | Off | Phones only: lets a long press inside a Markdown table cell select part of its text like a paragraph, turning off whole-cell selection gestures. |
+| Messages | Tools left to other plugins | Empty | Tool names or MCP server names, separated by commas, whose calls Paseo or another plugin draws. |
+| Messages | Site icons from Google | Off | When a linked site has no favicon of its own, ask Google's favicon service, which sends those domains to Google. Names that resolve to an intranet address are never sent, nor any behind a fake-IP proxy. |
+| Messages | Page titles in link cards | On | Web and desktop: the link card shows the page's title, which the daemon reads; intranet names and addresses are never read. |
 | Messages | Markdown style | Document | Document, Compact or Terminal (body in the code font). |
 | Messages | Selection toolbar | On | Web and desktop: Copy and Add to chat on selected text; the bar closes on scroll. |
 | Hover previews | Hover previews | On | Preview collapsed rows and paths on desktop hover; with block details off, long-press a collapsed row on a touch screen. |
 | Hover previews | Block details panel (preview) | On | On a touch screen a tap opens a row's [details](#block-details) in a drawer or panel, and a long press shows the row's actions; on desktop the hover preview and right-click menu open the panel. Off, a tap expands the row and a long press previews it. |
+| Hover previews | Details font size | 13 | 9–26 for the [details](#block-details) text, also set from the details toolbar or a pinch. |
 | Hover previews | Delay | 1 s | 0–10 s, saved to tenths of a second, before the desktop preview opens. Web and desktop only. |
 | Hover previews | Wrap lines | On | Wrap long lines in preview panels, including raw text in maximized code previews; turn off to scroll horizontally. |
 | Hover previews | Line numbers | On | Show line numbers beside files, diffs and command output; diffs use the file's own line numbers. |
 | Hover previews | Alternating line shading | On | Shade every other line in preview panels. |
 
-The drawer's pinch text size is stored with these settings but has no row here; pinch the drawer
-to change it, and **Reset** clears it.
+The Translation group on the same tab is described under [Translation](#translation); it has its own
+reset, as Automatic titles does on the Tasks tab.
 
 **Where settings live.** Preferences are stored by the daemon through the SDK's host-scoped settings
 (record `presentation` in `shared/preferences-settings.ts`), so **every client connected to one
@@ -1031,8 +1033,11 @@ The **Tasks board** tab draws sample agents in every lane and redraws them as ea
 on a wide page a **Desktop / Mobile** switch draws the board as a phone would. The record is
 `tasks` in `shared/tasks-settings.ts`, stored and shared the same way as the chat settings above.
 
-Automatic title settings use a separate host-scoped `title-generation` record. Choose a fast model
-from that host's configured providers and edit the prompt, then save. The default prompt requests
+Automatic title settings use a separate host-scoped `title-generation` record. By default a title
+comes from the card agent's own provider, model and thinking level; **Custom automatic title
+model** picks another model from that host's providers instead (a fast one, such as DeepSeek Flash
+or Haiku), and **Disable title thinking**, on by default, turns thinking off or to its lowest
+level. Edit the prompt, then save. The default prompt requests
 a short title in the user's language. **Optimize new task titles automatically** is off by default.
 When enabled, it generates once as the AI starts the first message, using only its first 1000
 characters. Replies and follow-up messages do not delay or change that input. Explicit or manually
@@ -1040,8 +1045,10 @@ edited titles are preserved. Starts missed during plugin downtime are not replay
 requests without a canonical first-message turn ID are skipped. Use the menu action to generate
 from the conversation instead. Generation runs an ordinary agent in a background workspace,
 attached to the original project but in a neutral plugin directory. It does not send a prompt to the original task. Reading a closed task's history can
-reopen its provider session. The helper keeps the provider's configured permissions; the no-tools
-instruction is not a sandbox. Background history and ordinary hooks/notifications remain, and a
+reopen its provider session. Following the card's agent, the helper keeps the provider's configured
+permissions, and the no-tools instruction is not a sandbox. With a custom model it runs in that
+provider's sandbox or least permissive mode, every permission request is denied, and providers that
+cannot be restricted are refused. Background history and ordinary hooks/notifications remain, and a
 plugin or daemon shutdown can leave an unfinished background task. Normal completion archives
 the helper workspace before renaming. The host must support background workspaces; no internal
 agent API is required.
@@ -1049,152 +1056,93 @@ agent API is required.
 | Group | Setting | Default | Effect |
 | --- | --- | --- | --- |
 | Tasks board | Enable the Tasks board | On | Adds Tasks to the sidebar and the Command Center. Off, there is no entry, no agent subscription, and the board's code is not fetched. |
-| Tasks board | Show the archived lane | On | A lane after Done with archived tasks and those of archived workspaces, in the done window. Also a switch on the board's toolbar. Off, the board asks the daemon for no archived agent. |
+| Tasks board | Quickly open the Tasks board | Cmd/Ctrl+Shift+Y | Web and desktop: the shortcut that opens the board while Paseo is focused. Change or clear it; saved on this device only. |
+| Tasks board | Show the archived lane | On | A lane after Done with archived tasks and those of archived workspaces, in the done window. Also a switch on the board's toolbar. Off, the board asks the daemon for no archived agent. Saved on this device only. |
 | Cards | Card density | Standard | Minimal, Standard or Full sets every field switch at once; editing one switch makes it Custom. |
-| Cards | Fields | Standard's set | Agent brand mark, model, thinking level, project, project icon, workspace name, branch, Git status, folder, full path, labels, linked PR, timer, context usage ring and subtask summary. Standard leaves Git status, full path and linked PR off; Minimal keeps model, thinking and the timer. |
+| Cards | Fields | Standard's set | Agent brand mark, model, thinking level, project, project icon, workspace name, branch, Git status, folder, full path, labels, linked PR, timer or finish time, context usage ring, plan capsule and subtask summary. Standard leaves Git status, full path and linked PR off; Minimal keeps model, thinking and the timer. |
 | Cards | Labels shown | 2 | 1, 2, 3 or all before the rest fold into +N. |
-| Board | Done lane window | Last 24 hours | Last 24 hours, last 7 days or all, for Done and Archived. The board's own window control changes only that board. |
-| Board | Lane width | Default | Narrow (260–280pt), Default (300–340pt) or Wide (340–400pt) on desktop, web and tablets, the same choice as the board's lane width menu; a board too narrow for them scrolls the lanes sideways. Phones show one lane at a time and hide this option. |
-| Board | Show subtasks | On | Off, subtasks fold into their parent's card; running, waiting and failed ones keep their own card unless the parent's card is in the same lane. The toolbar switch changes only that board. |
-| Board | Show groups with no tasks | On | The filters and the sidebar list every agent, project, workspace and label in Paseo, with 0 where the board has none, including Done and Archived. Also a switch on the toolbar. |
+| Cards | Title lines | 2 | 1–4 lines or all of a card's title. Saved on this device only. |
+| Cards | Use minimal cards on phones | Off | On, phones draw the Minimal card whatever the density. |
 | Sidebar | Sidebar entry count | Waiting · Running · Review | Or Waiting only, or hidden. |
-| Phone | Use minimal cards on phones | Off | On, phones draw the Minimal card whatever the density. |
-| Reset | Restore the Tasks defaults | — | Puts every Tasks option back; the board stays on or off. Asks for confirmation. |
+| Board | Done lane window | Last 7 days | Last 24 hours, last 7 days or all, for Done and Archived. The board's own window control changes only that board. |
+| Board | Lane width | Default | Narrow (260–280pt), Default (300–340pt) or Wide (340–400pt) on desktop, web and tablets, the same choice as the board's lane width menu; a board too narrow for them scrolls the lanes sideways. Phones show one lane at a time and hide this option. Saved on this device only. |
+| Board | Show subtasks | On | Off, subtasks fold into their parent's card; running, waiting and failed ones keep their own card unless the parent's card is in the same lane. Saved on this device only. |
+| Board | Show all | On | The filters and the sidebar list every agent, label, project and workspace in Paseo, with 0 where the board has none, including Done and Archived. Also a switch on the toolbar. Saved on this device only. |
+| Reset | Restore the Tasks defaults | — | Puts the card, board and sidebar options back; the board switch and automatic titles stay. Asks for confirmation. |
+
+The Cards and Board groups each have their own reset (the Cards one also restores title lines and
+minimal phone cards), and so do Automatic titles and Translation.
 
 ---
 
 ## Finding text
 
-Paseo's chat find (Ctrl/Cmd+F) cannot reveal a row a plugin draws. Better Paseo therefore takes
-Ctrl/Cmd+F on desktop and web and opens its own find bar over the chat. It searches everything
-rendered, including tool cards and structured question transcripts: Enter for the next match,
-Shift+Enter for the previous, Escape to close. It only sees loaded messages; scroll up to include
-older history.
+Paseo's chat find (Cmd+F on macOS, Ctrl+F on Windows and Linux) cannot reveal a row a plugin
+draws. Better Paseo therefore takes the same key on desktop and web, including from the chat's
+message box, and opens its own find bar over the chat. It searches everything rendered, including
+tool cards and structured question transcripts: Enter for the next match, Shift+Enter for the
+previous, Escape to close. It only sees loaded messages; scroll up to include older history.
+
+On macOS Ctrl+F is never taken: in a text field it still moves the caret a character forward.
 
 To use Paseo's native find for replies, which also searches unloaded history, turn off **Plugin
 markdown for replies** (and **Enhanced prompt bubble** if it is on). Paseo then draws replies and
-prompts itself and Ctrl/Cmd+F opens its own find. Tool, reasoning and checklist cards stay with the
-plugin.
+prompts itself and Cmd+F (Ctrl+F on Windows and Linux) opens its own find. Tool, reasoning and
+checklist cards stay with the plugin.
 
 ## Opening files
 
-A file name in a read, write, edit or code block is a link. On desktop it asks the daemon to open
-the path, resolved against the agent's working directory, on the daemon's machine:
+On web and desktop, hover over a local file link in a reply to see its name, path and size when available. Use the card to copy the path or open the containing folder.
+
+![File preview for checkout-audit.md with its size, copy and folder actions, and path](https://github.com/RoundRedDot/better-paseo/releases/download/media-assets/promo-v18-file-preview.png)
+
+A file name in a read, write, edit or code block, a path in a reply (`index.ts:12` and
+`index.ts#L12-L20` included) and a path in the work card are links. With **Block details panel**
+on, a text file (source, Markdown, JSON, logs and the like, up to 1 MB) opens whole in the
+[details](#block-details) panel, on a phone as well: Markdown is rendered, with raw text a toggle
+away, and the panel can copy the path or the content and open the file. Relative links inside it
+open the files beside it. In the Tasks details the file opens over the card instead.
+
+Any other file, on desktop, asks the daemon to open the path, resolved against the agent's working
+directory, on the daemon's machine. **Open files with** picks one of the editors installed there;
+**System app**, folders and anything that would run use the system:
 
 - **macOS:** `open` shows a file in its default app and a folder in Finder. An app, a script, an
   installer or any file with an execute bit is only revealed in Finder (`open -R`), so a press
-  never runs it.
+  never runs it, and so is a file no app claims.
 - **Windows:** Explorer selects the file, or opens the folder.
-- **Other systems:** `xdg-open` opens the file's directory, or the folder itself.
+- **Other systems:** `xdg-open` opens the file's directory, or the folder itself. On a host without
+  `xdg-open`, such as a headless server or a container, there is no screen to open it on, so the
+  press copies the absolute path instead, with a toast, as on a touch device.
 
-On a touch device the same press copies the absolute path, with a toast, since a phone cannot reach
-the daemon machine's screen. Paseo's own file panel is out of reach for now; see
-[What a plugin cannot do](#what-a-plugin-cannot-do).
+On web and desktop an HTML file in a reply opens in the default browser. On a touch device a press
+on any other file copies its path, with a toast (see [Paths, copying and
+selection](#paths-copying-and-selection)), since a phone cannot reach the daemon machine's screen.
+A file that is gone copies the pressed text. Paseo's own file panel is out of reach for now; see
+[What a plugin cannot do](docs/limitations.md).
 
----
-
-## What a plugin cannot do
-
-Better Paseo draws only what the Paseo plugin SDK lets a plugin draw. The items below are things
-you might expect that it cannot do, or does only by going around the SDK, on released Paseo (checked against `@getpaseo/plugin` 0.12.0
-and 0.13.0-beta.1 on 2026-10-23), what it does instead, and the upstream change each one waits
-for. Upstream states are as of the same date.
-
-### In the timeline
-
-| Cannot | Instead | Waiting on |
-| --- | --- | --- |
-| Open a pressed file in Paseo's file panel. Plugins get no navigation to a file; 0.13 lets a plugin add a file viewer, but still not open a file. | Desktop opens it in its default app or reveals it in Finder or Explorer; touch copies the path ([Opening files](#opening-files)). | [getpaseo/paseo#7318](https://github.com/getpaseo/paseo/pull/7318), open |
-| Show the images pasted into a prompt. Paseo strips them from the item a plugin receives. | **Enhanced prompt bubble** is off by default, so Paseo keeps the prompt and its images; when on, a prompt with an attachment the plugin cannot draw stays with Paseo. | [#6736](https://github.com/getpaseo/paseo/pull/6736), open draft |
-| Offer Paseo's rewind menu on the plugin's prompt bubble, or its Fork action on the plugin's reply footer. A plugin replaces a row whole and cannot borrow the host's menus. | Turn **Enhanced prompt bubble** off for rewind, **Plugin markdown for replies** off for Fork. | [#6677](https://github.com/getpaseo/paseo/pull/6677) (rewind), [#7462](https://github.com/getpaseo/paseo/pull/7462) (fork), open |
-| Let Paseo's Ctrl/Cmd+F reveal a row the plugin drew. | The plugin's own find bar, over loaded messages ([Finding text](#finding-text)). | nothing filed |
-| Space its rows like Paseo's native tool rows. Paseo puts a 16pt gap under each plugin row. | **Tight rows** and **Tight reply** take most of it back where it is safe. | [#6602](https://github.com/getpaseo/paseo/pull/6602), open |
-| Follow a font change in Paseo's Appearance settings live. Paseo does not share its font settings with plugins. | Web and desktop read the font Paseo saved on that computer; iOS and Android use the system monospace at 12px under Follow Paseo. | not proposed upstream yet |
-| Offer **Add to chat** for a table selection on iOS and Android. Plugins cannot write into Paseo's composer. | **Copy selected**. On web the plugin inserts the text into the composer itself. | not proposed upstream yet |
-| Pin the current prompt, or an open card's header, to the top while you scroll. | The plugin side is ready and turns on once Paseo offers it. | not proposed upstream yet |
-| Group several calls into one "Read 12 files" row. Paseo folds runs of calls under its Summary tool-call display, but skips plugin rows. | Rows stay one per call. | [Discussion #7687](https://github.com/getpaseo/paseo/discussions/7687), open |
-| Scroll a 5,000-line block quickly (about 30 s to open on a development-build simulator). | Long output folds to 12 lines and renders in batches. | no host API |
-| Show token figures for turns from before the plugin was installed. Paseo keeps usage only on live events. | The plugin's server records every turn's start, end, error and usage from the moment it runs, so turns since then show figures on any client. | [#7000](https://github.com/getpaseo/paseo/pull/7000) (turn timing), open |
-| Leave the timeline usable behind the details panel on iOS and Android. A plugin overlay there is a full-screen modal. | The floating and side panels close on a tap outside; on web they are not modal. | nothing filed |
-
-### On the Tasks board
-
-Several board features have no plugin API yet. They work on released Paseo 0.12 because the
-plugin's server goes around the SDK: it runs Paseo's CLI on the daemon's machine, or opens its own
-connection to the daemon through the client modules Paseo installs. These are stopgaps; each
-switches to an official API once Paseo has one.
-
-| Feature | How it works today | Waiting on |
-| --- | --- | --- |
-| Label colours and project icons | The plugin's server reads the label definitions and project icons from the daemon (`tasks.labels`, `tasks.project-icons`). The board asks the plugin API first, so on a Paseo that exposes them it uses the official calls by itself. If neither answers, labels take a colour picked by their name and projects a generated initial. | [#7482](https://github.com/getpaseo/paseo/pull/7482), open ([Discussion #7481](https://github.com/getpaseo/paseo/discussions/7481)) |
-| Stop | Runs `paseo agent stop`; hidden where the CLI is not found. | nothing filed |
-| Unarchive | Runs `paseo agent reload`; hidden where the CLI is not found. | nothing filed |
-| Mark as read | Clears the agent's attention over the server's own daemon connection; hidden where that connection is unavailable. | [#7647](https://github.com/getpaseo/paseo/pull/7647) (a CLI command), open |
-| Provider sub-agent cards | The server reads a session's sub-agents from the daemon and follows their updates; without the connection the board shows none. | nothing filed |
-
-Archive needs no workaround: it uses the plugin API.
-
-| Cannot | Instead | Waiting on |
-| --- | --- | --- |
-| Open an archived task's tab. A plugin cannot pin the tab it opens, so Paseo drops an archived agent's tab and shows another of that workspace. | An archived task shows **Unarchive** where Open was; once it is back, Open works. Tasks of an archived workspace keep Open. | [#6382](https://github.com/getpaseo/paseo/pull/6382), open draft |
-
-### Everywhere
-
-| Cannot | Instead | Waiting on |
-| --- | --- | --- |
-| Keep a plugin screen while the phone is disconnected. Paseo removes every plugin when the connection drops and sends all their bundles again on reconnect, so an open board shows "This plugin surface is unavailable." until it is back. | The board returns with its cards, lane and filters; the bundle is minified and the board loads on demand, so the catalog fell from 1,977 KB to 722 KB (measured on a Paseo 0.12 daemon when the change landed). | [#7088](https://github.com/getpaseo/paseo/issues/7088) (issue), [#6731](https://github.com/getpaseo/paseo/pull/6731), [#6732](https://github.com/getpaseo/paseo/pull/6732), open |
-| Keep a setting per device. Plugin settings are host-wide only. | Every client of a daemon shares one set, the drawer's pinch size included. | nothing filed |
-
-The SDK constraints met while building the plugin, with evidence and workarounds, are listed for
-developers in [`docs/plugin-sdk-limitations.md`](docs/plugin-sdk-limitations.md).
-
-### Paseo issues the plugin works around
-
-| Issue | What the plugin does | Fix |
-| --- | --- | --- |
-| A background sub-agent from an earlier turn makes Paseo 0.12 draw a later tool call twice. | Hides the copies and the gap they leave. | [#7541](https://github.com/getpaseo/paseo/issues/7541) / [#7543](https://github.com/getpaseo/paseo/pull/7543), open |
-| A Claude turn that hits the session limit (or an invalid key) ends as a normal reply, and the agent looks done. | The Tasks board files it under to review as failed, with its error. | [#7636](https://github.com/getpaseo/paseo/issues/7636) / [#7637](https://github.com/getpaseo/paseo/pull/7637), open |
-| Grok and Cursor histories reload without per-message times. | Hides an elapsed time under one second for those providers; live turns keep theirs. | provider-side |
-
-### Compatibility
-
-Better Paseo requires Paseo 0.14.0 or later. The Tasks board uses its background-workspace
-discovery API to keep a parent running while its hidden child tasks are still active.
-The performance measurements above were made on Paseo 0.13.0 and have not been repeated on 0.14.0.
+Better Paseo never reads a path that names a network share or a Windows device. `\\host\share`,
+`//host/share`, `\??\`, `\\?\` and `\\.\` are refused before the daemon touches the filesystem, for
+image previews and open-file presses alike. Relative image previews still read that share, because
+the preview sends the workspace directory separately. An open press is refused once the client has
+turned the path into an absolute share path. A refused path stays plain text or an inert link.
 
 ---
 
-## Troubleshooting
+## Documentation
 
-| Symptom | What to do |
-| --- | --- |
-| Rows overlap, or a reply overlaps the row below | Turn off **Tight rows** or **Tight reply**. |
-| A reply needs a host image or Paseo's file links | Turn off **Plugin markdown for replies**. |
-| A selected table cell has no **Add to chat** action on a phone | Paseo does not yet let plugins write into the composer; **Copy selected** is always available. |
-| A prompt with an attachment should use Paseo's renderer | Turn off **Enhanced prompt bubble**. Attachments the plugin cannot render stay with Paseo automatically. |
-| Ctrl/Cmd+F misses old messages | Scroll up to load them, or hand replies back to Paseo as above. |
-| Token figures are missing on an old turn | The plugin's server records usage for every completed turn from when it was installed; turns before that, failed or cancelled turns, and turns whose provider reported no figures have none. The latest turn can also recover usage from the daemon's snapshot. |
-| Pinched text in the drawer is too large or small on another phone | The size is shared by every client of the daemon; pinch again, or press **Reset** on the badge. |
-| Grok and Cursor replayed turns have no elapsed time in the Copy toolbar or turn details | Upstream tool issue: when the daemon reloads a Grok or Cursor history, the records carry no per-message timestamps, so every replayed record shares the load time or differs by 1 ms, producing a misleading `0s`. Better Paseo hides an elapsed time under one second for the `grok` and `cursor` providers; turns they run live keep their elapsed time. This is based on the provider, not the model name. |
-| A phone shows "This plugin surface is unavailable." | The app lost its connection; the screen returns when it reconnects ([#7088](https://github.com/getpaseo/paseo/issues/7088)). |
-| Nothing changed after pushing a fix | Run `paseo plugin update better-paseo`; Paseo runs the GitHub version. |
+- **[Installation Guide](docs/install.md):** Marketplace install, updates, Git tracking, and version requirements.
+- **[Performance Benchmarks](docs/performance.md):** 220 serial replays across 11 scenarios comparing main-thread time, row render time, CLS, and JS heap.
+- **[Known Limitations](docs/limitations.md):** Host constraints, SDK limitations, upstream workarounds, and compatibility.
+- **[Troubleshooting](docs/troubleshooting.md):** Solutions for row spacing, search, turn timing, reconnection, and update issues.
+- **[Development Guide](docs/development.md):** Project structure, Hermes build verification, and release workflow.
 
-## Development
+## Follow
 
-```bash
-npm install
-npm run typecheck
-npm test
-npm run check:hermes
-npm run build:client
-paseo plugin reload better-paseo
-```
+Follow along for release updates and news:
 
-`npm run check:hermes` compiles and runs the client bundle in Hermes, the engine the iOS and Android
-apps use, both as written and as the minified install build with its Tasks chunk; code that works
-on web can still fail there and drop the whole plugin. `npm run build:client` prints the sizes of
-the install build. The rules the check enforces, the project layout, and how to rebuild the
-screenshots and charts are in [`docs/development.md`](docs/development.md).
+- **Xiaohongshu:** [Profile](https://www.xiaohongshu.com/user/profile/63ba8f1d000000002702971c)
+- **X (Twitter):** [@tlittlefan](https://x.com/tlittlefan)
 
 ## License
 
