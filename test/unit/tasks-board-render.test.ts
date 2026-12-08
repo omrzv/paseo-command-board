@@ -1305,7 +1305,8 @@ describe("Tasks search coverage and centred toolbar", () => {
     act(() => { renderer = TestRenderer.create(screen(false)); });
     layOut(2400);
     const controls = hostsById("desktop-toolbar-end")[0]!.findAll((node) => (node.type as unknown) === "Pressable");
-    expect(controls.map((node) => node.props.testID)).toEqual(["desktop-toolbar-more", "sidebar-switch"]);
+    // This fork: the Overseer's button sits left of More.
+    expect(controls.map((node) => node.props.testID)).toEqual(["board-overseer-button", "desktop-toolbar-more", "sidebar-switch"]);
     act(() => hostsById("desktop-toolbar-more")[0]!.props.onPress());
     act(() => menuOption(BOARD_STRINGS[language].openSettings).props.onPress());
     expect(openSettings).toHaveBeenCalledTimes(1);
@@ -5372,7 +5373,8 @@ describe("Tasks board, archived lane switch", () => {
     expect(hostsById("lane-archived")).toHaveLength(0);
     // Full-text search sits beside the input; board visibility controls retain their order.
     const toolbar = renderer!.root.findByType(DesktopToolbar);
-    expect(toolbar.findAll((node) => (node.type as unknown) === "Pressable").map((node) => node.props.testID)).toEqual(["search-full-conversation-toggle", "desktop-toolbar-more", "sidebar-switch"]);
+    // This fork: the Overseer's button sits left of More.
+    expect(toolbar.findAll((node) => (node.type as unknown) === "Pressable").map((node) => node.props.testID)).toEqual(["search-full-conversation-toggle", "board-overseer-button", "desktop-toolbar-more", "sidebar-switch"]);
     const end = renderer!.root.find((node) => (node.type as unknown) === "View" && node.props.testID === "filter-bar-end");
     expect(end.findAll((node) => (node.type as unknown) === "Pressable" && /-toggle$/.test(node.props.testID ?? "")).map((node) => node.props.testID)).toEqual(["empty-lanes-toggle", "subtasks-toggle", "archived-lane-toggle"]);
     expect(hostsById("toolbar-archived")).toHaveLength(0);
@@ -6783,7 +6785,8 @@ describe("Tasks board, tablet filters", () => {
     const archived = () => renderer!.root.find((node) => (node.type as unknown) === "Pressable" && node.props.testID === "toolbar-archived");
     // The folded web header keeps the filter bar's order: empty lanes, then the archived lane, then the filters.
     const header = renderer!.root.findByType(DesktopToolbar).findAll((node) => (node.type as unknown) === "Pressable" && node.props.testID !== "sidebar-switch");
-    expect(header.map((node) => node.props.testID)).toEqual(["desktop-search-toggle", "empty-lanes-toggle", "toolbar-archived", "toolbar-filters", "desktop-toolbar-more"]);
+    // This fork: the Overseer's button sits left of More.
+    expect(header.map((node) => node.props.testID)).toEqual(["desktop-search-toggle", "empty-lanes-toggle", "toolbar-archived", "toolbar-filters", "board-overseer-button", "desktop-toolbar-more"]);
     expect(textOf(archived())).toBe("");
     expect(archived().find((node) => (node.type as unknown) === "Icon").props.name).toBe("Archive");
     expect(hostsById("archived-lane-toggle")).toHaveLength(0);
