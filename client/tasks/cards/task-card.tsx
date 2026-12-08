@@ -1474,7 +1474,9 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
             style={[
               {
                 position: "absolute",
-                left: 0,
+                // This fork: beside the pills, the buttons cover only their own width at the right, so the model and the
+                // subtask counts stay in view and can still be hovered.
+                left: stackTimes ? undefined : 0,
                 right: 0,
                 top: (footHeight - taskControlHeight(buttonHeight, scale)) / 2,
                 paddingLeft: GAP,
