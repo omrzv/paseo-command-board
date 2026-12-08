@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
-import { Pressable, TextInput, View, type TextStyle, type ViewStyle } from "react-native";
+import React, { useEffect, useState } from "react";
+import { Pressable, TextInput, View, type TextStyle } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { askAnswerText, askComplete, type Ask, type AskKind, type AskPick } from "../../../shared/asks";
 import { withAlpha } from "../../components/theme-tokens";
@@ -10,18 +10,12 @@ import { TaskText as Text, HOST_FONT as F } from "../typography";
 import type { TasksLanguage } from "../i18n";
 import type { TaskTokens } from "./tokens";
 import { GrowingInput } from "../../components/growing-input";
-import { useHover } from "../../ui/use-hover";
+import { HoverBox } from "../../components/hover-box";
 import { dismissAsk, useAskDismissed } from "../actions/ask-dismissals";
 import { tipProps } from "./card-hints";
 
 const LETTERS = "ABCDE";
 
-/** This fork: a box that knows whether the pointer is over it (web), for the card's ask to open on hover. */
-function HoverBox(props: { testID: string; style: ViewStyle; render(hovered: boolean): React.ReactNode }) {
-  const ref = useRef<View>(null);
-  const { hovered } = useHover(ref);
-  return <View ref={ref} testID={props.testID} style={props.style}>{props.render(hovered)}</View>;
-}
 
 const KIND: Record<AskKind, { icon: string; en: string; zh: string }> = {
   decision: { icon: "Split", en: "Decision", zh: "需要决定" },
