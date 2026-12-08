@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, TextInput, View, type TextStyle } from "react-native";
+import { GrowingInput } from "../../components/growing-input";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
@@ -263,23 +264,16 @@ export function SlackReply(props: { item: SlackReplyTarget; tokens: TaskTokens; 
   return (
     <View style={{ marginTop: 6, gap: 6 }}>
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, padding: 4, borderRadius: 8, borderWidth: 1.5, borderColor: props.tint }}>
-        <TextInput
+        <GrowingInput
           testID="slack-reply-input"
           value={text}
           onChangeText={setText}
-          multiline
           autoFocus
           editable={!busy}
           placeholder={`${where}…`}
           placeholderTextColor={tokens.foregroundMuted}
-          onKeyPress={(event) => {
-            const native = event.nativeEvent as unknown as { key: string; shiftKey?: boolean; isComposing?: boolean };
-            if (native.key === "Enter" && !native.shiftKey && !native.isComposing) {
-              (event as unknown as { preventDefault?(): void }).preventDefault?.();
-              send();
-            }
-          }}
-          style={{ flex: 1, minHeight: 34, maxHeight: 140, paddingHorizontal: 8, paddingVertical: 7, fontSize: F.sm, color: tokens.foreground, outlineStyle: "none" } as unknown as TextStyle}
+          onSubmit={send}
+          style={{ flex: 1, paddingHorizontal: 8, paddingVertical: 7, fontSize: F.sm, color: tokens.foreground, outlineStyle: "none" } as unknown as TextStyle}
         />
         <Pressable accessibilityRole="button" accessibilityLabel="Send to Slack" onPress={send} disabled={busy || !text.trim()}
           style={{ height: 30, paddingHorizontal: 10, borderRadius: 6, alignItems: "center", justifyContent: "center", backgroundColor: props.tint, opacity: busy || !text.trim() ? 0.5 : 1 }}>

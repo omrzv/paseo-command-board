@@ -7,6 +7,8 @@ import { useTitleUpdateControl } from "../actions/title-update";
 import { TITLE_GENERATION_SETTINGS } from "../../../shared/title-generation";
 import { useToast } from "@getpaseo/plugin/client/ui";
 import type { PaseoApi } from "@getpaseo/client";
+import { useOverseerId } from "../data/checkbacks";
+import { withoutCard } from "./without-card";
 import { DEFAULT_TASKS_SETTINGS, TASKS_SETTINGS, effectiveCard, type CardSettings, type LaneWidth, type TasksSettings } from "../../../shared/tasks-settings";
 import { permissionButtons, respondToPermission, useArchiveControl, useReadControl, useStopControl, useUnarchiveControl, useUnreadControl, type ArchiveControl, type PermissionButton, type ReadControl, type StopControl, type UnarchiveControl, type UnreadControl } from "../actions";
 import type { CardCallbacks, TaskClock } from "../cards";
@@ -409,7 +411,10 @@ export function useBoard(
   // tick, so a duration sort does not reshuffle every second.
   const sort = params.sort;
   const compareNames = useMemo(() => nameCompare(language), [language]);
-  const sorted = useMemo(() => sortLaneCards(filtered, sort, Date.now(), compareNames), [filtered, sort, compareNames]);
+  // This fork: the Assistant lives in its own panel, not in the lanes (its card still opens in the details).
+  const assistantId = useOverseerId();
+  const shown = useMemo(() => withoutCard(filtered, assistantId), [filtered, assistantId]);
+  const sorted = useMemo(() => sortLaneCards(shown, sort, Date.now(), compareNames), [shown, sort, compareNames]);
   // A lane whose cards and paging held keeps its identity, so it skips its render when another lane changes.
   // This fork: To review as an inbox, its updates and older cards folded until opened.
   const [reviewOpen, setReviewOpen] = useState<ReviewFolds["open"]>({ update: false, older: false });
