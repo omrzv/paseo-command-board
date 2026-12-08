@@ -1,3 +1,4 @@
+import type { Ask } from "../../shared/asks";
 import type { TaskAvailability } from "../../shared/task-availability";
 
 /**
@@ -226,6 +227,8 @@ export interface TaskCard {
   title: string;
   /** The model-written view (`insights.get`): the agent's own title it replaced, and the two-sentence summary. */
   insight?: { agentTitle: string; summary: string; generatedAt: number } | null;
+  /** This fork: what the agent needs from the person (`board_needs_you`, or the insight model's reading of its reply). */
+  ask?: Ask | null;
   lane: LaneId;
   status: StatusKind;
   /** Provider id as the daemon names it: "claude", "codex", ... */

@@ -34,7 +34,7 @@ export function startTasksData(client: PluginClientContext): () => void {
   // Cards marked read from a board, failures included, and finished turns nobody handled yet: the server keeps both.
   setReadMarksLoader(() => client.rpc(tasksReadsRpc, {}));
   // Short task descriptions and two-sentence summaries the server's model wrote when turns completed.
-  setInsightsLoader((agentIds, ensure) => client.rpc(insightsGetRpc, { agentIds, ...(ensure?.length ? { ensure } : {}) }).then((result) => result.insights));
+  setInsightsLoader((agentIds, ensure) => client.rpc(insightsGetRpc, { agentIds, ...(ensure?.length ? { ensure } : {}) }).then((result) => (result.asks ? { insights: result.insights, asks: result.asks } : result.insights)));
   // Cards marked unread from a board: the server keeps the marks, and a done card moves back to review.
   setUnreadMarksLoader(() => client.rpc(tasksUnreadsRpc, {}).then((result) => result.unreads));
   // A task opened from the board was seen: its unread mark goes.

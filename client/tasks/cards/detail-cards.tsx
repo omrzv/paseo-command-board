@@ -52,6 +52,7 @@ import { TagMark } from "./tag-mark";
 import { LinkedText } from "./linked-text";
 import { replyDrafts } from "./reply-drafts";
 import { workspaceColor } from "./workspace-color";
+import { AskCard } from "./ask-card";
 import { SheetFoot, SheetScrollRoom, useAfterSheetMotion } from "../sheet-motion";
 import { modeIcon, THINKING_ICON } from "./mode-icons";
 import { BrandMark } from "./brand-mark";
@@ -816,7 +817,18 @@ function InsightRefresh(props: { agentId: string; tokens: TaskTokens; language: 
 }
 
 /** The model's two sentences on the task, under the header: what it is, and where it stands. */
+/** This fork: the model's summary, then what the agent needs from the person, answered in place. */
 function InsightSummary(props: { card: TaskCard; tokens: TaskTokens; m: Metrics; language: TasksLanguage; shortScreen?: boolean }) {
+  const ask = props.card.ask;
+  return (
+    <>
+      <InsightSummaryBox {...props} />
+      {ask && !props.card.archived ? <AskCard ask={ask} agentId={props.card.id} tokens={props.tokens} language={props.language} padH={props.m.padH} /> : null}
+    </>
+  );
+}
+
+function InsightSummaryBox(props: { card: TaskCard; tokens: TaskTokens; m: Metrics; language: TasksLanguage; shortScreen?: boolean }) {
   const insight = props.card.insight;
   const [expanded, setExpanded] = useState(false);
   if (!insight?.summary) return null;
