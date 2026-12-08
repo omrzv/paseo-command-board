@@ -17,20 +17,23 @@ function typing(): boolean {
   return !!active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.isContentEditable);
 }
 
-export function useAutoOpenWaiting(lanes: Partial<Record<LaneId, LaneModel>>, showCard: (card: TaskCard) => void, assistantId: string | null, enabled = true): void {
+/** `lanes` are the board's unfiltered lanes: a filter that shows a card again does not make it new. */
+export function useAutoOpenWaiting(lanes: Partial<Record<LaneId, LaneModel>>, ready: boolean, cardById: (id: string) => TaskCard | undefined, showCard: (card: TaskCard) => void, assistantId: string | null): void {
   const known = useRef<Set<string> | null>(null);
-  const latest = useRef({ showCard, assistantId });
-  latest.current = { showCard, assistantId };
+  const latest = useRef({ showCard, assistantId, cardById });
+  latest.current = { showCard, assistantId, cardById };
   const lane = lanes.needs_input;
   useEffect(() => {
-    if (!lane || lane.loading) return;
+    if (!lane || !ready) return;
     const ids = new Set(lane.cards.map((card) => card.id));
     if (known.current === null) {
       known.current = ids;
       return;
     }
-    const fresh = enabled ? newlyWaiting(known.current, lane.cards, (card) => card.id === latest.current.assistantId) : undefined;
+    const fresh = newlyWaiting(known.current, lane.cards, (card) => card.id === latest.current.assistantId);
     known.current = ids;
-    if (fresh && !typing()) latest.current.showCard(fresh);
-  }, [lane, enabled]);
+    // Only a card the board shows (its filters keep it).
+    const shown = fresh ? latest.current.cardById(fresh.id) : undefined;
+    if (shown && !typing()) latest.current.showCard(shown);
+  }, [lane, ready]);
 }
