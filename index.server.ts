@@ -36,9 +36,9 @@ import { registerTasksServer } from "./server/tasks/register";
 import { registerTimelineTranslation } from "./server/translation/service";
 import { registerTurnUsageServer } from "./server/turn-usage";
 import { registerInsightsServer } from "./server/insights";
-import { createAskStore, registerAsksServer } from "./server/asks";
+import { createAskStore, needsYouTool, registerAsksServer } from "./server/asks";
 import { registerSlackServer } from "./server/slack";
-import { registerTodosServer } from "./server/todos";
+import { createTodoStore, registerTodosServer } from "./server/todos";
 import { registerReplyImagesServer } from "./server/reply-images";
 import { registerSubagentConversationServer } from "./server/subagent-conversation";
 import { createKeyStore, registerKeysServer } from "./server/keys";
@@ -49,6 +49,10 @@ import { createCheckbackStore, createPaseoKeeper, registerCheckbacksServer } fro
 import { createOverseer, registerOverseerServer } from "./server/overseer";
 import { overseerTools } from "./server/overseer-tools";
 import { registerBoardTools } from "./server/board-tools";
+import { createAssistantSlack } from "./server/assistant-slack";
+import { createOutbox, registerOutboxServer } from "./server/assistant-outbox";
+import { assistantTools } from "./server/assistant-tools";
+import { registerAssistantPermissions } from "./server/assistant-permissions";
 import { launches } from "./server/open-path";
 import { createProjectRootsCache, findBesideCwd, type ProjectRootsProvider } from "./server/beside-path";
 import { EditorUnavailableError, installedEditors } from "./server/editor-target";
@@ -259,21 +263,34 @@ export default function contribute(server: PluginServerContext) {
   registerAsksServer(server, askStore);
   registerInsightsServer(server, undefined, askStore);
   registerSlackServer(server);
-  registerTodosServer(server);
+  // This fork: one to-do store, shared with the Assistant's tools.
+  const todoStore = createTodoStore();
+  registerTodosServer(server, todoStore);
   registerReplyImagesServer(server);
   // This fork: a provider subagent's whole conversation for the details panel.
   registerSubagentConversationServer(server);
   const keyStore = createKeyStore();
   registerKeysServer(server, keyStore);
   void keyStore.relabel().catch(() => undefined);
-  registerCalendarServer(server, createCalendar({ keys: keyStore }));
+  const calendar = createCalendar({ keys: keyStore });
+  registerCalendarServer(server, calendar);
   registerTeamServer(server);
   // This fork: check-backs (scheduled messages and "Remind me"), the Overseer, and the agent tools both attach at session open.
   const keeper = createPaseoKeeper();
   const stopCheckbacks = registerCheckbacksServer(server, { store: checkbacks, reads, reviews, keeper });
   const overseer = createOverseer();
   registerOverseerServer(server, overseer, keeper);
-  registerBoardTools(server, { checkbacks, keeper, overseerTools: overseerTools({ overseer, checkbacks, reviews, reads }) });
+  // This fork: the Overseer is the Assistant: its personal tools, its outbox (drafts the person sends from the board) and its pre-approved tools.
+  const assistantSlack = createAssistantSlack();
+  const outbox = createOutbox({ slack: assistantSlack });
+  registerOutboxServer(server, outbox);
+  registerAssistantPermissions(server, (agentId) => overseer.isOverseer(agentId));
+  const assistantSet = [
+    ...overseerTools({ overseer, checkbacks, reviews, reads }),
+    needsYouTool(askStore),
+    ...assistantTools({ overseer, outbox, slack: assistantSlack, calendar, todos: todoStore }),
+  ];
+  registerBoardTools(server, { checkbacks, keeper, overseerTools: assistantSet });
 
   server.handle(homeDirectoryRpc, () => ({ home: homedir() }));
   server.handle(installedEditorsRpc, async () => ({ apps: await installedEditors() }));

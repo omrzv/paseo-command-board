@@ -51,10 +51,25 @@ so settings and turn history carry over.
   the card out of To review now (a read mark, no pending review while snoozed) and marks the review pending
   again when due. Agents schedule their own with the `board_check_back_later` tool (`server/board-tools.ts`,
   attached at session open). A clock on the card shows something is scheduled.
-- **Overseer** (`server/overseer.ts`, `server/overseer-tools.ts`): one long-lived Claude agent, started from
-  the toolbar's eye button, that answers about the whole board and routes work through `board_digest`,
-  `board_send_to_agent`, `board_start_agent`, `board_schedule_check_back`, `board_list_todos` and
-  `board_team_status`. It never archives, merges or deletes. Its card carries an "Overseer" tag.
+- **Assistant** (formerly the Overseer; `server/overseer.ts`, `server/overseer-tools.ts`, `server/assistant-tools.ts`):
+  one long-lived Claude agent, your personal assistant and the board's overseer. It answers about the whole board
+  and routes work (`board_digest`, `board_send_to_agent`, `board_start_agent`, `board_schedule_check_back`,
+  `board_team_status`), reads and drafts Slack (`board_slack_search`, `board_slack_read`, `board_slack_send`), reads
+  the calendar and drafts events (`board_calendar_today`, `board_calendar_draft_event`), keeps your to-dos
+  (`board_list_todos`, `board_todo_add`, `board_todo_done`) and asks with `board_needs_you`. It never archives, merges
+  or deletes. The label, `overseer.json` and its directory kept their names, so an Overseer started before is reused
+  and told its new role once. Its card carries an "Assistant" tag.
+- **The Assistant's panel** (`client/tasks/board/assistant-panel.tsx`): the toolbar's Assistant button or "`" opens
+  its chat docked at the board's right edge, beside the details (which keep their card): the conversation, a
+  permission it waits on (Allow/Deny), its ask, its drafts and a reply box. Web remembers open or closed. Phones and
+  tablets get a round button.
+- **Nothing goes out without your press** (`server/assistant-outbox.ts`, `shared/assistant-rpc.ts`): Slack messages
+  and events are drafts in `assistant-outbox.json`. Only the board's `assistant.outbox.act` RPC with the draft's
+  nonce (never shown to the agent) sends a message (Send, after Edit if you like) via your Slack token; an event is
+  a prefilled Google Calendar link you save yourself. A missing `chat:write` scope comes back as a clear message.
+- **The Assistant runs in Always Ask** (`server/assistant-permissions.ts`): created in Claude's "default" mode with
+  only its own `mcp__paseo__board_*` tools in `allowedTools` (and allowed through `agent.permission.before` as a
+  fallback); shell, edits and other tools ask you. One started before keeps the mode it had (the panel says so).
 
 ## Merging upstream
 

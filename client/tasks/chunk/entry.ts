@@ -9,6 +9,7 @@ import { conversationSearchRpc } from "../../../shared/conversation-search";
 import { setConversationSearchLoader } from "../data/search-conversations";
 import { startErrorDismissals } from "../data/error-dismissals";
 import { startCheckbacks } from "../data/checkbacks";
+import { startAssistantOutbox } from "../data/assistant-outbox";
 
 /**
  * The Tasks code the board, its sidebar entry and its settings draw with:
@@ -30,6 +31,8 @@ export function startTasksData(client: PluginClientContext): () => void {
   const stopErrorDismissals = startErrorDismissals(client);
   // This fork: scheduled check-backs (the cards' clock) and the Overseer's id.
   const stopCheckbacks = startCheckbacks(client);
+  // This fork: the Assistant's outbox (drafts waiting for the person's Send).
+  const stopOutbox = startAssistantOutbox(client);
   // Cards time the last turn from the server's record of it.
   setLastTurnLoader((agentIds) => client.rpc(lastTurnsRpc, { agentIds }).then((result) => result.turns));
   // Provider subagents (Claude's Agent tool) come from the server, which reads them off the daemon.
@@ -58,6 +61,7 @@ export function startTasksData(client: PluginClientContext): () => void {
   return () => {
     stopErrorDismissals();
     stopCheckbacks();
+    stopOutbox();
     setLastTurnLoader(null);
     setSubagentLoader(null);
     setReadMarksLoader(null);
