@@ -2,7 +2,7 @@ import { open, realpath, stat, type FileHandle } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import type { PluginServerContext } from "@getpaseo/plugin/server";
+import type { AgentToolDefinition, PluginServerContext } from "@getpaseo/plugin/server";
 import { updateCheckRpc } from "./shared/update-check";
 import { agentUpdatesRpc } from "./shared/agent-updates";
 import { createAgentUpdateCheck } from "./server/agent-updates";
@@ -46,7 +46,10 @@ import { createCalendar, registerCalendarServer } from "./server/calendar";
 import { registerTeamServer } from "./server/team";
 import { createStopMarks, readMarksPath, reviewMarksPath } from "./server/tasks/stop-marks";
 import { createCheckbackStore, createPaseoKeeper, registerCheckbacksServer } from "./server/checkbacks";
-import { createOverseer, registerOverseerServer } from "./server/overseer";
+import { createOverseer, overseerHome, registerOverseerServer } from "./server/overseer";
+import { createAssistantMemory, memoryTool, registerAssistantMemory } from "./server/assistant-memory";
+import { createConnectionsGatherer } from "./server/assistant-connections";
+import { runClaude } from "./server/insights";
 import { overseerTools } from "./server/overseer-tools";
 import { registerBoardTools } from "./server/board-tools";
 import { createAssistantSlack } from "./server/assistant-slack";
@@ -278,17 +281,27 @@ export default function contribute(server: PluginServerContext) {
   // This fork: check-backs (scheduled messages and "Remind me"), the Overseer, and the agent tools both attach at session open.
   const keeper = createPaseoKeeper();
   const stopCheckbacks = registerCheckbacksServer(server, { store: checkbacks, reads, reviews, keeper });
-  const overseer = createOverseer();
+  // This fork: the Assistant's memory (SOUL.md, MEMORY.md, CONNECTIONS.md in its home), loaded by every session of it.
+  let assistantSet: AgentToolDefinition[] = [];
+  const memory = createAssistantMemory({
+    home: overseerHome(),
+    statePath: join(pluginDataDir(), "assistant-memory.json"),
+    run: (prompt, systemPrompt) => runClaude(prompt, join(pluginDataDir(), "insight-helper"), systemPrompt),
+    gather: createConnectionsGatherer({ home: overseerHome(), keys: keyStore, tools: () => assistantSet.map(({ name, description }) => ({ name, description })) }),
+  });
+  const overseer = createOverseer({ prepare: () => memory.ensure() });
   registerOverseerServer(server, overseer, keeper);
+  const stopMemory = registerAssistantMemory(server, memory, overseer);
   // This fork: the Overseer is the Assistant: its personal tools, its outbox (drafts the person sends from the board) and its pre-approved tools.
   const assistantSlack = createAssistantSlack();
   const outbox = createOutbox({ slack: assistantSlack });
   registerOutboxServer(server, outbox);
   registerAssistantPermissions(server, (agentId) => overseer.isOverseer(agentId));
-  const assistantSet = [
+  assistantSet = [
     ...overseerTools({ overseer, checkbacks, reviews, reads }),
     needsYouTool(askStore),
     ...assistantTools({ overseer, outbox, slack: assistantSlack, calendar, todos: todoStore }),
+    memoryTool({ overseer, memory }),
   ];
   registerBoardTools(server, { checkbacks, keeper, overseerTools: assistantSet });
 
@@ -475,5 +488,5 @@ export default function contribute(server: PluginServerContext) {
 
   // The highlighter and its cache sit at module scope on purpose, shared by
   // every contribution, so a single teardown must not dispose them.
-  return () => { stopAutomaticUpdateCheck(); stopTasksServer(); stopCheckbacks(); };
+  return () => { stopAutomaticUpdateCheck(); stopTasksServer(); stopCheckbacks(); stopMemory(); };
 }

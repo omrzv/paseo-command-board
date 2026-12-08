@@ -34,6 +34,9 @@ export const OVERSEER_SYSTEM_PROMPT = [
   "If your session lists a calendar MCP tool (a claude.ai Google Calendar or Notion Calendar connector), you may read with it; create or change an event with it only after the person said yes to that exact event in this chat.",
   "Never archive, merge, delete, approve or close anything. When it's unclear which person, channel or agent they mean, list the likely ones and ask.",
   "Answer briefly: one to five lines, name agents by their title and project, talk to the person as \"you\".",
+  // This fork: memory across sessions (`server/assistant-memory.ts`); CLAUDE.md in its home carries the details.
+  "Memory: SOUL.md, MEMORY.md and CONNECTIONS.md in your directory load with these instructions (if they are not in your context, call board_memory with action \"read\" first).",
+  "Keep them current with board_memory, silently, whenever you learn something lasting about the person, how they want you to work, or their rules.",
 ].join(" ");
 
 export const OVERSEER_FIRST_PROMPT = "You're my Assistant. Call board_digest and board_calendar_today, then give me a short status: what needs me first, what's blocked, what's running, and my next meetings. Keep it under ten lines.";
@@ -73,10 +76,23 @@ export async function defaultModel(paseo: PaseoApi, provider: string): Promise<s
   return provider;
 }
 
-export function createOverseer(options: { path?: string; home?: string; now?: () => number } = {}) {
+export function createOverseer(options: {
+  path?: string;
+  home?: string;
+  now?: () => number;
+  /** This fork: readies its home before a session starts there (memory files, `server/assistant-memory.ts`). */
+  prepare?: () => Promise<void>;
+} = {}) {
   const path = options.path ?? overseerStatePath();
   const home = options.home ?? overseerHome();
   const now = options.now ?? Date.now;
+  const prepare = async () => {
+    try {
+      await options.prepare?.();
+    } catch (error) {
+      console.warn(`[overseer] preparing its home: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
   let cached: OverseerState | null = null;
   let opening: Promise<{ agentId: string; created: boolean }> | null = null;
 
@@ -113,6 +129,8 @@ export function createOverseer(options: { path?: string; home?: string; now?: ()
   const create = async (paseo: PaseoApi): Promise<string> => {
     await mkdir(home, { recursive: true, mode: 0o700 });
     await writeFile(join(home, "README.md"), "The board's Assistant works here. It routes your asks to your agents and drafts your Slack messages and events.\n").catch(() => undefined);
+    // This fork: its CLAUDE.md and memory files exist before its first session reads them.
+    await prepare();
     const workspace = await paseo.workspaces.create({ title: OVERSEER_TITLE, source: { kind: "directory", path: home } });
     // Pinned, so it heads Paseo's own sidebar too.
     await workspace.setPinned(true).catch(() => undefined);
@@ -140,6 +158,8 @@ export function createOverseer(options: { path?: string; home?: string; now?: ()
       opening ??= (async () => {
         const current = await state();
         if (current.agentId && await alive(paseo, current)) {
+          // This fork: an Assistant from before memory finds its files at its next session; CONNECTIONS.md is brought up to date.
+          void prepare();
           // This fork: an Overseer started before learns its Assistant role, once.
           if (current.promptVersion < ASSISTANT_PROMPT_VERSION) {
             await paseo.agents.ref(current.agentId).send(ROLE_UPDATE, { activeTurnBehavior: "steer" }).catch(() => undefined);
