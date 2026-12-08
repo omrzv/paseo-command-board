@@ -6,9 +6,10 @@ import "./helpers/quiet-renderer";
 
 /**
  * This fork: the agent's whole conversation in the details panel
- * (`client/tasks/cards/conversation.tsx`). The chat's own row views are
- * stood in for by host elements carrying their props; what is checked is
- * which rows mount, in what order, and how the view follows the bottom.
+ * (`client/tasks/cards/conversation.tsx`), in Chat Polish's look. The
+ * host's Markdown is stood in for by a host element carrying its text;
+ * what is checked is which rows mount, in what order, how steps merge,
+ * and how the view follows the bottom.
  */
 
 vi.mock("react-native", () => import("./helpers/rn-mock"));
@@ -20,6 +21,7 @@ vi.mock("@getpaseo/plugin/client/ui", async () => {
   const rn = await import("./helpers/rn-mock");
   return {
     Icon: () => null,
+    Markdown: (props: { children: string }) => React.createElement("Markdown", props, props.children),
     ScrollView: (props: Record<string, unknown> & { children?: React.ReactNode }) => React.createElement("ScrollView", props, props.children),
     copyText: vi.fn(),
     useToast: () => ({ show() {}, error() {} }),
@@ -117,15 +119,23 @@ function byId(root: ReactTestInstance, id: string) {
   return root.findAll((node) => typeof node.type === "string" && node.props.testID === id);
 }
 
+const KINDS = ["user", "reply", "thought", "tool", "steps", "plan", "notice", "envelope"];
+
+/** The rows mounted, in order, by kind. */
 function kinds(root: ReactTestInstance): string[] {
-  const names = new Set(["UserMessage", "Markdown", "ReasoningCard", "ToolCallout", "NoticeCallout", "SystemCard", "TaskList"]);
-  return root.findAll((node) => typeof node.type === "string" && names.has(node.type)).map((node) => node.type as string);
+  const ids = new Set(KINDS.map((kind) => `detail-conversation-${kind}`));
+  return root.findAll((node) => typeof node.type === "string" && ids.has(node.props.testID)).map((node) => String(node.props.testID).replace("detail-conversation-", ""));
+}
+
+/** The text drawn under a node, joined. */
+function textOf(node: ReactTestInstance): string {
+  return node.findAll((child) => String(child.type) === "Text").flatMap((child) => child.children.filter((part): part is string => typeof part === "string")).join(" ");
 }
 
 const scrollEvent = (offset: number, viewport = 400, content = 2000) => ({ nativeEvent: { contentOffset: { y: offset }, layoutMeasurement: { height: viewport }, contentSize: { height: content } } });
 
 describe("agent conversation", () => {
-  it("draws each kind of row with the chat's own views, the newest last", async () => {
+  it("draws each kind of row in Chat Polish's look, the newest last", async () => {
     const feed = fakeFeed({ rows: [
       row(1, { type: "user_message", text: "Fix the login bug" }),
       row(2, { type: "reasoning", text: "Thinking about sessions" }),
@@ -138,20 +148,59 @@ describe("agent conversation", () => {
     ] });
     const root = await mount(conversation(feed));
     expect(feed.open).toHaveBeenCalledTimes(1);
-    expect(kinds(root)).toEqual(["UserMessage", "ReasoningCard", "ToolCallout", "TaskList", "NoticeCallout", "NoticeCallout", "Markdown"]);
-    // Thoughts start folded; the tool call is read by the chat's classifier.
-    expect(root.findByType("ReasoningCard" as never).props.expanded).toBe(false);
-    expect(root.findByType("ToolCallout" as never).props.data).toMatchObject({ tool: "read", status: "completed" });
-    expect(root.findByType("TaskList" as never).props.data.tasks.map((task: { status: string }) => task.status)).toEqual(["completed", "in_progress"]);
-    // The running turn's last reply is still being written.
-    expect(root.findByType("Markdown" as never).props.streaming).toBe(true);
+    // The thought, the read and the todo update between the prompt and the reply are one merged row; another plugin's item is not drawn.
+    expect(kinds(root)).toEqual(["user", "steps", "notice", "notice", "reply"]);
+    expect(textOf(byId(root, "detail-conversation-user")[0]!)).toBe("Fix the login bug");
+    expect(textOf(byId(root, "detail-conversation-steps")[0]!)).toBe("Thought 1 time and read 1 file");
+    expect(root.findByType("Markdown" as never).props.children).toBe("Fixed it.");
+    // Open, the merged row lists each step as its own quiet row; the thought starts folded.
+    await act(async () => byId(root, "detail-conversation-steps-row")[0]!.props.onPress());
+    expect(kinds(root)).toEqual(["user", "steps", "thought", "tool", "plan", "notice", "notice", "reply"]);
+    expect(textOf(byId(root, "detail-conversation-thought")[0]!)).toBe("Thought");
+    expect(textOf(byId(root, "detail-conversation-tool")[0]!)).toBe("Read /src/login.ts");
+    expect(textOf(byId(root, "detail-conversation-plan")[0]!)).toContain("Fix it");
     expect(byId(root, "detail-conversation-start")).toHaveLength(1);
   });
 
-  it("draws a harness envelope as the chat does, not as the person's words", async () => {
+  it("merges the steps between two replies into one row that opens to each", async () => {
+    const at = (seconds: number) => new Date(Date.parse("2026-12-08T09:00:00Z") + seconds * 1000).toISOString();
+    const timed = (seq: number, seconds: number, item: AgentTimelineItem) => ({ ...row(seq, item), timestamp: at(seconds) });
+    const feed = fakeFeed({ rows: [
+      timed(1, 0, { type: "user_message", text: "Rename the helper" }),
+      timed(2, 1, { type: "tool_call", callId: "c1", name: "Edit", status: "completed", error: null, detail: { type: "edit", filePath: "/repo/src/util/helper.ts", oldString: "old", newString: "new" } } as AgentTimelineItem),
+      timed(3, 20, { type: "tool_call", callId: "c2", name: "Bash", status: "completed", error: null, detail: { type: "shell", command: "npm test", output: "ok", exitCode: 0 } } as AgentTimelineItem),
+      timed(4, 42, { type: "assistant_message", text: "Renamed." }),
+    ] });
+    const root = await mount(conversation(feed, idle));
+    expect(kinds(root)).toEqual(["user", "steps", "reply"]);
+    const merged = byId(root, "detail-conversation-steps-row")[0]!;
+    expect(textOf(merged)).toBe("Edited 1 file and ran 1 command 41s");
+    expect(merged.props.accessibilityState).toEqual({ expanded: false });
+    await act(async () => merged.props.onPress());
+    expect(kinds(root)).toEqual(["user", "steps", "tool", "tool", "reply"]);
+    const [edit, shell] = byId(root, "detail-conversation-tool");
+    expect(textOf(edit!)).toBe("Edited …/src/util/helper.ts +1 −1");
+    expect(textOf(shell!)).toBe("Ran npm test");
+    // A tool row opens to its diff or output.
+    await act(async () => edit!.findAll((node) => String(node.type) === "Pressable")[0]!.props.onPress());
+    expect(textOf(byId(root, "detail-conversation-tool")[0]!)).toContain("new");
+  });
+
+  it("names the step in progress while the turn adds to its steps", async () => {
+    const feed = fakeFeed({ rows: [
+      row(1, { type: "user_message", text: "Run the tests" }),
+      row(2, { type: "reasoning", text: "Checking the suite" }),
+      row(3, { type: "tool_call", callId: "c1", name: "Bash", status: "running", error: null, detail: { type: "shell", command: "npm test" } } as AgentTimelineItem),
+    ] });
+    const root = await mount(conversation(feed, running));
+    expect(kinds(root)).toEqual(["user", "steps"]);
+    expect(textOf(byId(root, "detail-conversation-steps-row")[0]!)).toBe("Running npm test 2 steps");
+  });
+
+  it("draws a harness envelope as a quiet row, not as the person's words", async () => {
     const feed = fakeFeed({ rows: [row(1, { type: "user_message", text: "<system-reminder>Remember to run the tests.</system-reminder>" })] });
     const root = await mount(conversation(feed, idle));
-    expect(kinds(root)).toEqual(["SystemCard"]);
+    expect(kinds(root)).toEqual(["envelope"]);
   });
 
   it("says when it is reading, failed or empty, and retries", async () => {
@@ -191,7 +240,7 @@ describe("agent conversation", () => {
     expect(byId(root, "detail-conversation-older-loading")).toHaveLength(1);
     const earlier = Array.from({ length: 10 }, (_, index) => row(-10 + index, { type: "user_message", text: `Early ${index}` }));
     await feed.set({ rows: [...earlier, ...rows], older: "idle", hasOlder: false });
-    expect(root.findAllByType("UserMessage" as never)).toHaveLength(10);
+    expect(byId(root, "detail-conversation-user")).toHaveLength(10);
     expect(byId(root, "detail-conversation-start")).toHaveLength(1);
   });
 
