@@ -7,7 +7,8 @@ import { z } from "zod";
  * answers in place (an option, or their own words), and orders the To review
  * lane by it: decisions and actions first, finished work ("done") last, as news.
  */
-export const ASK_KINDS = ["decision", "action", "review", "done"] as const;
+/** This fork: "working": nothing needed yet, the agent waits on work it started (subagents, background commands) and goes on by itself. */
+export const ASK_KINDS = ["decision", "action", "review", "done", "working"] as const;
 export type AskKind = (typeof ASK_KINDS)[number];
 
 export const askOptionSchema = z.object({
@@ -79,4 +80,4 @@ export function askComplete(ask: Pick<Ask, "decisions">, picks: readonly AskPick
 }
 
 /** The To review lane's order by what an ask needs: lower first. */
-export const ASK_RANK: Record<AskKind, number> = { decision: 0, action: 1, review: 2, done: 4 };
+export const ASK_RANK: Record<AskKind, number> = { decision: 0, action: 1, review: 2, done: 4, working: 5 };

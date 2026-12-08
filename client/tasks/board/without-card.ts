@@ -1,4 +1,4 @@
-import type { LaneId, LaneModel } from "../model";
+import type { LaneId, LaneModel, TaskCard } from "../model";
 
 /** This fork: the lanes without one card (the Assistant's); lanes without it stay the same objects. */
 export function withoutCard(lanes: Record<LaneId, LaneModel>, id: string | null): Record<LaneId, LaneModel> {
@@ -12,4 +12,11 @@ export function withoutCard(lanes: Record<LaneId, LaneModel>, id: string | null)
     next[lane] = { ...model, cards: model.cards.filter((card) => card.id !== id) };
   }
   return changed ? next : lanes;
+}
+
+/** This fork: the review lane without the cards × took out of view (`review-hidden.ts`). */
+export function withoutHiddenReview(lanes: Record<LaneId, LaneModel>, hidden: (card: TaskCard) => boolean): Record<LaneId, LaneModel> {
+  const review = lanes.review;
+  if (!review.cards.some(hidden)) return lanes;
+  return { ...lanes, review: { ...review, cards: review.cards.filter((card) => !hidden(card)) } };
 }

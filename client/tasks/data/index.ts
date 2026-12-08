@@ -958,6 +958,21 @@ export function withActiveSubtasks(card: TaskCard): TaskCard {
   return { ...card, lane: "running", status: "running", readable: false, waitingOnSubtasks: true };
 }
 
+/** How long a "still working" reading keeps a quiet card in Running, in case the background work never reports back. */
+export const STILL_WORKING_MS = 2 * 60 * 60_000;
+
+/**
+ * This fork: a card whose agent ended its turn but waits on work it started (background subagents or commands, its
+ * ask "working") is not ready for review: it stays in Running, as a parent waiting on its subtasks does, until the
+ * work reports back (a new turn) or two hours pass.
+ */
+export function withStillWorking(card: TaskCard, now: number = Date.now()): TaskCard {
+  if (card.ask?.kind !== "working") return card;
+  const { ask: _ask, ...rest } = card;
+  if (card.lane !== "review" || card.status === "failed" || now - card.ask.at > STILL_WORKING_MS) return rest;
+  return { ...rest, lane: "running", status: "running", readable: false, waitingOnSubtasks: true };
+}
+
 /**
  * An archived task, or one of an archived workspace, in the archived lane:
  * the box icon, and no Mark read. It keeps its Stop while its agent still
@@ -1768,7 +1783,7 @@ function createStore(api: PaseoApi): TaskStore {
     const turn = lastTurns.get(id);
     const lookup = turnTokenLookups.get(id);
     const usage = withRecordedTokens(base, lookup?.updatedAt === base.timing.updatedAt ? lookup.turn : undefined, turn);
-    const next: TaskCard = withArchived(withActiveSubtasks(withUnreadMark(withReadMark(withSubagents({
+    const next: TaskCard = withArchived(withStillWorking(withActiveSubtasks(withUnreadMark(withReadMark(withSubagents({
       ...withAsk(withInsight(withTurnError(base, turnErrors.get(id)), insights.get(id)), asks.get(id)),
       usage: withRecordedCost(usage, turnCosts.get(id)),
       timing: withLastTurn({ ...base.timing, archivedAt }, turn, base.lane === "running" || base.lane === "needs_input"),
@@ -1806,7 +1821,7 @@ function createStore(api: PaseoApi): TaskStore {
             .filter((child): child is TaskChild => child !== null)
             .sort((left, right) => compareText(left.title, right.title))
         : [],
-    }, subagentsByParent.get(id)), readAt, latestFailure(id), pendingReviews.get(id)), unreadMarks.get(id), readAt)), archivedKind);
+    }, subagentsByParent.get(id)), readAt, latestFailure(id), pendingReviews.get(id)), unreadMarks.get(id), readAt))), archivedKind);
     const failureAt = latestFailure(id);
     if (Number.isFinite(failureAt)) next.errorOccurredAt = failureAt;
     const previous = cards.get(id);
