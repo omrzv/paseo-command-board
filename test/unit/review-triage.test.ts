@@ -61,3 +61,16 @@ describe("the To review inbox", () => {
     expect(inbox.review.reviewFolds).toMatchObject({ update: 0, older: 0 });
   });
 });
+
+describe("the Assistant stays out of the lanes (this fork)", () => {
+  it("drops its card from every lane and leaves the lanes as they are without it", async () => {
+    const { withoutCard } = await import("../../client/tasks/board/without-card");
+    const lanes = Object.fromEntries(LANE_ORDER.map((id) => [id, { id, cards: [], hasMore: false, loading: false }])) as unknown as Record<(typeof LANE_ORDER)[number], LaneModel>;
+    lanes.running = { ...lanes.running, cards: [card("assistant", null, "p"), card("other", null, "p")] };
+    const without = withoutCard(lanes, "assistant");
+    expect(without.running.cards.map((c) => c.id)).toEqual(["other"]);
+    expect(without.review).toBe(lanes.review);
+    expect(withoutCard(lanes, null)).toBe(lanes);
+    expect(withoutCard(lanes, "nobody")).toBe(lanes);
+  });
+});
