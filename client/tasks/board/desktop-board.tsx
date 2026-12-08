@@ -11,6 +11,7 @@ import { KeysColumn } from "./keys-column";
 import { TeamColumn } from "./team-column";
 import { sideColumnWidth } from "./side-columns";
 import { TodayStrip } from "./today-strip";
+import { PeopleRail, readPeopleHidden, writePeopleHidden } from "./people-rail";
 import { LANE_ORDER, LANE_STATUS, isHistoryLane, type LaneId, type LaneModel, type TaskCard } from "../model";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
 import { holdHostGestures } from "../../ui/hold-host-gestures";
@@ -212,6 +213,13 @@ export function DesktopBoard(props: {
   // so My tasks takes its place, and opened again the moment an agent waits.
   const [todosShown, setTodosShown] = useState(false);
   const [teamFolded, setTeamFolded] = useState(false);
+  // Slack, My tasks and Team hide together behind one thin rail, and come back with one press.
+  const [peopleHidden, setPeopleHiddenState] = useState(readPeopleHidden);
+  const setPeopleHidden = useCallback((hidden: boolean) => { writePeopleHidden(hidden); setPeopleHiddenState(hidden); }, []);
+  const [slackOpen, setSlackOpen] = useState(0);
+  const [todoCounts, setTodoCounts] = useState({ open: 0, urgent: 0 });
+  const onTodoCounts = useCallback((open: number, urgent: number) => setTodoCounts((was) => (was.open === open && was.urgent === urgent ? was : { open, urgent })), []);
+  const hidePeople = useCallback(() => setPeopleHidden(true), [setPeopleHidden]);
   const waitingEmpty = todosShown && tasks.ready && !lanes.needs_input.loading && lanes.needs_input.cards.length === 0;
   const autoFolded = useRef(false);
   useEffect(() => {
@@ -833,10 +841,12 @@ export function DesktopBoard(props: {
       <TodayStrip theme={theme} visible={board.visible} />
       <View style={{ flex: 1, minHeight: 0, flexDirection: "row" }}>
       {/* You on top (Slack, My tasks), your team below; the team folds to a bar. */}
-      <View testID="board-people-block" style={{ minHeight: 0, flexDirection: "column", width: teamFolded ? undefined : slackWidth + todoWidth, borderRightWidth: teamFolded ? 0 : 1, borderRightColor: taskTokens(theme).card.border }}>
+      {peopleHidden ? <PeopleRail theme={theme} slackOpen={slackOpen} todosOpen={todoCounts.open} todosUrgent={todoCounts.urgent} onShow={() => setPeopleHidden(false)} /> : null}
+      {/* Hidden, the columns stay mounted: their counts keep the rail current. */}
+      <View testID="board-people-block" style={{ minHeight: 0, flexDirection: "column", width: teamFolded ? undefined : slackWidth + todoWidth, borderRightWidth: teamFolded ? 0 : 1, borderRightColor: taskTokens(theme).card.border, ...(peopleHidden ? { display: "none" as const } : null) }}>
         <View style={{ flex: 1, minHeight: 0, flexDirection: "row" }}>
-          <SlackColumn theme={theme} width={slackWidth} visible={board.visible} />
-          <TodoColumn theme={theme} width={todoWidth} visible={board.visible} onShown={setTodosShown} paseo={board.paseo} onOpenAgent={callbacks.onOpen} onOpenWorkspace={board.openWorkspace} />
+          <SlackColumn theme={theme} width={slackWidth} visible={board.visible} onOpenCount={setSlackOpen} />
+          <TodoColumn theme={theme} width={todoWidth} visible={board.visible} onShown={setTodosShown} paseo={board.paseo} onOpenAgent={callbacks.onOpen} onOpenWorkspace={board.openWorkspace} onCounts={onTodoCounts} onHideAll={hidePeople} />
         </View>
         <View style={teamFolded ? undefined : { flex: 1, minHeight: 0 }}>
           <TeamColumn theme={theme} visible={board.visible} folded={teamFolded} onFold={setTeamFolded} />

@@ -46,7 +46,7 @@ function linkLabel(url: string): string {
 /** The phone's full-screen column. */
 const FILL = { flex: 1, minHeight: 0, paddingLeft: 12, paddingRight: 4, paddingTop: 4 } as const;
 
-export function SlackColumn(props: { theme: PluginTheme; width: number; visible: boolean; /** The phone: the whole screen, never collapsed or hidden. */ fill?: boolean }) {
+export function SlackColumn(props: { theme: PluginTheme; width: number; visible: boolean; /** The phone: the whole screen, never collapsed or hidden. */ fill?: boolean; /** Hears how many items wait on you. */ onOpenCount?(count: number): void }) {
   const tokens = taskTokens(props.theme);
   // The RPC functions may be new on each render; refs keep the effects below from rerunning.
   const inboxNow = useRpc(slackInboxRpc);
@@ -59,6 +59,9 @@ export function SlackColumn(props: { theme: PluginTheme; width: number; visible:
   const [status, setStatus] = useState<SlackStatus | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const [hidden, setHidden] = useState(false);
+  const onOpenCount = props.onOpenCount;
+  const openCount = items.filter((item) => item.state === "open").length;
+  useEffect(() => { onOpenCount?.(openCount); }, [openCount, onOpenCount]);
   const alive = useRef(true);
 
   const refresh = useCallback(() => {
