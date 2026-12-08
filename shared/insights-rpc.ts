@@ -1,5 +1,6 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
+import { ASK_KINDS, askSchema } from "./asks";
 
 /**
  * A model-written view of one agent, refreshed when a turn completes: a very
@@ -12,6 +13,13 @@ export const agentInsightSchema = z.object({
   summary: z.string(),
   /** Epoch ms the insight was written. */
   generatedAt: z.number(),
+  /** This fork: what the model read the agent needs from the person, when the agent did not say (`board_needs_you`). */
+  needs: z.object({
+    kind: z.enum(ASK_KINDS),
+    ask: z.string(),
+    options: z.array(z.string()).max(5).default([]),
+    recommend: z.number().int().nullable().optional(),
+  }).nullable().optional(),
 });
 export type AgentInsight = z.output<typeof agentInsightSchema>;
 
@@ -23,7 +31,12 @@ export const insightsGetRpc = defineRpc({
     /** Agents to write an insight for when they have none yet (the board's active cards), a few per call. */
     ensure: z.array(z.string().min(1)).max(50).optional(),
   }),
-  output: z.object({ insights: z.array(agentInsightSchema), available: z.boolean() }),
+  output: z.object({
+    insights: z.array(agentInsightSchema),
+    available: z.boolean(),
+    /** This fork: what each agent needs from the person now, its own ask or the model's reading. */
+    asks: z.array(askSchema).optional(),
+  }),
 });
 
 /** Writes the agent's insight again now (the details' refresh button). */

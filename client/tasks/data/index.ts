@@ -1,3 +1,4 @@
+import type { Ask } from "../../../shared/asks";
 import { TITLE_HELPER_LABEL, TITLE_HELPER_PURPOSE } from "../../../shared/title-generation";
 import { canAutoReadTimeline } from "../../../shared/auto-read-timeline";
 import { TRANSLATION_HELPER_LABEL, TRANSLATION_HELPER_PURPOSE } from "../../../shared/timeline-translation";
@@ -500,7 +501,9 @@ const CONFIRM_RETRY_DELAYS_MS = [2_000, 5_000, 15_000];
 export const LIST_RECOVERY_DELAYS_MS = [2_000, 5_000, 15_000, 60_000];
 
 /** `insights.get`: the model-written short descriptions and summaries the plugin server holds. */
-export type InsightsLoader = (agentIds: string[], ensure?: string[]) => Promise<Array<{ agentId: string; title: string; summary: string; generatedAt: number }>>;
+type InsightRecord = { agentId: string; title: string; summary: string; generatedAt: number };
+/** The insights, and (this fork) what each agent needs from the person; an older server answers the list alone. */
+export type InsightsLoader = (agentIds: string[], ensure?: string[]) => Promise<InsightRecord[] | { insights: InsightRecord[]; asks?: Ask[] }>;
 
 let insightsLoader: InsightsLoader | null = null;
 
@@ -510,6 +513,12 @@ export function setInsightsLoader(next: InsightsLoader | null): void {
 }
 
 /** The card with its insight: the short description as its title, the agent's own title kept. */
+/** The card with what its agent needs from the person (this fork); subtasks ask through their parent. */
+export function withAsk(card: TaskCard, ask: Ask | undefined): TaskCard {
+  if (!ask || card.subagent || card.parent) return card;
+  return { ...card, ask };
+}
+
 export function withInsight(card: TaskCard, insight: { title: string; summary: string; generatedAt: number } | undefined): TaskCard {
   if (!insight || card.subagent) return card;
   return { ...card, title: insight.title, insight: { agentTitle: card.title, summary: insight.summary, generatedAt: insight.generatedAt } };
@@ -1286,6 +1295,7 @@ function createStore(api: PaseoApi): TaskStore {
   /** The server's pending reviews, as epoch ms of the turn's end by agent. */
   const pendingReviews = new Map<string, number>();
   const insights = new Map<string, { title: string; summary: string; generatedAt: number }>();
+  const asks = new Map<string, Ask>();
   const reviewAgentsAsked = new Set<string>();
   /** The server's unread marks (`tasks.unreads`), as epoch ms by agent. */
   const unreadMarks = new Map<string, number>();
@@ -1759,7 +1769,7 @@ function createStore(api: PaseoApi): TaskStore {
     const lookup = turnTokenLookups.get(id);
     const usage = withRecordedTokens(base, lookup?.updatedAt === base.timing.updatedAt ? lookup.turn : undefined, turn);
     const next: TaskCard = withArchived(withActiveSubtasks(withUnreadMark(withReadMark(withSubagents({
-      ...withInsight(withTurnError(base, turnErrors.get(id)), insights.get(id)),
+      ...withAsk(withInsight(withTurnError(base, turnErrors.get(id)), insights.get(id)), asks.get(id)),
       usage: withRecordedCost(usage, turnCosts.get(id)),
       timing: withLastTurn({ ...base.timing, archivedAt }, turn, base.lane === "running" || base.lane === "needs_input"),
       parent: parentAgentId
@@ -3158,15 +3168,32 @@ function createStore(api: PaseoApi): TaskStore {
         if (!card || insights.has(id) || card.parent || card.subagent || card.archived) return false;
         return card.lane !== "done" || epoch(card.timing.updatedAt) >= recent;
       }).slice(0, 12);
-      const answer = await loader(ids, ensure);
+      const reply = await loader(ids, ensure);
       if (run !== generation) return;
-      const changed: string[] = [];
+      const answer = Array.isArray(reply) ? reply : reply.insights;
+      const changed = new Set<string>();
       for (const insight of answer) {
         if (insights.get(insight.agentId)?.generatedAt === insight.generatedAt) continue;
         insights.set(insight.agentId, { title: insight.title, summary: insight.summary, generatedAt: insight.generatedAt });
-        changed.push(insight.agentId);
+        changed.add(insight.agentId);
       }
-      if (changed.length === 0) return;
+      // An ask is replaced whole: a new one has a new time or source; one gone was answered.
+      if (!Array.isArray(reply) && reply.asks) {
+        const next = new Map(reply.asks.map((ask) => [ask.agentId, ask]));
+        for (const [id, ask] of next) {
+          const was = asks.get(id);
+          if (was?.at === ask.at && was.source === ask.source) continue;
+          asks.set(id, ask);
+          changed.add(id);
+        }
+        const asked = new Set(ids);
+        for (const id of [...asks.keys()]) {
+          if (next.has(id) || !asked.has(id)) continue;
+          asks.delete(id);
+          changed.add(id);
+        }
+      }
+      if (changed.size === 0) return;
       batchUpdates(() => {
         for (const id of changed) refreshFinalCard(id);
         notify();
@@ -4288,6 +4315,7 @@ function createStore(api: PaseoApi): TaskStore {
     pendingReviews.clear();
     reviewAgentsAsked.clear();
     insights.clear();
+    asks.clear();
     unreadMarks.clear();
     statusReady = false;
     attentionReady = false;
