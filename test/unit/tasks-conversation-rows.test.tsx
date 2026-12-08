@@ -2,9 +2,9 @@ import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 /**
- * This fork: the conversation's rows drawn with the chat's real views
- * (`ToolCallout`, `ReasoningCard`, `UserMessage`, `MarkdownView`), outside
- * the host's timeline as the details panel draws them.
+ * This fork: the conversation's rows in Chat Polish's look
+ * (`conversation-rows.tsx`), outside the host's timeline as the details
+ * panel draws them.
  */
 
 vi.mock("react-native", () => import("./helpers/rn-mock"));
@@ -12,6 +12,7 @@ vi.mock("@getpaseo/plugin/client/ui", async () => {
   const rn = await import("./helpers/rn-mock");
   return {
     Icon: (props: object) => React.createElement("Icon", props),
+    Markdown: (props: { children: string }) => React.createElement("Markdown", props, props.children),
     ScrollView: rn.ScrollView,
     TextInput: rn.TextInput,
     copyText: vi.fn(async () => {}),
@@ -40,7 +41,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("conversation rows with the chat's views", () => {
+describe("conversation rows in Chat Polish's look", () => {
   it("draws a turn of each kind without the host's timeline", async () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     const rows = [
@@ -60,8 +61,11 @@ describe("conversation rows with the chat's views", () => {
       renderer = TestRenderer.create(<AgentConversation feed={feed as never} card={card} theme={THEME} tokens={taskTokens(THEME)} language="en" touch={false} padH={16} />);
     });
     const root = renderer!.root;
-    const ids = ["detail-conversation-user", "detail-conversation-thought", "detail-conversation-tool", "detail-conversation-plan", "detail-conversation-reply"];
-    for (const id of ids) expect(root.findAll((node) => typeof node.type === "string" && node.props.testID === id).length, id).toBeGreaterThan(0);
+    const byId = (id: string) => root.findAll((node) => typeof node.type === "string" && node.props.testID === id);
+    for (const id of ["detail-conversation-user", "detail-conversation-steps", "detail-conversation-notice", "detail-conversation-reply"]) expect(byId(id).length, id).toBeGreaterThan(0);
+    // The steps between the prompt and the reply open to each of them.
+    await act(async () => byId("detail-conversation-steps-row")[0]!.props.onPress());
+    for (const id of ["detail-conversation-thought", "detail-conversation-tool", "detail-conversation-plan"]) expect(byId(id).length, id).toBeGreaterThan(0);
     const text = JSON.stringify(renderer!.toJSON());
     expect(text).toContain("Fix the login bug");
     expect(text).toContain("login.ts");
