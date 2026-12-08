@@ -20,7 +20,7 @@ export const unitTestOptions = {
   // the failures spread. 30 s still reports a test that hangs.
   testTimeout: 30_000,
   hookTimeout: 30_000,
-  setupFiles: ["test/unit/helpers/no-node-web-storage.ts", "test/unit/helpers/forget-carried.ts", "test/unit/helpers/no-free-translation-network.ts", "test/unit/helpers/isolated-paseo-home.ts"],
+  setupFiles: ["test/unit/helpers/no-node-web-storage.ts", "test/unit/helpers/forget-carried.ts", "test/unit/helpers/no-free-translation-network.ts", "test/unit/helpers/isolated-paseo-home.ts", "test/unit/helpers/upstream-card-layout.ts"],
 };
 
 export default defineConfig({

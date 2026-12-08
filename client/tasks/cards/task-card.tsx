@@ -28,6 +28,7 @@ import { agentPillColors, BrandMark, branchPillColors, neutralPillColors, type A
 import { THINKING_ICON } from "./mode-icons";
 import { subagentFacts } from "../subagent-type";
 import { identityColor, ProjectIcon, projectViewKey } from "./project-icon";
+import { leanCards } from "./lean-cards";
 import { workspaceColor } from "./workspace-color";
 import { AskCard } from "./ask-card";
 import { SpinnerRing, StatusIcon, StoppedMark } from "./status-icon";
@@ -856,14 +857,17 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
   const topRule = (color: string): ViewStyle => buttonOutline(color, { right: null, bottom: null, left: null });
 
   const location = card.location;
-  // This fork: a To review card is its project's letter and one sentence on what is happening; the project and
-  // workspace names move to the letter's tip (a search keeps them, to show its matches).
-  const inbox = card.lane === "review" && !query && !card.subagent;
+  // This fork: a card is its project's letter and one sentence on what is happening, in every lane; the project and
+  // workspace names move to the letter's tip (a search keeps them, to show its matches). The lane says the status;
+  // a failed or stopped card keeps its status icon.
+  const letterLead = !query && !card.subagent && !!location.projectName && (leanCards() || card.lane === "review");
+  const letterIcon = letterLead && card.status !== "failed" && !card.stoppedManually;
+  const inbox = card.lane === "review" && letterLead;
   const metaParts: string[] = [];
   if (layout.project && location.projectName) metaParts.push(location.projectName);
   if (layout.workspace && location.workspaceName) metaParts.push(location.workspaceName);
   const metaText = query ? searchBreadcrumb(layout.project ? location.projectName ?? "" : "", layout.workspace ? location.workspaceName ?? "" : "", query, metaWidth ? Math.floor(metaWidth / (m.metaSize * scale * 0.65)) : 35) : metaParts.join(SEPARATOR);
-  const shownMeta = inbox ? "" : metaText;
+  const shownMeta = letterLead ? "" : metaText;
   const hasMeta = shownMeta !== "" || card.parent !== null;
   const corner = cornerLayout(m, scale, borderWidth);
   const hit = issue ? warningHit(m, hasMeta ? m.metaLine : m.titleLine, scale) : null;
@@ -890,7 +894,7 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
   const ringZ = ringOpen ? OVERLAY_ROW_Z + 1 : undefined;
 
   // Meta row ---------------------------------------------------------------
-  const avatar = layout.projectAvatar;
+  const avatar = layout.projectAvatar && !letterIcon;
   // The project's colour leads the card: its stripe, and the location in bold.
   // The workspace's colour leads the card (each workspace its own, not one per project).
   const projectColor = workspaceColor(location, tokens.isDark);
@@ -1021,9 +1025,9 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
         style={{ width: iconSlot, alignItems: "center" }}
         {...hintProps(hint("status", () => lines(pair(strings.hint.status, card.stoppedManually ? strings.hint.stopped : strings.status[card.status]), card.subagent && strings.subagentCard)))}
       >
-        {inbox && location.projectName && card.status !== "failed" && !card.stoppedManually ? (
+        {letterIcon ? (
           <View style={{ height: Math.round(m.titleLine * scale) * fontScale, justifyContent: "center" }}
-            {...hintProps(hint("project", () => lines(pair(strings.hint.project, location.projectName!), location.workspaceName && pair(strings.hint.workspace, location.workspaceName))))}>
+            {...hintProps(hint("project", () => lines(pair(strings.hint.project, location.projectName!), location.workspaceName && pair(strings.hint.workspace, location.workspaceName), pair(strings.hint.status, strings.status[card.status]))))}>
             <ProjectIcon location={location} size={m.icon} hostId={props.hostId} />
           </View>
         ) : (
@@ -1303,15 +1307,15 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
       </PillButton>,
     );
   }
-  const pillRow =
-    pills.length > 0 ? (
-      <View
-        style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 4, rowGap: 6, marginTop: m.rowGap }}
-        testID="task-card-pills"
-      >
-        {pills}
-      </View>
-    ) : null;
+  const pillWrap = (inline: boolean) => (
+    <View
+      style={inline ? { flexDirection: "row", flexWrap: "wrap", columnGap: 4, rowGap: 6, flexShrink: 1, minWidth: 0 } : { flexDirection: "row", flexWrap: "wrap", columnGap: 4, rowGap: 6, marginTop: m.rowGap }}
+      testID="task-card-pills"
+    >
+      {pills}
+    </View>
+  );
+  let pillRow = pills.length > 0 ? pillWrap(false) : null;
 
   // Footer: the timer, and the hover buttons at the far right ---------------
   // Whether there is a timer and its tone do not change with the time; the text does, in `TimerText`.
@@ -1485,9 +1489,14 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
     ) : null;
   // A request's wait shares the divider label, leaving the answer row clear.
   const dividerFoot = requestSection && !minimalSummary ? footerContent : null;
+  // This fork: the pills and the timer share one line (Opus 5.5 · High … ~1m · 5h ago), so a lane shows more cards.
+  const inlinePills = leanCards() && pillRow !== null && !!footerContent && !answerRow && !dividerFoot && !minimalSummary;
+  if (inlinePills) pillRow = null;
   const footer =
     footerContent && !answerRow && !dividerFoot ? (
       <View style={{ flexDirection: "row", alignItems: "center", gap: FOOT_GAP, minHeight: footHeight, marginTop: m.rowGap, zIndex: footerZ }} testID="task-card-footer">
+        {inlinePills ? pillWrap(true) : null}
+        {inlinePills ? <View style={{ flexGrow: 1 }} /> : null}
         {footerContent}
       </View>
     ) : null;

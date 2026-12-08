@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { Pressable, TextInput, View, type TextStyle } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { Pressable, TextInput, View, type TextStyle, type ViewStyle } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { askAnswerText, askComplete, type Ask, type AskKind, type AskPick } from "../../../shared/asks";
 import { withAlpha } from "../../components/theme-tokens";
@@ -9,8 +9,16 @@ import { flushAnswer, queueAnswer, undoAnswer, useAgentSend, usePendingAnswer } 
 import { TaskText as Text, HOST_FONT as F } from "../typography";
 import type { TasksLanguage } from "../i18n";
 import type { TaskTokens } from "./tokens";
+import { useHover } from "../../ui/use-hover";
 
 const LETTERS = "ABCDE";
+
+/** This fork: a box that knows whether the pointer is over it (web), for the card's ask to open on hover. */
+function HoverBox(props: { testID: string; style: ViewStyle; render(hovered: boolean): React.ReactNode }) {
+  const ref = useRef<View>(null);
+  const { hovered } = useHover(ref);
+  return <View ref={ref} testID={props.testID} style={props.style}>{props.render(hovered)}</View>;
+}
 
 const KIND: Record<AskKind, { icon: string; en: string; zh: string }> = {
   decision: { icon: "Split", en: "Decision", zh: "需要决定" },
@@ -101,10 +109,10 @@ export function AskCard(props: { ask: Ask; agentId: string; tokens: TaskTokens; 
     borderColor: tokens.card.border, backgroundColor: tokens.card.background, fontSize: F.sm, color: tokens.foreground, ...({ outlineStyle: "none" } as object),
   };
 
-  const header = (
+  const headerFor = (expanded: boolean) => (
     <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
       <View style={{ paddingTop: 2 }}><Icon name={askKindIcon(ask.kind)} size={13} color={color} /></View>
-      <Text numberOfLines={props.compact ? 2 : undefined} style={{ flex: 1, fontSize: props.compact ? F.sm : F.base, fontWeight: "600", color: tokens.foreground }}>
+      <Text numberOfLines={props.compact && !expanded ? 2 : undefined} style={{ flex: 1, fontSize: props.compact ? F.sm : F.base, fontWeight: "600", color: tokens.foreground }}>
         {props.compact ? null : <Text style={{ fontSize: F.sm, fontWeight: "700", color }}>{askKindLabel(ask.kind, language)}{" · "}</Text>}
         {ask.ask}
       </Text>
@@ -115,10 +123,40 @@ export function AskCard(props: { ask: Ask; agentId: string; tokens: TaskTokens; 
   if (props.compact) {
     if (ask.kind === "done") return null;
     const options = single ? ask.decisions[0]!.options : [];
+    // This fork: hovering the card's ask opens it in place: the whole question, its context, every option in full
+    // with what it leads to, and each question of a multi-question ask.
+    const full = () => (
+      <View testID="ask-compact-full" style={{ gap: 6 }}>
+        {ask.context ? <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{ask.context}</Text> : null}
+        {ask.decisions.map((decision, d) => (
+          <View key={d} style={{ gap: 4 }}>
+            {single && decision.question === ask.ask ? null : <Text style={{ fontSize: F.sm, fontWeight: "600", color: tokens.foreground }}>{decision.question}</Text>}
+            {decision.options.map((option, o) => {
+              const recommended = decision.recommend === o;
+              const row = (
+                <>
+                  <Text style={{ fontSize: F.sm, fontWeight: "700", color, width: 12 }}>{LETTERS[o]}</Text>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={{ fontSize: F.sm, color: tokens.foreground }}>{option.label}{recommended ? <Text style={{ color: tokens.foregroundMuted }}>{zh ? " · 推荐" : " · recommended"}</Text> : null}</Text>
+                    {option.consequence ? <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{option.consequence}</Text> : null}
+                  </View>
+                </>
+              );
+              const box = { flexDirection: "row" as const, gap: 6, paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, borderWidth: 1,
+                borderColor: recommended ? withAlpha(color, 0.7) : tokens.card.border, backgroundColor: recommended ? withAlpha(color, tokens.isDark ? 0.16 : 0.08) : "transparent" };
+              return single ? (
+                <Pressable key={o} accessibilityRole="button" accessibilityLabel={option.label} testID="ask-compact-option" disabled={!send} onPress={() => pick(0, o)} style={box}>{row}</Pressable>
+              ) : <View key={o} style={box}>{row}</View>;
+            })}
+          </View>
+        ))}
+        {single ? null : <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{zh ? "打开详情来回答" : "Open the card to answer"}</Text>}
+      </View>
+    );
     return (
-      <View testID="ask-compact" style={{ gap: 6, paddingTop: 6 }}>
-        {header}
-        {pending ? <PendingRow agentId={props.agentId} tokens={tokens} language={language} text={pending.text} due={pending.due} /> : options.length ? (
+      <HoverBox testID="ask-compact" style={{ gap: 6, paddingTop: 6 }} render={(expanded) => (<>
+        {headerFor(expanded)}
+        {pending ? <PendingRow agentId={props.agentId} tokens={tokens} language={language} text={pending.text} due={pending.due} /> : expanded ? full() : options.length ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
             {options.map((option, index) => (
               <Pressable key={index} accessibilityRole="button" accessibilityLabel={option.label} testID="ask-compact-option" disabled={!send} onPress={() => pick(0, index)} hitSlop={2}
@@ -130,13 +168,13 @@ export function AskCard(props: { ask: Ask; agentId: string; tokens: TaskTokens; 
             ))}
           </View>
         ) : null}
-      </View>
+      </>)} />
     );
   }
 
   return (
     <View testID="ask-card" style={{ marginHorizontal: props.padH ?? 0, marginBottom: 8, padding: 10, gap: 10, borderRadius: 8, borderWidth: 1, borderColor: withAlpha(color, 0.45), backgroundColor: withAlpha(color, tokens.isDark ? 0.1 : 0.05) }}>
-      {header}
+      {headerFor(true)}
       {ask.context ? <Text selectable {...selectionColorProps()} style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{ask.context}</Text> : null}
       {ask.decisions.map((decision, d) => (
         <View key={d} testID="ask-decision" style={{ gap: 6 }}>
