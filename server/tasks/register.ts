@@ -2,6 +2,7 @@ import { constants } from "node:fs";
 import { access, readFile, realpath, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { delimiter, dirname, join } from "node:path";
+import { overseerHome } from "../overseer";
 import { execCommand, type PluginServerContext } from "@getpaseo/plugin/server";
 import type { PaseoApi } from "../paseo-types";
 import { TASKS_SETTINGS } from "../../shared/tasks-settings";
@@ -481,7 +482,8 @@ export function registerTasksServer(
   });
   // A completed turn waits for a person until they reply, mark it done or archive it.
   onHookEvent(server, "agent.turn.after", async ({ agent, outcome }) => {
-    if (outcome.kind === "completed") await reviews.mark(agent.id);
+    // The Assistant lives in its own panel: its turns are not To review work.
+    if (outcome.kind === "completed" && !(typeof agent.cwd === "string" && agent.cwd.startsWith(overseerHome()))) await reviews.mark(agent.id);
   });
   // A session opened from storage replays its subagents without an update; read its list after.
   onSessionOpen(server, (request, context) => {
