@@ -25,6 +25,11 @@ export function readMarksPath(): string {
   return join(pluginDataDir(), "tasks-reads.json");
 }
 
+/** The unread marks (`tasks.unreads`): the same record again, in a file of their own. */
+export function unreadMarksPath(): string {
+  return join(pluginDataDir(), "tasks-unreads.json");
+}
+
 /**
  * The review marks (`tasks.reads`' `pending`): agents whose turn completed and
  * that nobody has handled yet. A mark goes when the agent starts a new turn

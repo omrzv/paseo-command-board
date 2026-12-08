@@ -2,12 +2,13 @@ import { access, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { constants } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import type { PaseoApi } from "@getpaseo/client";
+import type { PaseoApi } from "./paseo-types";
 import { spawnProcess, type PluginServerContext } from "@getpaseo/plugin/server";
 import { z } from "zod";
 import { type AgentInsight, agentInsightSchema, insightsGetRpc, insightsRefreshRpc } from "../shared/insights-rpc";
 import { TITLE_HELPER_LABEL } from "../shared/title-generation";
 import { pluginDataDir } from "./plugin-data";
+import { onHookEvent } from "./hooks";
 import { readTitleRounds } from "./tasks/title-generation";
 
 /**
@@ -240,7 +241,7 @@ export function registerInsightsServer(
   server: PluginServerContext,
   store = createInsightStore(insightsPath(), (prompt) => runClaude(prompt, join(pluginDataDir(), "insight-helper"))),
 ): void {
-  server.on("agent.turn_ended", async ({ agent, outcome }, context) => {
+  onHookEvent(server, "agent.turn.after", async ({ agent, outcome }, context) => {
     // Subtasks are summarized through their parent's card; helpers not at all.
     if (outcome.kind !== "completed" || agent.parentAgentId || !context?.paseo) return;
     if (agent.cwd.startsWith(pluginDataDir())) return;
@@ -248,7 +249,7 @@ export function registerInsightsServer(
     if (!snapshot || snapshot.agent.labels?.[TITLE_HELPER_LABEL]) return;
     store.schedule(agent.id, context.paseo);
   });
-  server.on("agent.archived", async ({ agent }) => { await store.forget(agent.id); });
+  onHookEvent(server, "agent.archive.after", async ({ agent }) => { await store.forget(agent.id); });
   server.handle(insightsGetRpc, async ({ agentIds, ensure }, { paseo }) => {
     if (ensure?.length) void store.ensure(ensure, paseo);
     return { insights: await store.get(agentIds), available: store.available() };

@@ -20,10 +20,23 @@ so settings and turn history carry over.
 - **Project colour.** Each card carries a stripe in its project's colour (the icon's colour, or
   Paseo's identity colour), and its project › workspace line is bold in that colour.
 
-## Planned
+- **Slack inbox** (`server/slack.ts`): your DMs, group DMs and @mentions, read with your own user
+  token; a small model keeps the ones that are tasks for you. Replies go in the thread. A Slack
+  message can become a task, and a task an agent (**Start agent**).
+- **My tasks** (`server/todos.ts`): personal to-dos in Waiting's place, with due days and drag to
+  reorder.
+- **Team** (`server/team.ts`, `bin/team.mjs`, `agents/team-agent.md`): team members' tasks, a
+  manager area, and a team agent that asks people for status on Slack and suggests new tasks.
+- **Keys** (`server/keys.ts`, `bin/keys.mjs`): API keys in the macOS Keychain, findable by env var.
+- **Today strip** (`server/calendar.ts`): today's meetings from a Google Calendar iCal address.
+  `ical.js` is vendored in `server/vendor/` because a managed install removes `node_modules`.
+- **Details stay a side panel on a computer**, never a bottom sheet (touch devices keep it).
 
-- Slack inbox: Slack messages that are tasks for you (especially review requests for Claude
-  artifacts, PRs and docs) as cards on the board.
+## Merging upstream
+
+`git merge upstream/main`. Where upstream and the fork disagree, the fork's choice wins; the upstream
+tests that assert the other choice are adjusted or skipped with a comment saying "This fork".
+Last sync: Better Paseo 1.8.2 (upstream/main b30e1643), December 2026.
 
 ## Install
 

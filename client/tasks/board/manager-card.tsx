@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, TextInput, View, type TextStyle } from "react-native";
 import { useRpc } from "@getpaseo/plugin/client";
-import { Icon } from "@getpaseo/plugin/client/react-native";
+import { Icon } from "@getpaseo/plugin/client/ui";
 import { withAlpha } from "../../components/theme-tokens";
 import { openLink } from "../../components/open-link";
 import { TaskText as Text, HOST_FONT as F } from "../typography";

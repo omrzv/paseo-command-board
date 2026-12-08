@@ -34,6 +34,25 @@ const V1 = {
 };
 
 describe("preferences v2 defaults", () => {
+  it("hands interactive replies to the live renderer by default", () => {
+    expect(DEFAULT_PREFERENCES.liveUiReplies).toBe(true);
+    expect(parsePreferences({}).liveUiReplies).toBe(true);
+    expect(parsePreferences({ liveUiReplies: "true" }).liveUiReplies).toBe(true);
+    expect(parsePreferences({ liveUiReplies: false }).liveUiReplies).toBe(false);
+    expect(storedPart(parsePreferences({ liveUiReplies: true })).liveUiReplies).toBe(true);
+  });
+  it.each(["zinc", "midnight", "claude", "ghostty", "pureBlack"] as const)("preserves the %s accent", (accent) => {
+    expect(parsePreferences({ accent }).accent).toBe(accent);
+    expect(storedPart({ ...DEFAULT_PREFERENCES, accent }).accent).toBe(accent);
+  });
+  it("keeps the hue of an inline code shade that was folded into another", () => {
+    // The palette now offers one shade per hue; a stored duplicate keeps its hue.
+    expect(parsePreferences({ inlineCodeColor: "rose" }).inlineCodeColor).toBe("coral");
+    expect(parsePreferences({ inlineCodeColor: "zinc" }).inlineCodeColor).toBe("grey");
+    expect(parsePreferences({ inlineCodeColor: "ghostty" }).inlineCodeColor).toBe("midnight");
+    // The accent presets still offer all three.
+    expect(parsePreferences({ accent: "rose", inlineCodeColor: "ghostty" })).toMatchObject({ accent: "rose", inlineCodeColor: "midnight" });
+  });
   it("enables hover previews for old records and preserves an explicit opt-out", () => {
     expect(DEFAULT_PREFERENCES.hoverPreview).toBe(true);
     const { hoverPreview: _hover, ...older } = storedPart(DEFAULT_PREFERENCES);
@@ -275,18 +294,18 @@ describe("daemon-backed store (S5 fix round 1)", () => {
     expect(persist).toHaveBeenCalledWith(expect.objectContaining({ codeFontSize: 16 }));
     expect(persist.mock.calls[0]![0]).not.toHaveProperty("debugPerf");
   });
-  it("stores details size independently, reloads it and resets it to 14", async () => {
+  it("stores details size independently, reloads it and resets it to 13", async () => {
     const { mod, local } = await freshModule();
     const persist = vi.fn();
     mod.setPreferencePersister(persist);
-    expect(mod.getEnhancerPreferences().detailsFontSize).toBe(14);
+    expect(mod.getEnhancerPreferences().detailsFontSize).toBe(13);
     mod.updateEnhancerPreferences({ detailsFontSize: 18 });
     mod.updateEnhancerPreferences({ codeFontSize: 22, blockFontSize: 20 });
     expect(mod.getEnhancerPreferences().detailsFontSize).toBe(18);
     expect(readStoredPreferences(local).detailsFontSize).toBe(18);
     expect(persist).toHaveBeenLastCalledWith(expect.objectContaining({ detailsFontSize: 18 }));
     mod.resetEnhancerPreferences();
-    expect(mod.getEnhancerPreferences().detailsFontSize).toBe(14);
+    expect(mod.getEnhancerPreferences().detailsFontSize).toBe(13);
   });
   it("persists the hover choice to the daemon and reloads it from the cache", async () => {
     const { mod, local } = await freshModule();
@@ -316,5 +335,29 @@ describe("prompt bubble default", () => {
     expect(DEFAULT_PREFERENCES.enhancedUserBubble).toBe(false);
     expect(parsePreferences({}).enhancedUserBubble).toBe(false);
     expect(parsePreferences({ enhancedUserBubble: true }).enhancedUserBubble).toBe(true);
+  });
+});
+
+describe("reply footer default", () => {
+  it("shows the plugin reply footer by default and keeps it on for invalid values", () => {
+    expect(DEFAULT_PREFERENCES.showReplyFooter).toBe(true);
+    expect(parsePreferences({}).showReplyFooter).toBe(true);
+    for (const showReplyFooter of [null, "false", 0, 1, {}]) {
+      expect(preferencesSchema.parse({ showReplyFooter }).showReplyFooter).toBe(true);
+    }
+    expect(parsePreferences({ showReplyFooter: false }).showReplyFooter).toBe(false);
+    expect(storedPart(parsePreferences({ showReplyFooter: false })).showReplyFooter).toBe(false);
+  });
+});
+
+describe("table text selection default", () => {
+  it("keeps phone table cell text selection off by default and preserves opt-in", () => {
+    expect(DEFAULT_PREFERENCES.tableTextSelection).toBe(false);
+    expect(parsePreferences({}).tableTextSelection).toBe(false);
+    for (const tableTextSelection of [null, "true", 0, 1, {}]) {
+      expect(preferencesSchema.parse({ tableTextSelection }).tableTextSelection).toBe(false);
+    }
+    expect(parsePreferences({ tableTextSelection: true }).tableTextSelection).toBe(true);
+    expect(storedPart(parsePreferences({ tableTextSelection: true })).tableTextSelection).toBe(true);
   });
 });

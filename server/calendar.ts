@@ -1,4 +1,4 @@
-import ICAL from "ical.js";
+import ICAL from "./vendor/ical.js";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { type CalendarStatus, type Meeting, calendarConnectRpc, calendarDisconnectRpc, calendarTodayRpc } from "../shared/calendar-rpc";
 import type { createKeyStore } from "./keys";

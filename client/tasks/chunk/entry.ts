@@ -1,12 +1,13 @@
 import { insightsGetRpc } from "../../../shared/insights-rpc";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { lastTurnsRpc } from "../../../shared/turn-usage-rpc";
-import { tasksLabelsRpc, tasksParentOriginsRpc, tasksProjectIconsRpc, tasksReadsRpc, tasksSessionTokensRpc, tasksSubagentTimelineRpc, tasksSubagentsRpc } from "../../../shared/tasks-rpc";
-import { setInsightsLoader, setLabelDefinitionsLoader, setLastTurnLoader, setParentOriginsLoader, setProjectIconsLoader, setReadMarksLoader, setSubagentLoader } from "../data";
+import { tasksLabelsRpc, tasksParentOriginsRpc, tasksProjectIconsRpc, tasksReadsRpc, tasksSessionTokensRpc, tasksSubagentTimelineRpc, tasksSubagentsRpc, tasksUnreadClearRpc, tasksUnreadsRpc } from "../../../shared/tasks-rpc";
+import { setInsightsLoader, setLabelDefinitionsLoader, setLastTurnLoader, setParentOriginsLoader, setProjectIconsLoader, setReadMarksLoader, setSubagentLoader, setUnreadClearer, setUnreadMarksLoader } from "../data";
 import { setSessionTokensLoader } from "../data/session-tokens";
 import { setSubagentTimelineLoader } from "../data/subagent-timeline";
 import { conversationSearchRpc } from "../../../shared/conversation-search";
 import { setConversationSearchLoader } from "../data/search-conversations";
+import { startErrorDismissals } from "../data/error-dismissals";
 
 /**
  * The Tasks code the board, its sidebar entry and its settings draw with:
@@ -25,6 +26,7 @@ export { BetterPaseoSettingsPage } from "../../settings-page";
 
 /** Points the data layer at this host's plugin server; returns the cleanup. */
 export function startTasksData(client: PluginClientContext): () => void {
+  const stopErrorDismissals = startErrorDismissals(client);
   // Cards time the last turn from the server's record of it.
   setLastTurnLoader((agentIds) => client.rpc(lastTurnsRpc, { agentIds }).then((result) => result.turns));
   // Provider subagents (Claude's Agent tool) come from the server, which reads them off the daemon.
@@ -33,6 +35,12 @@ export function startTasksData(client: PluginClientContext): () => void {
   setReadMarksLoader(() => client.rpc(tasksReadsRpc, {}));
   // Short task descriptions and two-sentence summaries the server's model wrote when turns completed.
   setInsightsLoader((agentIds, ensure) => client.rpc(insightsGetRpc, { agentIds, ...(ensure?.length ? { ensure } : {}) }).then((result) => result.insights));
+  // Cards marked unread from a board: the server keeps the marks, and a done card moves back to review.
+  setUnreadMarksLoader(() => client.rpc(tasksUnreadsRpc, {}).then((result) => result.unreads));
+  // A task opened from the board was seen: its unread mark goes.
+  setUnreadClearer((agentIds) => client.rpc(tasksUnreadClearRpc, { agentIds }).then((result) => {
+    if (!result.ok) throw new Error(result.error ?? "tasks.unread-clear failed");
+  }));
   // The parent whose archive detached a task, which the server infers as it follows the agents.
   setParentOriginsLoader((since) => client.rpc(tasksParentOriginsRpc, since === undefined ? {} : { since }));
   // Label colors as Paseo's sidebar draws them, for a host whose API lists no label definitions.
@@ -45,10 +53,13 @@ export function startTasksData(client: PluginClientContext): () => void {
   setSubagentTimelineLoader((input) => client.rpc(tasksSubagentTimelineRpc, input));
   setConversationSearchLoader((input) => client.rpc(conversationSearchRpc, input));
   return () => {
+    stopErrorDismissals();
     setLastTurnLoader(null);
     setSubagentLoader(null);
     setReadMarksLoader(null);
     setInsightsLoader(null);
+    setUnreadMarksLoader(null);
+    setUnreadClearer(null);
     setParentOriginsLoader(null);
     setLabelDefinitionsLoader(null);
     setProjectIconsLoader(null);

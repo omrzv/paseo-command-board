@@ -1,3 +1,4 @@
+import { SHEET_SURFACE_INSET } from "../../ui/tokens/sheet";
 import { Platform, type ScrollViewProps } from "react-native";
 
 /**
@@ -20,6 +21,19 @@ export type DetailScrollbarKind = keyof typeof DETAIL_SCROLLBAR;
 
 /** The room a details scroller's content leaves for its scrollbar: none off web, where the indicator lies over the padding. */
 export const detailGutter = (kind: DetailScrollbarKind): number => (Platform.OS === "web" ? DETAIL_SCROLLBAR[kind].gutter : 0);
+
+/**
+ * A native sheet's horizontal padding. The scroller borrows it with a matching
+ * negative margin so the platform indicator sits outside the card, and gives
+ * the same room back as content padding so the card keeps its width. Web keeps
+ * the gutter above instead.
+ */
+export const OUTSIDE_INDICATOR = SHEET_SURFACE_INSET;
+
+export function outsideIndicator(active: boolean, room: number = OUTSIDE_INDICATOR): { marginRight: number; paddingRight: number } | null {
+  if (!active || Platform.OS === "web") return null;
+  return { marginRight: -room, paddingRight: room };
+}
 
 /**
  * A details scroller's indicator props: the styled scrollbar on web, the

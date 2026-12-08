@@ -6,12 +6,14 @@ import {
   useWindowDimensions,
   type LayoutChangeEvent,
 } from "react-native";
-// A namespace import: the 0.11.2 SDK types do not declare the hook, and a host
-// that predates it injects a module object without the key.
-import * as PluginReactNative from "@getpaseo/plugin/client/react-native";
+// A namespace import: the SDK types do not declare the hook, and a host that
+// predates it injects a module object without the key.
+import * as HostUi from "@getpaseo/plugin/client/ui";
+import { LEGACY_HOST_ENTRY } from "./legacy-host-entry";
 import type { ExtendedThemeTokens } from "../components/theme-tokens";
 import { hairline } from "./tokens/platform";
 import { DISCLOSURE_HEADER } from "./disclosure-header";
+import { timelineCardSurface } from "./timeline-card";
 
 /** The host's `useTimelineStickyHeader` (Paseo H2b, `bc/sticky`). */
 export type StickyHeaderHook = (options: {
@@ -32,8 +34,11 @@ export function resolveStickyHook(runtime: unknown): StickyHeaderHook | null {
   return typeof candidate === "function" ? (candidate as StickyHeaderHook) : null;
 }
 
-/** Read once: a host provides the hook for the whole session or not at all. */
-const HOST_STICKY_HOOK = resolveStickyHook(PluginReactNative);
+/**
+ * Read once: a host provides the hook for the whole session or not at all.
+ * The patched host adds it to the old entry; `client/ui` is checked first.
+ */
+const HOST_STICKY_HOOK = resolveStickyHook(HostUi) ?? resolveStickyHook(LEGACY_HOST_ENTRY);
 
 /** Whether this host can pin a card header (S6). */
 export const STICKY_SUPPORTED = HOST_STICKY_HOOK !== null;
@@ -59,6 +64,7 @@ interface StickyCardProps {
   tokens: ExtendedThemeTokens;
   /** `layout.compact`: the header row's height. */
   compact: boolean;
+  card?: boolean;
   /** The card's header row. */
   header: ReactNode;
   /** The opened body, drawn under the header. */
@@ -80,7 +86,7 @@ interface StickyCardProps {
  * view whose animated transform is swapped for a static one keeps its last
  * position (H2 finding 4).
  */
-export function StickyCard({ tokens, compact, header, children }: StickyCardProps) {
+export function StickyCard({ tokens, compact, card = false, header, children }: StickyCardProps) {
   const useHostStickyHeader = HOST_STICKY_HOOK as StickyHeaderHook;
   const headerHeight = compact ? tokens.typography.block.rowHeight.compact : tokens.typography.block.rowHeight.desktop;
   const { height: viewportHeight } = useWindowDimensions();
@@ -118,7 +124,7 @@ export function StickyCard({ tokens, compact, header, children }: StickyCardProp
       <Animated.View
         style={[
           styles.header,
-          { backgroundColor: tokens.v2.surface0 },
+          card ? [timelineCardSurface(tokens), styles.cardHeader] : { backgroundColor: tokens.v2.surface0 },
           { transform: translateY ? [{ translateY }] : [] },
         ]}
       >
@@ -141,6 +147,7 @@ const styles = StyleSheet.create({
     marginHorizontal: -DISCLOSURE_HEADER.bleed,
     paddingHorizontal: DISCLOSURE_HEADER.bleed,
   },
+  cardHeader: { marginHorizontal: 0, paddingHorizontal: 0 },
   rule: {
     position: "absolute",
     left: 0,

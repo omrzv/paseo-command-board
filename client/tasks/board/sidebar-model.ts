@@ -1,4 +1,6 @@
 import { Platform } from "react-native";
+import { TABLET_SHEET } from "../../ui/tokens/sheet";
+import { deviceSidebarSource, LEGACY_SIDEBAR_KEY } from "../device-settings";
 
 /**
  * The desktop board's details sidebar (`docs/prototypes/task-details-sidebar.md`):
@@ -6,7 +8,7 @@ import { Platform } from "react-native";
  * and floating over its right side on a narrow one. A board narrower still
  * (a tablet or foldable with the host's sidebar open) has no room beside its
  * lanes at all: there the details rise from the bottom as a sheet
- * (`docs/prototypes/task-board-pad.md`).
+ * (`https://github.com/RoundRedDot/better-paseo/blob/f2ab453297c4ccb88a08e2129af0cb3528c4e628/docs/prototypes/task-board-pad.md`).
  */
 export const SIDEBAR = {
   /** The width it opens at, and where a double click on its edge puts it back. */
@@ -30,7 +32,7 @@ export const SIDEBAR = {
 export type SidebarMode = "inline" | "floating" | "sheet";
 
 /** The iPad floating panel has its own width, independent of the desktop column. */
-export const TABLET_SIDEBAR = { width: 340, min: 210, max: 480, fontScale: 0.9 } as const;
+export const TABLET_SIDEBAR = { width: 340, min: 240, max: 480, fontScale: 0.9 } as const;
 
 export function tabletSidebarWidth(boardWidth: number, preferred: number = TABLET_SIDEBAR.width): number {
   return Math.round(Math.max(TABLET_SIDEBAR.min, Math.min(TABLET_SIDEBAR.max, boardWidth - 2 * SIDEBAR.gap, preferred)));
@@ -47,9 +49,12 @@ export function sidebarMode(boardWidth: number, current: SidebarMode | null): Si
 
 /** The bottom sheet's two heights in the lanes' area: half leaves the lanes' top in view, full leaves a strip to drag it back down by. */
 export const SHEET = {
-  half: 0.58,
+  half: TABLET_SHEET.fit,
   /** The lanes the full sheet leaves showing. */
-  fullGap: 8,
+  fullGap: TABLET_SHEET.topGap,
+  /** Leave enough room for the first message on a short tablet board. */
+  shortArea: 520,
+  shortDetailFit: 0.72,
   /** A drag past this far, or a flick past `flick` px/ms, moves to the next height. */
   distance: 64,
   flick: 0.5,
@@ -57,8 +62,9 @@ export const SHEET = {
 
 export type SheetDetent = "half" | "full";
 
-export function sheetHeight(area: number, detent: SheetDetent): number {
-  return Math.max(0, detent === "full" ? area - SHEET.fullGap : Math.round(area * SHEET.half));
+export function sheetHeight(area: number, detent: SheetDetent, fit: number = SHEET.half): number {
+  const full = Math.max(0, area - SHEET.fullGap);
+  return detent === "full" ? full : Math.min(full, Math.round(area * fit));
 }
 
 /** Where a drag on the sheet's handle leaves it: `dy` down is positive, `vy` in px/ms. Down from half closes it. */
@@ -70,44 +76,56 @@ export function sheetRelease(detent: SheetDetent, dy: number, vy: number): Sheet
 }
 
 /** The sidebar's width: the user's, made narrower (down to the minimum) when an inline one would squeeze the lanes. */
-export function sidebarWidth(boardWidth: number, preferred: number, mode: SidebarMode): number {
-  const wanted = clampWidth(preferred);
-  if (mode === "floating") return Math.min(wanted, Math.max(SIDEBAR.min, boardWidth - 2 * SIDEBAR.gap));
-  return Math.max(SIDEBAR.min, Math.min(wanted, boardWidth - SIDEBAR.gap - SIDEBAR.lanesMin));
+export function sidebarWidth(boardWidth: number, preferred: number, mode: SidebarMode, min: number = SIDEBAR.min): number {
+  const wanted = clampWidth(preferred, min);
+  if (mode === "floating") return Math.min(wanted, Math.max(min, boardWidth - 2 * SIDEBAR.gap));
+  return Math.max(min, Math.min(wanted, boardWidth - SIDEBAR.gap - SIDEBAR.lanesMin));
 }
 
-export function clampWidth(width: number): number {
-  return Math.round(Math.max(SIDEBAR.min, Math.min(SIDEBAR.max, width)));
+export function clampWidth(width: number, min: number = SIDEBAR.min): number {
+  return Math.round(Math.max(min, Math.min(SIDEBAR.max, width)));
 }
 
 /** Which card the sidebar shows, and the cards to go back to. */
+export type DetailTab = "info" | "messages";
+
 export interface SidebarSelection {
   id: string | null;
+  tab: DetailTab;
   /** Earlier cards, newest last, for the back row after a parent or subtask jump. */
-  back: string[];
+  back: { id: string; tab: DetailTab }[];
 }
 
-export const NO_SELECTION: SidebarSelection = { id: null, back: [] };
+export const NO_SELECTION: SidebarSelection = { id: null, tab: "messages", back: [] };
 
 export type SelectionAction =
-  /** A click or tap on a card: the only way a board card reaches the sidebar. */
-  | { type: "click"; id: string }
+  /**
+   * A click or tap on a card: the only way a board card reaches the sidebar.
+   * `parent`: the card whose subtask row was pressed, kept to go back to, so
+   * a subtask shown from its parent's card has the parent one press away.
+   */
+  | { type: "click"; id: string; parent?: string }
   /** A parent or subtask link in the sidebar: shown, the current one kept to go back to. */
   | { type: "jump"; id: string }
+  | { type: "tab"; tab: DetailTab }
   | { type: "back" }
   | { type: "clear" };
 
 export function selectionReducer(state: SidebarSelection, action: SelectionAction): SidebarSelection {
   switch (action.type) {
-    case "click":
-      if (state.id === action.id && state.back.length === 0) return state;
-      return { id: action.id, back: [] };
+    case "click": {
+      const parent = action.parent && action.parent !== action.id ? action.parent : undefined;
+      if (state.id === action.id && (parent ? state.back.length === 1 && state.back[0]!.id === parent : state.back.length === 0)) return state;
+      return { id: action.id, tab: "messages", back: parent ? [{ id: parent, tab: "messages" }] : [] };
+    }
     case "jump":
       if (state.id === action.id) return state;
-      return { id: action.id, back: state.id ? [...state.back, state.id].slice(-SIDEBAR.history) : state.back };
+      return { id: action.id, tab: "messages", back: state.id ? [...state.back, { id: state.id, tab: state.tab }].slice(-SIDEBAR.history) : state.back };
+    case "tab":
+      return state.tab === action.tab ? state : { ...state, tab: action.tab };
     case "back": {
       if (state.back.length === 0) return state;
-      return { id: state.back[state.back.length - 1] ?? null, back: state.back.slice(0, -1) };
+      return { ...state.back[state.back.length - 1]!, back: state.back.slice(0, -1) };
     }
     case "clear":
       return state.id === null ? state : NO_SELECTION;
@@ -122,14 +140,17 @@ export function escapeStep(selection: SidebarSelection, floatingOpen: boolean): 
   return null;
 }
 
-/** Whether the board shows its sidebar, and how wide, as the user left it. Session memory everywhere, web storage across reloads. */
+/**
+ * Whether the board shows its sidebar, and how wide, as the user left it. Session memory
+ * everywhere; across restarts the device settings (`device-settings.ts`) when the host has
+ * them, else web storage.
+ */
 export interface SidebarPreference {
   open: boolean;
   width: number;
   floatingWidth?: number;
 }
 
-const STORAGE_KEY = "paseo/better-chat/tasks/sidebar/v1";
 const DEFAULT_PREFERENCE: SidebarPreference = { open: true, width: SIDEBAR.width };
 let remembered: SidebarPreference | null = null;
 
@@ -142,21 +163,30 @@ function storage(): Storage | null {
   }
 }
 
+/** A stored preference, clamped; null when it is not one. */
+export function parseSidebarPreference(raw: unknown): SidebarPreference | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const parsed = raw as Partial<SidebarPreference>;
+  return {
+    open: typeof parsed.open === "boolean" ? parsed.open : DEFAULT_PREFERENCE.open,
+    width: typeof parsed.width === "number" && Number.isFinite(parsed.width)
+      ? clampWidth(parsed.width, Platform.OS === "web" ? SIDEBAR.min : TABLET_SIDEBAR.min) : DEFAULT_PREFERENCE.width,
+    ...(typeof parsed.floatingWidth === "number" && Number.isFinite(parsed.floatingWidth)
+      ? { floatingWidth: tabletSidebarWidth(Number.POSITIVE_INFINITY, parsed.floatingWidth) }
+      : {}),
+  };
+}
+
 export function readSidebarPreference(): SidebarPreference {
+  // The device settings own it when the host has them: one value for every host's bundle,
+  // read each time a board mounts (they have loaded by then).
+  const device = deviceSidebarSource();
+  if (device) return parseSidebarPreference(device.stored()) ?? DEFAULT_PREFERENCE;
   if (remembered) return remembered;
   let read: SidebarPreference = DEFAULT_PREFERENCE;
   try {
-    const raw = storage()?.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<SidebarPreference>;
-      read = {
-        open: typeof parsed.open === "boolean" ? parsed.open : DEFAULT_PREFERENCE.open,
-        width: typeof parsed.width === "number" && Number.isFinite(parsed.width) ? clampWidth(parsed.width) : DEFAULT_PREFERENCE.width,
-        ...(typeof parsed.floatingWidth === "number" && Number.isFinite(parsed.floatingWidth)
-          ? { floatingWidth: tabletSidebarWidth(Number.POSITIVE_INFINITY, parsed.floatingWidth) }
-          : {}),
-      };
-    }
+    const raw = storage()?.getItem(LEGACY_SIDEBAR_KEY);
+    if (raw) read = parseSidebarPreference(JSON.parse(raw)) ?? DEFAULT_PREFERENCE;
   } catch {
     // A broken entry reads as the default.
   }
@@ -164,10 +194,18 @@ export function readSidebarPreference(): SidebarPreference {
   return read;
 }
 
-export function writeSidebarPreference(next: SidebarPreference): void {
+/** `previous` is what this board showed: only the fields it changed are saved, not another board's. */
+export function writeSidebarPreference(next: SidebarPreference, previous?: SidebarPreference): void {
+  const device = deviceSidebarSource();
+  if (device) {
+    const keys = [...new Set([...Object.keys(next), ...Object.keys(previous ?? {})])] as (keyof SidebarPreference)[];
+    const changed = previous ? Object.fromEntries(keys.filter((key) => next[key] !== previous[key]).map((key) => [key, next[key] ?? null])) : { ...next };
+    if (Object.keys(changed).length > 0) device.persist(changed);
+    return;
+  }
   remembered = next;
   try {
-    storage()?.setItem(STORAGE_KEY, JSON.stringify(next));
+    storage()?.setItem(LEGACY_SIDEBAR_KEY, JSON.stringify(next));
   } catch {
     // Storage full or blocked: the session still remembers.
   }

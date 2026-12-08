@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import "./helpers/quiet-renderer";
 
 vi.mock("react-native", () => import("./helpers/rn-mock"));
-vi.mock("@getpaseo/plugin/client/react-native", async () => {
+vi.mock("@getpaseo/plugin/client/ui", async () => {
   const rn = await import("./helpers/rn-mock");
   return { ...rn, Icon: (props: object) => React.createElement("Icon", props), Modal: Object.assign((props: { children?: React.ReactNode; open: boolean }) => (props.open ? React.createElement("Modal", null, props.children) : null), { Content: (props: { children?: React.ReactNode }) => React.createElement(React.Fragment, null, props.children) }) };
 });
