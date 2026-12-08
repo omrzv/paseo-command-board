@@ -134,7 +134,7 @@ export function CheckbackSection(props: { card: TaskCard; tokens: TaskTokens; pa
 function PendingRow(props: { item: Checkback; tokens: TaskTokens }) {
   const { item, tokens } = props;
   const [cancelling, setCancelling] = useState(false);
-  const what = item.kind === "remind" ? "Remind you" : item.by === "agent" ? "Agent checks back" : item.by === "overseer" ? "Overseer checks back" : "Check back";
+  const what = item.kind === "remind" ? "Remind you" : item.by === "agent" ? "Agent checks back" : item.by === "overseer" ? "Assistant checks back" : "Check back";
   return (
     <View testID="detail-checkback-row" style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
       <View style={{ paddingTop: 2 }}>

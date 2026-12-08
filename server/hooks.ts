@@ -18,6 +18,8 @@ const LEGACY_EVENTS = {
   "agent.turn.after": "agent.turn_ended",
   "agent.create.after": "agent.created",
   "agent.archive.after": "agent.archived",
+  // This fork: the Assistant's own board tools are allowed when it asks (`server/assistant-permissions.ts`).
+  "agent.permission.before": "agent.permission_requested",
 } as const;
 
 export type HookEventName = keyof typeof LEGACY_EVENTS;

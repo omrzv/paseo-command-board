@@ -1,14 +1,11 @@
-import React, { useEffect, useRef, useState } from "react";
-import type { PluginTheme } from "@getpaseo/plugin";
-import { useToast } from "@getpaseo/plugin/client/ui";
-import { openOverseer } from "../data/checkbacks";
+import { useEffect, useRef, useState } from "react";
 import type { TaskCard } from "../model";
-import { RoundButton } from "./board-parts";
 
 /**
- * This fork: the board's Overseer button. A press starts the Overseer (or
- * finds the one there is) and shows its card in the details panel, where its
- * conversation and reply box are. The board learns which card to show through
+ * This fork: showing the Assistant's (the Overseer agent's) card in the
+ * details panel, only when asked (the Assistant panel's eye button, Catch up).
+ * The Assistant's own panel (`assistant-panel.tsx`) replaced the toolbar's
+ * Overseer button. The board learns which card to show through
  * `onOverseerShown`, as the to-dos' and team's events do.
  */
 
@@ -47,24 +44,4 @@ export function useOverseerSelect(cardById: (id: string) => TaskCard | undefined
     const timer = setTimeout(() => setWanted((was) => (was && Date.now() < was.until ? { ...was } : null)), 1_000);
     return () => clearTimeout(timer);
   }, [wanted, card]);
-}
-
-export function OverseerButton(props: { theme: PluginTheme; size?: number; iconSize?: number }) {
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const press = () => {
-    if (busy) return;
-    setBusy(true);
-    void openOverseer()
-      .then(({ agentId, created }) => {
-        if (created) toast.show("Starting the Overseer…");
-        showOverseer(agentId);
-      })
-      .catch((error: unknown) => toast.error(`Could not open the Overseer: ${error instanceof Error ? error.message : String(error)}`))
-      .finally(() => setBusy(false));
-  };
-  return (
-    <RoundButton icon="Eye" label="Overseer" tip="Ask the Overseer about anything on the board" theme={props.theme} onPress={press} busy={busy}
-      size={props.size} iconSize={props.iconSize} testID="board-overseer-button" />
-  );
 }

@@ -1,10 +1,10 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentToolDefinition, PluginServerContext } from "@getpaseo/plugin/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCheckbackStore } from "../../server/checkbacks";
-import { createOverseer, OVERSEER_FIRST_PROMPT } from "../../server/overseer";
+import { ASSISTANT_PROMPT_VERSION, createOverseer, OVERSEER_FIRST_PROMPT, ROLE_UPDATE } from "../../server/overseer";
 import { digestRows, overseerTools } from "../../server/overseer-tools";
 import { registerBoardTools, toolsFor, withTools } from "../../server/board-tools";
 import { createStopMarks } from "../../server/tasks/stop-marks";
@@ -60,8 +60,12 @@ describe("the Overseer's lifecycle", () => {
     const [first, again] = await Promise.all([overseer.open(fake.paseo), overseer.open(fake.paseo)]);
     expect(first).toEqual({ agentId: "agent-1", created: true });
     expect(again).toEqual(first);
-    expect(fake.workspaces).toEqual([{ title: "Overseer", source: { kind: "directory", path: join(dir, "home") } }]);
-    expect(fake.created[0]).toMatchObject({ title: "Overseer", labels: { [OVERSEER_LABEL]: "1" }, config: { provider: "claude/opus", modeId: "bypassPermissions", systemPrompt: expect.stringContaining("Overseer") } });
+    // This fork: the Overseer is the Assistant, in Always Ask with only its board tools pre-approved.
+    expect(fake.workspaces).toEqual([{ title: "Assistant", source: { kind: "directory", path: join(dir, "home") } }]);
+    expect(fake.created[0]).toMatchObject({ title: "Assistant", labels: { [OVERSEER_LABEL]: "1" }, config: { provider: "claude/opus", modeId: "default", systemPrompt: expect.stringContaining("personal Assistant") } });
+    const allowed = (fake.created[0]!.config as { options: { allowedTools: string[] } }).options.allowedTools;
+    expect(allowed).toContain("mcp__paseo__board_slack_send");
+    expect(allowed.every((name) => name.startsWith("mcp__paseo__board_"))).toBe(true);
     expect(fake.sent).toEqual([{ id: "agent-1", text: OVERSEER_FIRST_PROMPT }]);
     expect(await overseer.isOverseer("agent-1")).toBe(true);
     // A restarted server reads it back.
@@ -71,6 +75,21 @@ describe("the Overseer's lifecycle", () => {
     expect(await restarted.open(fake.paseo)).toEqual({ agentId: "agent-2", created: true });
     await restarted.archived("agent-2");
     expect((await restarted.state()).agentId).toBeNull();
+  });
+
+  it("tells an Overseer started before its Assistant role once, and keeps it", async () => {
+    const fake = fakePaseo();
+    const overseer = createOverseer({ path: join(dir, "overseer.json"), home: join(dir, "home") });
+    await overseer.open(fake.paseo);
+    // An overseer.json from before the Assistant: no promptVersion.
+    await writeFile(join(dir, "overseer.json"), JSON.stringify({ agentId: "agent-1", workspaceId: "ws-1", createdAt: "2026-12-01T00:00:00Z" }));
+    fake.sent.length = 0;
+    const upgraded = createOverseer({ path: join(dir, "overseer.json"), home: join(dir, "home") });
+    expect(await upgraded.open(fake.paseo)).toEqual({ agentId: "agent-1", created: false });
+    expect(await upgraded.open(fake.paseo)).toEqual({ agentId: "agent-1", created: false });
+    expect(fake.sent).toEqual([{ id: "agent-1", text: ROLE_UPDATE, options: { activeTurnBehavior: "steer" } }]);
+    expect((await upgraded.state()).promptVersion).toBe(ASSISTANT_PROMPT_VERSION);
+    expect(fake.created).toHaveLength(1);
   });
 
   it("does not start a second one when Paseo cannot read the first", async () => {

@@ -12,6 +12,7 @@ import { TeamColumn } from "./team-column";
 import { sideColumnWidth } from "./side-columns";
 import { TodayStrip } from "./today-strip";
 import { useOverseerSelect } from "./overseer-button";
+import { AssistantColumn, TabletAssistantFab } from "./assistant-panel";
 import { PeopleRail, readPeopleHidden, writePeopleHidden } from "./people-rail";
 import { ReviewCell, ReviewFoldRow } from "./review-inbox";
 import { CatchUpButton } from "./catch-up";
@@ -960,7 +961,11 @@ export function DesktopBoard(props: {
           </FloatingSidebar>
         ) : null}
       </View>
+      {/* This fork: the Assistant's chat, docked at the right edge beside the details. */}
+      <AssistantColumn board={board} theme={theme} touch={touch} />
       </View>
+      {/* A tablet's toolbar has no Assistant button: a round one floats instead. */}
+      {touch ? <TabletAssistantFab theme={theme} /> : null}
       {menu ? (
         <Pressable
           accessibilityLabel={strings.closeMenu}
