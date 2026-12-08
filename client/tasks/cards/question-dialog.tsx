@@ -13,6 +13,7 @@ import { ProjectIcon } from "./project-icon";
 import { StatusIcon } from "./status-icon";
 import { BrandMark, branchPillColors, neutralPillColors } from "./brand-mark";
 import { taskTokens } from "./tokens";
+import { DictateInline } from "./dictate-button";
 import { useQuestionContext, type QuestionContext } from "../data/question-context";
 import { QuestionContextNote } from "./question-context-note";
 import { QuestionSelectionMark } from "../../components/question-selection-mark";
@@ -168,6 +169,9 @@ function QuestionDialogBody(props: Parameters<typeof TaskQuestionDialog>[0] & { 
                 onChangeText={(value) => props.store.change({ texts: { ...state.draft.texts, [index]: value }, selections: q.multiSelect ? state.draft.selections : { ...state.draft.selections, [index]: [] } })}
                 style={{ minHeight: taskControlHeight(44, scale), borderWidth: 1, borderRadius: 8, backgroundColor: colors.surface0, color: colors.foreground,
                   fontSize: Math.round(F.base * scale), lineHeight: Math.round(HOST_LINE.base * scale), padding: 12, ...bleed, textAlignVertical: "top" }} /> : null}
+              {/* This fork: dictate into the answer. */}
+              {questionTextInput(q) && !q.isSecret ? <View style={{ alignSelf: "flex-end" }}><DictateInline value={state.draft.texts[index] ?? ""} tokens={taskTokens(props.theme)} zh={props.language === "zh"} disabled={disabled}
+                onChange={(value) => props.store.change({ texts: { ...state.draft.texts, [index]: value }, selections: q.multiSelect ? state.draft.selections : { ...state.draft.selections, [index]: [] } })} /></View> : null}
               {q.allowEmpty && q.options.length === 0 ? <Text style={meta}>{words.optional}</Text> : null}
             </View>);
             }}</TranslationGroup> : null}

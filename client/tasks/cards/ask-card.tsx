@@ -10,6 +10,7 @@ import { TaskText as Text, HOST_FONT as F } from "../typography";
 import type { TasksLanguage } from "../i18n";
 import type { TaskTokens } from "./tokens";
 import { GrowingInput } from "../../components/growing-input";
+import { DictateInline } from "./dictate-button";
 import { HoverBox } from "../../components/hover-box";
 import { closeAsk, useAskDismissed } from "../actions/ask-dismissals";
 import { tipProps } from "./card-hints";
@@ -234,6 +235,7 @@ export function AskCard(props: { ask: Ask; agentId: string; tokens: TaskTokens; 
               <Text style={{ fontSize: F.sm, fontWeight: "700", color: "#ffffff" }}>{zh ? "发送" : "Send"}</Text>
             </Pressable>
           ) : null}
+          <DictateInline value={note} onChange={setNote} tokens={tokens} zh={zh} disabled={!!pending} />
         </View>
       )}
       {error ? <Text style={{ fontSize: F.sm, color: tokens.danger }}>{error}</Text> : null}
