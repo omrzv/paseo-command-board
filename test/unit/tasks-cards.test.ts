@@ -5610,3 +5610,42 @@ describe("To review cards as an inbox (this fork)", () => {
     expect(tree.root.findAll((node) => typeof node.type === "string" && node.props.testID === "ask-compact")).toHaveLength(0);
   });
 });
+
+describe("lean cards (this fork)", () => {
+  afterEach(async () => {
+    const { setLeanCardsForTests } = await import("../../client/tasks/cards/lean-cards");
+    setLeanCardsForTests(false);
+  });
+
+  it("leads every lane's card with the project letter, and puts the pills on the timer's line", async () => {
+    const { setLeanCardsForTests } = await import("../../client/tasks/cards/lean-cards");
+    setLeanCardsForTests(true);
+    const base = sample("sample-running");
+    const card: TaskCard = { ...base, parent: null, location: { ...base.location, projectName: "Payments", workspaceName: "db-migration" } };
+    const tree = await render(cardElement(card));
+    const all = (id: string) => tree.root.findAll((node) => typeof node.type === "string" && node.props.testID === id);
+    expect(all("task-card-meta-location")).toHaveLength(0);
+    expect(all("task-card-meta")).toHaveLength(0);
+    // The pills sit inside the footer, before the timer.
+    const footer = hostByTestId(tree.root, "task-card-footer");
+    expect(footer.findAll((node) => typeof node.type === "string" && node.props.testID === "task-card-pills")).toHaveLength(1);
+    expect(footer.findAll((node) => typeof node.type === "string" && node.props.testID === "task-card-timer")).toHaveLength(1);
+    // A failed card keeps its status icon; a search keeps the location to show its matches.
+    await act(async () => tree.update(cardElement({ ...card, lane: "review", status: "failed", error: "boom" })));
+    expect(all("task-card-meta-location")).toHaveLength(0);
+  });
+});
+
+describe("waiting cards open by themselves (this fork)", () => {
+  it("opens a card that starts waiting, not the ones waiting at load, nor the Assistant or a subagent", async () => {
+    const { newlyWaiting } = await import("../../client/tasks/board/auto-open-waiting");
+    const a = sample("sample-running");
+    const fresh = { ...a, id: "fresh" } as TaskCard;
+    const sub = { ...a, id: "sub", subagent: { subtitle: "", type: "x" } } as unknown as TaskCard;
+    const assistant = { ...a, id: "assistant" } as TaskCard;
+    const known = new Set([a.id]);
+    expect(newlyWaiting(known, [a], () => false)).toBeUndefined();
+    expect(newlyWaiting(known, [a, sub, assistant, fresh], (card) => card.id === "assistant")?.id).toBe("fresh");
+  });
+});
+
