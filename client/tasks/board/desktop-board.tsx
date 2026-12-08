@@ -11,6 +11,7 @@ import { KeysColumn } from "./keys-column";
 import { TeamColumn } from "./team-column";
 import { sideColumnWidth } from "./side-columns";
 import { TodayStrip } from "./today-strip";
+import { useOverseerSelect } from "./overseer-button";
 import { PeopleRail, readPeopleHidden, writePeopleHidden } from "./people-rail";
 import { LANE_ORDER, LANE_STATUS, isHistoryLane, type LaneId, type LaneModel, type TaskCard } from "../model";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
@@ -519,6 +520,8 @@ export function DesktopBoard(props: {
     },
     [touch, uncover, scrollTo],
   );
+  // This fork: the toolbar's Overseer button shows the Overseer's card, as a click does.
+  useOverseerSelect(board.cardById, showCard);
   const callbacks = useMemo<CardCallbacks>(() => ({ ...board.callbacks, onSelect: showCard }), [board.callbacks, showCard]);
 
   // A click or tap on the lanes that no card, button or list takes: the lanes'

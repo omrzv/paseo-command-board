@@ -35,6 +35,15 @@ so settings and turn history carry over.
 - **Today strip** (`server/calendar.ts`): today's meetings from a Google Calendar iCal address.
   `ical.js` is vendored in `server/vendor/` because a managed install removes `node_modules`.
 - **Details stay a side panel on a computer**, never a bottom sheet (touch devices keep it).
+- **Check-backs** (`server/checkbacks.ts`, `shared/checkbacks-rpc.ts`, `checkbacks.json`): from the details,
+  *Check back* sends the agent a message at a time (sent only while it is not running), and *Remind me* takes
+  the card out of To review now (a read mark, no pending review while snoozed) and marks the review pending
+  again when due. Agents schedule their own with the `board_check_back_later` tool (`server/board-tools.ts`,
+  attached at session open). A clock on the card shows something is scheduled.
+- **Overseer** (`server/overseer.ts`, `server/overseer-tools.ts`): one long-lived Claude agent, started from
+  the toolbar's eye button, that answers about the whole board and routes work through `board_digest`,
+  `board_send_to_agent`, `board_start_agent`, `board_schedule_check_back`, `board_list_todos` and
+  `board_team_status`. It never archives, merges or deletes. Its card carries an "Overseer" tag.
 
 ## Merging upstream
 
