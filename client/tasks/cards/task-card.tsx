@@ -29,6 +29,7 @@ import { THINKING_ICON } from "./mode-icons";
 import { subagentFacts } from "../subagent-type";
 import { identityColor, ProjectIcon, projectViewKey } from "./project-icon";
 import { workspaceColor } from "./workspace-color";
+import { AskCard } from "./ask-card";
 import { SpinnerRing, StatusIcon, StoppedMark } from "./status-icon";
 import { UnreadIcon } from "./unread-icon";
 import { CardBoardMarks } from "./board-marks";
@@ -855,11 +856,15 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
   const topRule = (color: string): ViewStyle => buttonOutline(color, { right: null, bottom: null, left: null });
 
   const location = card.location;
+  // This fork: a To review card is its project's letter and one sentence on what is happening; the project and
+  // workspace names move to the letter's tip (a search keeps them, to show its matches).
+  const inbox = card.lane === "review" && !query && !card.subagent;
   const metaParts: string[] = [];
   if (layout.project && location.projectName) metaParts.push(location.projectName);
   if (layout.workspace && location.workspaceName) metaParts.push(location.workspaceName);
   const metaText = query ? searchBreadcrumb(layout.project ? location.projectName ?? "" : "", layout.workspace ? location.workspaceName ?? "" : "", query, metaWidth ? Math.floor(metaWidth / (m.metaSize * scale * 0.65)) : 35) : metaParts.join(SEPARATOR);
-  const hasMeta = metaText !== "" || card.parent !== null;
+  const shownMeta = inbox ? "" : metaText;
+  const hasMeta = shownMeta !== "" || card.parent !== null;
   const corner = cornerLayout(m, scale, borderWidth);
   const hit = issue ? warningHit(m, hasMeta ? m.metaLine : m.titleLine, scale) : null;
 
@@ -930,7 +935,7 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
       ) : null}
       <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center" }} onLayout={query ? (event) => { fit("row")?.(event); setMetaWidth(event.nativeEvent.layout.width); } : fit("row")} testID="task-card-meta-body">
         <View style={{ flexShrink: 1, minWidth: 0, flexDirection: "row", alignItems: "center" }} onLayout={fit("text")} testID="task-card-meta-text">
-          {metaText ? (
+          {shownMeta ? (
             <Text
               numberOfLines={1}
               ellipsizeMode={clip ? "clip" : "tail"}
@@ -949,7 +954,7 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
               {mark(metaText)}
             </Text>
           ) : null}
-          {metaText && parentLabel !== null ? (
+          {shownMeta && parentLabel !== null ? (
             <Text style={[metaStyle, { flexShrink: 0 }]}>{SEPARATOR}</Text>
           ) : null}
           {parentLabel !== null ? (
@@ -1016,14 +1021,21 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
         style={{ width: iconSlot, alignItems: "center" }}
         {...hintProps(hint("status", () => lines(pair(strings.hint.status, card.stoppedManually ? strings.hint.stopped : strings.status[card.status]), card.subagent && strings.subagentCard)))}
       >
-        <StatusIcon
-          kind={card.stoppedManually ? "stopped" : card.status}
-          size={titleIconSize}
-          height={Math.round(m.titleLine * scale) * fontScale}
-          theme={theme}
-          backdrop={background}
-          animated={props.animated}
-        />
+        {inbox && location.projectName && card.status !== "failed" && !card.stoppedManually ? (
+          <View style={{ height: Math.round(m.titleLine * scale) * fontScale, justifyContent: "center" }}
+            {...hintProps(hint("project", () => lines(pair(strings.hint.project, location.projectName!), location.workspaceName && pair(strings.hint.workspace, location.workspaceName))))}>
+            <ProjectIcon location={location} size={m.icon} hostId={props.hostId} />
+          </View>
+        ) : (
+          <StatusIcon
+            kind={card.stoppedManually ? "stopped" : card.status}
+            size={titleIconSize}
+            height={Math.round(m.titleLine * scale) * fontScale}
+            theme={theme}
+            backdrop={background}
+            animated={props.animated}
+          />
+        )}
       </View>
       {card.subagent ? <SubagentLabel language={language} tokens={tokens} testID="task-card-session-label" /> : null}
       {updatingTitle ? <TitleLoading title={shownTitle} titleLines={props.titleLines} mutedColor={tokens.foregroundMuted}
@@ -1718,6 +1730,7 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
     <>
       {metaRow}
       {titleRow}
+      {inbox && card.ask ? <View style={{ marginLeft: iconSlot + GAP }}><AskCard ask={card.ask} agentId={card.id} tokens={tokens} language={language} compact /></View> : null}
       {titleUpdate.state === "error" ? <View style={{ flexDirection: "row", alignItems: "center", marginTop: 4, gap: 8 }}>
         <Text accessibilityRole="alert" numberOfLines={3} testID="task-title-update-error" style={[text(F.sm, HOST_LINE.sm, tokens.danger), { flex: 1 }]}>{strings.autoTitleFailed(titleUpdate.error)}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel={strings.dismissTitleError} hitSlop={8} style={{ minWidth: taskControlHeight(compact ? 44 : 28, scale), minHeight: taskControlHeight(compact ? 44 : 28, scale), alignItems: "center", justifyContent: "center" }} onPress={() => props.titleUpdates?.dismiss(card.id)}><Icon name="X" size={16} color={tokens.foregroundMuted} /></Pressable>

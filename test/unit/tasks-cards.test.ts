@@ -5577,3 +5577,36 @@ describe("workspace colours", () => {
     expect(workspaceColor({ ...base, workspaceId: "wks_ai" }, true)).not.toBe(ai);
   });
 });
+
+describe("To review cards as an inbox (this fork)", () => {
+  afterEach(async () => {
+    const { resetPendingAnswersForTests } = await import("../../client/tasks/actions/pending-answers");
+    resetPendingAnswersForTests();
+  });
+
+  it("shows the project letter and the sentence, not the location line, and answers an ask with one press", async () => {
+    const { AgentSendContext } = await import("../../client/tasks/actions/pending-answers");
+    const send = vi.fn(async () => {});
+    const base = sample("sample-done");
+    const card: TaskCard = {
+      ...base, lane: "review", status: "unread", parent: null,
+      location: { ...base.location, projectName: "Payments", workspaceName: "db-migration" },
+      ask: { agentId: base.id, kind: "decision", ask: "Staging first or prod?", context: null, decisions: [{ question: "Staging first or prod?", options: [{ label: "Staging" }, { label: "Prod" }], recommend: 0 }], links: [], source: "agent", at: 1 },
+    };
+    const tree = await render(React.createElement(AgentSendContext.Provider, { value: send }, cardElement(card)));
+    expect(tree.root.findAll((node) => typeof node.type === "string" && node.props.testID === "task-card-meta-location")).toHaveLength(0);
+    expect(hostByTestId(tree.root, "ask-compact")).toBeDefined();
+    const options = tree.root.findAll((node) => typeof node.type === "string" && node.props.testID === "ask-compact-option");
+    expect(options.map((node) => node.props.accessibilityLabel)).toEqual(["Staging", "Prod"]);
+    await act(async () => options[0]!.props.onPress());
+    // The answer waits a moment, with Undo, before it goes.
+    expect(hostByTestId(tree.root, "ask-pending")).toBeDefined();
+    expect(send).not.toHaveBeenCalled();
+    await act(async () => hostByTestId(tree.root, "ask-undo").props.onPress());
+    expect(tree.root.findAll((node) => typeof node.type === "string" && node.props.testID === "ask-pending")).toHaveLength(0);
+    // The same card in another lane keeps its location line.
+    await act(async () => tree.update(React.createElement(AgentSendContext.Provider, { value: send }, cardElement({ ...card, lane: "done", status: "done" }))));
+    expect(tree.root.findAll((node) => typeof node.type === "string" && node.props.testID === "task-card-meta-location")).toHaveLength(1);
+    expect(tree.root.findAll((node) => typeof node.type === "string" && node.props.testID === "ask-compact")).toHaveLength(0);
+  });
+});

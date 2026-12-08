@@ -13,6 +13,8 @@ import { sideColumnWidth } from "./side-columns";
 import { TodayStrip } from "./today-strip";
 import { useOverseerSelect } from "./overseer-button";
 import { PeopleRail, readPeopleHidden, writePeopleHidden } from "./people-rail";
+import { ReviewCell, ReviewFoldRow } from "./review-inbox";
+import { CatchUpButton } from "./catch-up";
 import { LANE_ORDER, LANE_STATUS, isHistoryLane, type LaneId, type LaneModel, type TaskCard } from "../model";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
 import { holdHostGestures } from "../../ui/hold-host-gestures";
@@ -1759,18 +1761,21 @@ function DesktopLaneView(props: DesktopLaneProps) {
   );
   const renderItem = useCallback(
     ({ item, index }: { item: TaskCard; index: number }) => (
-      <CardCell
-        board={board}
-        card={item}
-        theme={theme}
-        compact={false}
-        focused={focusIndex === index}
-        current={currentId === item.id}
-        fresh={isFresh(item.id)}
-        callbacks={callbacks}
-      />
+      // This fork: To review cards carry their inbox section and project headers.
+      <ReviewCell card={item} triage={lane.reviewTriage?.[item.id]} theme={theme} language={board.language} hostId={board.hostId}>
+        <CardCell
+          board={board}
+          card={item}
+          theme={theme}
+          compact={false}
+          focused={focusIndex === index}
+          current={currentId === item.id}
+          fresh={isFresh(item.id)}
+          callbacks={callbacks}
+        />
+      </ReviewCell>
     ),
-    [board, theme, focusIndex, currentId, isFresh, callbacks],
+    [board, theme, focusIndex, currentId, isFresh, callbacks, lane.reviewTriage],
   );
 
   // Taps that a quick swipe starting on them must not fire (see `useTap`).
@@ -1848,6 +1853,7 @@ function DesktopLaneView(props: DesktopLaneProps) {
           <View style={{ width: 14, height: 10, borderRadius: 2, backgroundColor: colors.surface2 }} />
         )}
         <View style={{ flex: 1 }} />
+        {lane.id === "review" ? <CatchUpButton count={count} theme={theme} language={board.language} /> : null}
         {isHistoryLane(lane.id) ? (
           <Text style={{ fontSize: F.sm, color: colors.foregroundMuted }}>{strings.windows[board.params.doneWindow ?? board.defaults.doneWindow]}</Text>
         ) : null}
@@ -1934,6 +1940,7 @@ function DesktopLaneView(props: DesktopLaneProps) {
                 <LoadMoreRow shown={count} sortedLoadedOnly={sortsLoadedOnly(board.params.sort)} loading={lane.loading} onPress={board.tasks.loadMoreDone} theme={theme} strings={strings} />
               ) : null}
               <LaneFilterHint board={board} lane={lane.id} count={props.hidden} theme={theme} />
+              <ReviewFoldRow folds={lane.reviewFolds} theme={theme} language={board.language} onToggle={board.toggleReviewFold} />
               {props.onBlank ? <Pressable accessible={false} {...blankTap.pressIn} onPress={blankTap.tap(props.onBlank)} testID={`lane-blank-${lane.id}`} style={{ flexGrow: 1, minHeight: 48 }} /> : null}
               <LaneRoomSpacer room={props.room} lane={lane.id} />
             </>
