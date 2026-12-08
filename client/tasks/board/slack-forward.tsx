@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useMemo, useState } from "react";
 import { Pressable, TextInput, View, type TextStyle } from "react-native";
 import { GrowingInput } from "../../components/growing-input";
+import { DictateInline } from "../cards/dictate-button";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { withAlpha } from "../../components/theme-tokens";
 import { TaskText as Text, HOST_FONT as F } from "../typography";
@@ -130,6 +131,7 @@ export function SlackAgentPicker(props: {
               style={{ height: 30, paddingHorizontal: 10, borderRadius: 6, alignItems: "center", justifyContent: "center", backgroundColor: tint, opacity: busy ? 0.5 : 1 }}>
               <Text style={{ fontSize: F.sm, fontWeight: "600", color: "#ffffff" }}>{busy ? "Sending…" : "Send"}</Text>
             </Pressable>
+            <DictateInline value={note} onChange={setNote} tokens={tokens} zh={false} height={30} disabled={busy} />
           </View>
         </>
       ) : (
