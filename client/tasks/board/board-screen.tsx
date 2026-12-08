@@ -20,6 +20,7 @@ import { PhoneBoard } from "./phone-board";
 import { CatchUp } from "./catch-up";
 import { PhoneAssistant } from "./assistant-panel";
 import { AgentSendContext } from "../actions/pending-answers";
+import { setAskDone } from "../actions/ask-dismissals";
 import { BoardAgentsContext } from "./slack-forward";
 import { BOARD_STRINGS } from "./strings";
 import { useBoard, type BoardLayoutHandlers } from "./use-board";
@@ -98,6 +99,16 @@ function BoardContent(props: PluginScreenProps) {
   // This fork: how answer cards reach an agent, as typing in its tab does (joining a running turn).
   const paseo = board.paseo;
   const send = useCallback(async (agentId: string, text: string) => { await paseo.agents.ref(agentId).send(text, { activeTurnBehavior: "steer" }); }, [paseo]);
+  // This fork: × on an ask marks its card Done (a card waiting to be reviewed).
+  const doneRef = useRef({ cardById: board.cardById, onRead: board.callbacks.onRead });
+  doneRef.current = { cardById: board.cardById, onRead: board.callbacks.onRead };
+  useEffect(() => {
+    setAskDone((agentId) => {
+      const card = doneRef.current.cardById(agentId);
+      if (card && card.lane === "review") doneRef.current.onRead?.(card);
+    });
+    return () => setAskDone(null);
+  }, []);
   return (
     <TasksTypography theme={props.theme}>
       <View {...pluginRoot} style={{ flex: 1, backgroundColor: props.theme.colors.surface0 }}>
