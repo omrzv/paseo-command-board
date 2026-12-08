@@ -29,6 +29,7 @@ import { THINKING_ICON } from "./mode-icons";
 import { subagentFacts } from "../subagent-type";
 import { identityColor, ProjectIcon, projectViewKey } from "./project-icon";
 import { leanCards } from "./lean-cards";
+import { HoverBox } from "../../components/hover-box";
 import { workspaceColor } from "./workspace-color";
 import { AskCard } from "./ask-card";
 import { SpinnerRing, StatusIcon, StoppedMark } from "./status-icon";
@@ -1598,8 +1599,9 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
           <View style={{ flex: 1, ...(WEB ? { height: 1, transform: [{ scaleY: BUTTON_LINE }], transformOrigin: "center" } : { height: BUTTON_LINE }), backgroundColor: mix(look.border, tokens.status.warning, 0.12) }} />
         </View>
         {/* The divider names the request, so its text starts at the card's edge, over its answers. */}
-        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: GAP }}>
-          <Text numberOfLines={2} {...hintProps(asksQuestion ? hint("permission-question", () => [permission.title, permissionSummary].filter(Boolean).join(" · ")) : undefined)} style={[text(asksQuestion ? F.base : m.blockSize, asksQuestion ? HOST_LINE.base : m.blockLine, tokens.foreground), questionSection ? { fontSize: m.titleSize, lineHeight: m.titleLine } : null, { flex: 1 }]}>
+        {/* This fork: hovering the request shows it in full. */}
+        <HoverBox style={{ flexDirection: "row", alignItems: "flex-start", gap: GAP }} testID="task-card-permission-text" render={(hovered) => (<>
+          <Text numberOfLines={hovered ? undefined : 2} {...hintProps(asksQuestion ? hint("permission-question", () => [permission.title, permissionSummary].filter(Boolean).join(" · ")) : undefined)} style={[text(asksQuestion ? F.base : m.blockSize, asksQuestion ? HOST_LINE.base : m.blockLine, tokens.foreground), questionSection ? { fontSize: m.titleSize, lineHeight: m.titleLine } : null, { flex: 1 }]}>
             <Text style={{ fontWeight: asksQuestion ? "500" : "600" }}>{requestTitle(permission, strings)}</Text>
             {permissionSummary ? <Text style={{ color: muted }}> · </Text> : null}
             {permissionSummary}
@@ -1610,7 +1612,7 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
           {permission.body ? (
             <PlanViewButton tokens={tokens} language={language} lineHeight={m.blockLine} onPress={() => setPlanOpen(permission.requestId)} testID="task-card-view-plan" />
           ) : null}
-        </View>
+        </>)} />
         {compactRequest && props.permissionButtons.length > 0 ? (
           answerActions(true)
         ) : null}
