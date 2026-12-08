@@ -1072,7 +1072,7 @@ const PhoneLane = memo(function PhoneLane(props: {
   const renderItem = useCallback(
     ({ item }: { item: TaskCard }) => (
       // This fork: To review cards carry their inbox section and project headers.
-      <ReviewCell card={item} triage={lane.reviewTriage?.[item.id]} theme={theme} language={board.language} hostId={board.hostId}>
+      <ReviewCell card={item} triage={lane.reviewTriage?.[item.id]} theme={theme} language={board.language} hostId={board.hostId} onClear={board.callbacks.onRead}>
         <CardCell board={board} card={item} theme={theme} compact callbacks={callbacks} fresh={isFresh(item.id)} />
       </ReviewCell>
     ),

@@ -88,6 +88,8 @@ export interface BoardController {
   toggleReviewFold?(fold: "update" | "older"): void;
   /** The lanes after the filter bar and search. */
   lanes: Record<LaneId, LaneModel>;
+  /** This fork: the Waiting lane before filters (subagent waits included); kept while its cards hold. */
+  allWaiting: LaneModel;
   /** First messages still loading or not covered by this search. Other metadata is searched for every card. */
   searchStatus: SearchCoverageControl;
   searchHistoryLoading: boolean;
@@ -403,6 +405,12 @@ export function useBoard(
   const stoppedIds = useMemo(() => restoredStops(stoppedManually, restored, tasks.byId), [stoppedManually, restored, tasks.byId]);
   // Every card the board can draw: the store's, with a card for each provider subagent.
   const unfiltered = useMemo(() => withSubagentCards(withStopReasons(titleLanes, stoppedIds, strings.stoppedManually)), [titleLanes, stoppedIds, strings.stoppedManually]);
+  const allRef = useRef(unfiltered);
+  const allWaiting = useMemo(() => {
+    const kept = keepSameLanes(allRef.current, unfiltered);
+    allRef.current = kept;
+    return kept.needs_input;
+  }, [unfiltered]);
   const [fullConversationSearch, setFullConversationSearchState] = useState(false);
   const firstPrompts = useSearchFirstPrompts(paseo, unfiltered, filters.query, !searchCancelled && !fullConversationSearch);
   const conversations = useSearchConversations(paseo, unfiltered, fullConversationSearch ? filters.query : "", !searchCancelled);
@@ -418,7 +426,7 @@ export function useBoard(
   const sorted = useMemo(() => sortLaneCards(shown, sort, Date.now(), compareNames), [shown, sort, compareNames]);
   // A lane whose cards and paging held keeps its identity, so it skips its render when another lane changes.
   // This fork: To review as an inbox, its updates and older cards folded until opened.
-  const [reviewOpen, setReviewOpen] = useState<ReviewFolds["open"]>({ update: false, older: false });
+  const [reviewOpen, setReviewOpen] = useState<ReviewFolds["open"]>({ update: true, older: false });
   const inbox = useMemo(() => withReviewInbox(sorted, sort !== null, Date.now(), reviewOpen), [sorted, sort, reviewOpen]);
   const toggleReviewFold = useCallback((fold: "update" | "older") => setReviewOpen((was) => ({ ...was, [fold]: !was[fold] })), []);
   const lanesRef = useRef(inbox);
@@ -660,6 +668,7 @@ export function useBoard(
     paseo,
     openWorkspace: hasNavigation ? openWorkspace : undefined,
     lanes,
+    allWaiting,
     toggleReviewFold,
     searchStatus: search.status,
     searchHistoryLoading,

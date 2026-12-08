@@ -528,7 +528,7 @@ export function DesktopBoard(props: {
   // This fork: the toolbar's Overseer button shows the Overseer's card, as a click does.
   useOverseerSelect(board.cardById, showCard);
   // This fork: a card that starts waiting on you opens in the details by itself.
-  useAutoOpenWaiting(board.tasks.lanes, board.tasks.ready, board.cardById, showCard, useOverseerId());
+  useAutoOpenWaiting(board.allWaiting, board.tasks.ready, board.cardById, showCard, useOverseerId());
   const callbacks = useMemo<CardCallbacks>(() => ({ ...board.callbacks, onSelect: showCard }), [board.callbacks, showCard]);
 
   // A click or tap on the lanes that no card, button or list takes: the lanes'
@@ -1771,7 +1771,7 @@ function DesktopLaneView(props: DesktopLaneProps) {
   const renderItem = useCallback(
     ({ item, index }: { item: TaskCard; index: number }) => (
       // This fork: To review cards carry their inbox section and project headers.
-      <ReviewCell card={item} triage={lane.reviewTriage?.[item.id]} theme={theme} language={board.language} hostId={board.hostId}>
+      <ReviewCell card={item} triage={lane.reviewTriage?.[item.id]} theme={theme} language={board.language} hostId={board.hostId} onClear={board.callbacks.onRead}>
         <CardCell
           board={board}
           card={item}

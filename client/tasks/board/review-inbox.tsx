@@ -26,12 +26,23 @@ export function reviewSectionLabel(section: ReviewSection, language: TasksLangua
  * section's header, its project's header when the section holds two or more
  * of that project's cards), and the stack's rule beside it.
  */
-export function ReviewCell(props: { card: TaskCard; triage: ReviewTriage | undefined; theme: PluginTheme; language: TasksLanguage; hostId?: string; children: React.ReactNode }) {
+export function ReviewCell(props: { card: TaskCard; triage: ReviewTriage | undefined; theme: PluginTheme; language: TasksLanguage; hostId?: string; onClear?(card: TaskCard): void; children: React.ReactNode }) {
   const triage = props.triage;
   if (!triage) return <>{props.children}</>;
   const tokens = taskTokens(props.theme);
   const section = SECTION[triage.section];
   const stack = triage.stack;
+  // This fork: an update needs nothing: × clears it (the same as Done).
+  const clear = triage.section === "update" && props.onClear ? props.onClear : null;
+  const card = clear ? (
+    <View>
+      {props.children}
+      <Pressable accessibilityRole="button" accessibilityLabel={props.language === "zh" ? "清除" : "Clear"} testID="review-clear" onPress={() => clear(props.card)} hitSlop={6}
+        style={{ position: "absolute", top: 6, right: 6, width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: tokens.card.background, borderWidth: 1, borderColor: tokens.card.border }}>
+        <Icon name="X" size={12} color={tokens.foregroundMuted} />
+      </Pressable>
+    </View>
+  ) : props.children;
   return (
     <View testID="review-cell">
       {triage.sectionStart ? (
@@ -49,7 +60,7 @@ export function ReviewCell(props: { card: TaskCard; triage: ReviewTriage | undef
           <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{stack.count}</Text>
         </View>
       ) : null}
-      {stack ? <View style={{ marginLeft: 6, paddingLeft: 8, borderLeftWidth: 2, borderLeftColor: tokens.card.border }}>{props.children}</View> : props.children}
+      {stack ? <View style={{ marginLeft: 6, paddingLeft: 8, borderLeftWidth: 2, borderLeftColor: tokens.card.border }}>{card}</View> : card}
     </View>
   );
 }
