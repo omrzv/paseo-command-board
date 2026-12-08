@@ -16,6 +16,7 @@ import { createAskStore, needsYouTool } from "../../server/asks";
 import { createCheckbackStore } from "../../server/checkbacks";
 import { createStopMarks } from "../../server/tasks/stop-marks";
 import { createTodoStore } from "../../server/todos";
+import { createAssistantMemory, memoryTool } from "../../server/assistant-memory";
 import type { SlackCall } from "../../server/slack";
 import { isAssistantKey } from "../../client/tasks/board/assistant-state";
 import { pendingCount, shownDrafts } from "../../client/tasks/data/assistant-outbox";
@@ -251,6 +252,8 @@ describe("the Assistant's permissions", () => {
       ...overseerTools({ overseer: { isOverseer: overseer.isOverseer, state: async () => ({ agentId: ME, workspaceId: null, createdAt: null, promptVersion: 1 }) }, checkbacks, reviews: createStopMarks(join(dir, "v.json")), reads: createStopMarks(join(dir, "r.json")) }),
       needsYouTool(createAskStore(join(dir, "asks.json"))),
       ...setupTools(),
+      // This fork: the Assistant's memory (`server/assistant-memory.ts`).
+      memoryTool({ overseer, memory: createAssistantMemory({ home: join(dir, "home") }) }),
     ];
     expect(set.map((entry) => entry.name).sort()).toEqual([...ASSISTANT_TOOL_NAMES].sort());
     expect(assistantAllowedTools()).toContain("mcp__paseo__board_digest");

@@ -71,6 +71,15 @@ so settings and turn history carry over.
 - **The Assistant runs in Always Ask** (`server/assistant-permissions.ts`): created in Claude's "default" mode with
   only its own `mcp__paseo__board_*` tools in `allowedTools` (and allowed through `agent.permission.before` as a
   fallback); shell, edits and other tools ask you. One started before keeps the mode it had (the panel says so).
+- **The Assistant remembers you** (`server/assistant-memory.ts`, `server/assistant-connections.ts`): its home
+  (`plugin-data/better-paseo/overseer/`) holds `SOUL.md` (tone, how you like things done, your rules), `MEMORY.md`
+  (dated facts: people, projects, recurring tasks, decisions, dates) and `CONNECTIONS.md` (Slack and whether its token
+  has `chat:write`, the calendar, the Keys panel's key names (never values or hints), its board tools, the MCP servers
+  Claude Code gives it; rewritten by the server at each of its session opens and every half hour). The board's
+  `CLAUDE.md` there imports all three, so every session, new or resumed, starts knowing them. It keeps them current
+  with the pre-approved `board_memory` tool, which its chat never shows, and a background pass after its turns
+  (`claude -p` with Haiku, as the insights run: 90 s after a turn, at most once every 5 minutes, only on new messages)
+  writes what it missed. Secret-looking text is refused; `MEMORY.md` is compacted past 120 entries and capped at 200.
 
 ## Merging upstream
 
