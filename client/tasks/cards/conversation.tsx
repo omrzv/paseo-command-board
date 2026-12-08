@@ -1,49 +1,32 @@
-import React, { memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Pressable, View, useWindowDimensions, type NativeScrollEvent } from "react-native";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
-import type { AgentTimelineItem } from "@getpaseo/protocol/agent-types";
-import type { ExtendedThemeTokens } from "../../components/theme-tokens";
-import { useThemeTokens } from "../../components/theme-tokens";
-import { useEnhancerPreferences } from "../../preferences";
-import { MarkdownView } from "../../components/markdown/markdown-view";
-import { ToolCallout } from "../../components/tool-callouts";
-import { ReasoningCard } from "../../components/reasoning-trace";
-import { UserMessage } from "../../components/user-message";
-import { SystemCard } from "../../components/system-card";
-import { NoticeCallout } from "../../components/notice-callout";
-import { TaskList } from "../../components/task-list";
 import { HostAgentStateContext } from "../../components/agent-row-target";
-import { parseSystemEnvelope } from "../../system-envelope";
-import { isAssistantPlaceholder } from "../../assistant-text";
-import { classifyTool, type ToolCallPayload, type ToolCallView } from "../../tools/classify";
-import { transformCompaction, transformToolCall } from "../../tools/transform";
-import { reasoningText, segmentReasoning } from "../../reasoning/segment";
-import { useCodexProvider } from "../../state/provider-family";
-import { PathContext } from "../../ui/path-text";
 import { SyncedLoader } from "../../ui/synced-loader";
-import { SelectionTranslationScope } from "../../translation/ui";
-import type { TaskListData, TaskStatus } from "../../../shared/contracts";
-import { TaskText as Text, HOST_FONT as F, useTasksFontAdjustment } from "../typography";
+import { TaskText as Text, HOST_FONT as F } from "../typography";
 import { turnRunning, type TaskCard } from "../model";
 import type { TasksLanguage } from "../i18n";
-import type { ConversationFeed, ConversationRow } from "../data/conversation";
+import type { ConversationFeed } from "../data/conversation";
 import { tipProps } from "./card-hints";
+import { conversationBlocks } from "./conversation-steps";
+import { ConversationBlockView, RowLookProvider, type RowLook } from "./conversation-rows";
 import type { TaskTokens } from "./tokens";
 
 /**
  * This fork: the agent's whole conversation in the details panel, read as
- * in its own tab: the person's messages, the replies as Markdown, thoughts
- * folded, each tool call one row that opens to its input and output, and
- * notices and errors. The newest is at the bottom and the panel opens there.
+ * in its own tab, in Chat Polish's look (`conversation-rows.tsx`): the
+ * person's messages as bubbles, the replies as the host's Markdown, each
+ * tool call one quiet row that opens to its diff or output, and the
+ * thoughts and tool calls between two replies folded into one row that
+ * opens to each step. The newest is at the bottom and the panel opens there.
  *
- * Rows are the plugin's own chat views (`ToolCallout`, `ReasoningCard`,
- * `UserMessage`, `MarkdownView`), drawn outside the host's timeline as the
- * settings preview draws them. Only a window of the rows read is mounted:
- * the newest few, and a page more each time the reader reaches the top
- * (reading an earlier page when every row read is shown). Each row is
- * memoized on its row object, which the feed keeps while it is unchanged,
- * so a live chunk draws only the reply it extends.
+ * Only a window of the rows read is mounted: the newest few, and a page
+ * more each time the reader reaches the top (reading an earlier page when
+ * every row read is shown). The window's rows are grouped into blocks
+ * (`conversationBlocks`), each memoized on its row objects, which the feed
+ * keeps while they are unchanged, so a live chunk draws only the block it
+ * extends.
  *
  * The view follows new rows while the reader is at the bottom; scrolled up,
  * it holds still and offers a jump to the latest.
@@ -183,17 +166,6 @@ export interface AgentConversationProps {
   testID?: string;
 }
 
-interface RowContext {
-  tokens: ExtendedThemeTokens;
-  compact: boolean;
-  variant: ReturnType<typeof useEnhancerPreferences>["markdownVariant"];
-  font: number;
-  codex: boolean;
-  agentId: string;
-  translationAgentId?: string;
-  onRevealPath?(path: string, onMissing?: () => void): void;
-}
-
 export function AgentConversation(props: AgentConversationProps) {
   return props.boxed ? <WindowBox {...props} /> : <ConversationView {...props} />;
 }
@@ -215,22 +187,12 @@ function ConversationView(props: AgentConversationProps & { height?: number }) {
   const poll = running ? props.poll : undefined;
   useEffect(() => feed.open(poll ? { poll } : undefined), [feed, poll]);
 
-  const preferences = useEnhancerPreferences();
-  const prose = useThemeTokens(props.theme, preferences);
-  const adjustment = useTasksFontAdjustment();
-  const codex = useCodexProvider(card.provider);
-  const { reveal } = useContext(PathContext);
-  const context = useMemo<RowContext>(() => ({
-    tokens: prose,
-    compact: props.touch,
-    variant: preferences.markdownVariant,
-    // The details' reading size, as the latest reply had it (`TimelineTextBody`).
-    font: Math.round(prose.typography.content.size * 0.9 * adjustment),
-    codex,
-    agentId: card.id,
+  const look = useMemo<RowLook>(() => ({
+    tokens,
+    language: props.language,
+    touch: props.touch,
     translationAgentId: props.translationAgentId,
-    onRevealPath: reveal,
-  }), [prose, props.touch, preferences.markdownVariant, adjustment, codex, card.id, props.translationAgentId, reveal]);
+  }), [tokens, props.language, props.touch, props.translationAgentId]);
 
   const windowSize = inline ? INLINE_WINDOW : WINDOW;
   const rows = state.rows;
@@ -239,6 +201,7 @@ function ConversationView(props: AgentConversationProps & { height?: number }) {
   let from = start === null ? -1 : rows.findIndex((row) => row.key === start);
   if (from < 0) from = Math.max(0, rows.length - windowSize);
   const shown = rows.slice(from);
+  const blocks = useMemo(() => conversationBlocks(rows.slice(from)), [rows, from]);
 
   /** The reader asked for earlier rows before the page arrived. */
   const wantOlder = useRef(false);
@@ -354,12 +317,13 @@ function ConversationView(props: AgentConversationProps & { height?: number }) {
   } else if (rows.length === 0) {
     body = <Text testID="detail-conversation-empty" style={[muted, { paddingVertical: 12 }]}>{zh ? "还没有消息" : "No messages yet"}</Text>;
   } else {
-    body = shown.map((row, index) => (
-      <ConversationRowView key={row.key} row={row} streaming={running && index === shown.length - 1} context={context} />
+    body = blocks.map((block, index) => (
+      <ConversationBlockView key={block.key} block={block} streaming={running && index === blocks.length - 1} />
     ));
   }
 
-  const lastIsReply = lastRow?.item.type === "assistant_message" || lastRow?.item.type === "reasoning";
+  // A reply, a thought or a run of steps still being written says so itself.
+  const lastIsReply = lastRow?.item.type === "assistant_message" || lastRow?.item.type === "reasoning" || blocks[blocks.length - 1]?.type === "steps";
   const content = (
     <>
       {top}
@@ -377,11 +341,13 @@ function ConversationView(props: AgentConversationProps & { height?: number }) {
       ) : null}
     </>
   );
-  const padding = { paddingHorizontal: props.padH - 4, paddingTop: 4, paddingBottom: 12, gap: 8 };
+  const padding = { paddingHorizontal: props.padH - 4, paddingTop: 4, paddingBottom: 12, gap: 10 };
   if (inline) {
     return (
       <HostAgentStateContext.Provider value={false}>
-        <View testID={props.testID ?? "detail-conversation"} style={padding}>{content}</View>
+        <RowLookProvider value={look}>
+          <View testID={props.testID ?? "detail-conversation"} style={padding}>{content}</View>
+        </RowLookProvider>
         {props.footer}
       </HostAgentStateContext.Provider>
     );
@@ -402,7 +368,7 @@ function ConversationView(props: AgentConversationProps & { height?: number }) {
           onContentSizeChange={(_width, height) => scroll.onContentSize(height)}
           testID="detail-conversation-scroll"
         >
-          {content}
+          <RowLookProvider value={look}>{content}</RowLookProvider>
           {props.footer}
         </ScrollView>
         <ConversationJump scroll={scroll} tokens={tokens} language={props.language} />
@@ -436,115 +402,4 @@ export function ConversationJump(props: { scroll: ConversationScroll; tokens: Ta
       </Pressable>
     </View>
   );
-}
-
-/** One row of the conversation; drawn again only when its row, its streaming or the shared look changes. */
-const ConversationRowView = memo(function ConversationRowView(props: { row: ConversationRow; streaming: boolean; context: RowContext }) {
-  const { row, context } = props;
-  const item = row.item;
-  switch (item.type) {
-    case "user_message":
-      return <UserRow text={item.text} timestamp={row.timestamp} context={context} />;
-    case "assistant_message":
-      return <ReplyRow text={item.text} streaming={props.streaming} context={context} />;
-    case "reasoning":
-      return <ThoughtRow rowKey={row.key} text={item.text} streaming={props.streaming} context={context} />;
-    case "tool_call":
-    case "compaction":
-      return <ToolRow item={item} streaming={props.streaming} context={context} />;
-    case "todo":
-      return <PlanRow rowKey={row.key} items={item.items} context={context} />;
-    case "error":
-      return <NoticeCallout data={{ id: row.key, level: "error", message: item.message, fatal: true }} tokens={context.tokens} compact={context.compact} at={stamp(row.timestamp)} />;
-    case "notification":
-      return <NoticeCallout data={{ id: row.key, level: item.level, message: item.message }} tokens={context.tokens} compact={context.compact} at={stamp(row.timestamp)} />;
-    default:
-      // Another plugin's own items: its renderer is not here.
-      return null;
-  }
-});
-
-function stamp(timestamp: string | undefined): Date | undefined {
-  const at = timestamp ? Date.parse(timestamp) : NaN;
-  return Number.isFinite(at) ? new Date(at) : undefined;
-}
-
-function UserRow(props: { text: string; timestamp?: string; context: RowContext }) {
-  const { context } = props;
-  // A task notification or a reminder the harness wrote is drawn as the chat draws it, not as the person's words.
-  const envelope = useMemo(() => parseSystemEnvelope(props.text), [props.text]);
-  if (envelope) return <SystemCard envelope={envelope} tokens={context.tokens} compact={context.compact} />;
-  if (!props.text.trim()) return null;
-  return <View testID="detail-conversation-user"><UserMessage text={props.text} timestamp={stamp(props.timestamp)} tokens={context.tokens} compact={context.compact} /></View>;
-}
-
-function ReplyRow(props: { text: string; streaming: boolean; context: RowContext }) {
-  const { context } = props;
-  const text = props.text.trim();
-  if (!text || isAssistantPlaceholder(text)) return null;
-  const markdown = <MarkdownView text={text} codexDirectives={context.codex} streaming={props.streaming} tokens={context.tokens} variant={context.variant} compact={context.compact} size={context.font} onRevealPath={context.onRevealPath} />;
-  return (
-    <View testID="detail-conversation-reply" style={{ paddingHorizontal: 2 }}>
-      {context.translationAgentId ? (
-        <SelectionTranslationScope agentId={context.translationAgentId} kind="assistant_message" streaming={props.streaming}>{markdown}</SelectionTranslationScope>
-      ) : markdown}
-    </View>
-  );
-}
-
-function ThoughtRow(props: { rowKey: string; text: string; streaming: boolean; context: RowContext }) {
-  const [expanded, setExpanded] = useState(false);
-  const segmentation = useMemo(() => segmentReasoning(props.text), [props.text]);
-  if (!props.text.trim()) return null;
-  return (
-    <View testID="detail-conversation-thought">
-      <ReasoningCard
-        segmentation={segmentation}
-        streaming={props.streaming}
-        durationMs={null}
-        expanded={expanded}
-        onToggle={() => setExpanded((was) => !was)}
-        tokens={props.context.tokens}
-        compact={props.context.compact}
-        storeKey={`board-conversation:${props.context.agentId}:${props.rowKey}`}
-        copyText={reasoningText(segmentation)}
-      />
-    </View>
-  );
-}
-
-/** A tool call (or a compaction) as the chat's row: read by the same transformer and classifier the live timeline uses. */
-export function conversationToolView(item: AgentTimelineItem, streaming: boolean): ToolCallView | null {
-  const phase = streaming ? "streaming" : "complete";
-  const result = item.type === "tool_call" ? transformToolCall({ item, phase }) : item.type === "compaction" ? transformCompaction({ item }) : undefined;
-  if (result && result.items.length === 0) return null;
-  const claimed = result?.items[0];
-  const payload: ToolCallPayload | null = claimed && claimed.type === "plugin"
-    ? claimed.data as unknown as ToolCallPayload
-    : item.type === "tool_call"
-      // A call the plugin leaves to the host (an agent message it cannot read) still gets a plain row.
-      ? { name: item.name, status: item.status, detail: item.detail as unknown as Record<string, unknown>, callId: item.callId, error: item.error == null ? null : String(item.error) }
-      : null;
-  return payload ? classifyTool(payload) : null;
-}
-
-function ToolRow(props: { item: AgentTimelineItem; streaming: boolean; context: RowContext }) {
-  const view = useMemo(() => conversationToolView(props.item, props.streaming), [props.item, props.streaming]);
-  if (!view) return null;
-  return <View testID="detail-conversation-tool"><ToolCallout data={view} tokens={props.context.tokens} compact={props.context.compact} onRevealPath={props.context.onRevealPath} /></View>;
-}
-
-function PlanRow(props: { rowKey: string; items: ReadonlyArray<{ text: string; completed: boolean; id?: string; status?: string }>; context: RowContext }) {
-  const data = useMemo<TaskListData>(() => ({
-    id: `board-conversation:${props.rowKey}`,
-    phaseName: "",
-    tasks: props.items.map((task, index) => ({
-      id: task.id ?? String(index),
-      title: task.text,
-      phase: "",
-      status: (task.status === "in_progress" || task.status === "completed" || task.status === "pending" ? task.status : task.completed ? "completed" : "pending") as TaskStatus,
-    })),
-  }), [props.rowKey, props.items]);
-  if (data.tasks.length === 0) return null;
-  return <View testID="detail-conversation-plan"><TaskList data={data} tokens={props.context.tokens} compact={props.context.compact} /></View>;
 }
