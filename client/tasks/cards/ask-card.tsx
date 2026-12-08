@@ -11,7 +11,7 @@ import type { TasksLanguage } from "../i18n";
 import type { TaskTokens } from "./tokens";
 import { GrowingInput } from "../../components/growing-input";
 import { HoverBox } from "../../components/hover-box";
-import { dismissAsk, useAskDismissed } from "../actions/ask-dismissals";
+import { closeAsk, useAskDismissed } from "../actions/ask-dismissals";
 import { tipProps } from "./card-hints";
 
 const LETTERS = "ABCDE";
@@ -116,8 +116,8 @@ export function AskCard(props: { ask: Ask; agentId: string; tokens: TaskTokens; 
       </Text>
       {!props.compact && ask.source === "model" ? <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{zh ? "推测" : "inferred"}</Text> : null}
       {/* This fork: not needed any more: wave it away (until the agent asks something new). */}
-      <Pressable accessibilityRole="button" accessibilityLabel={zh ? "不再需要" : "Not needed"} {...tipProps(zh ? "不再需要：隐藏，直到代理再次询问" : "Not needed: hide it until the agent asks again")}
-        testID="ask-dismiss" onPress={() => dismissAsk(props.agentId, ask.at)} hitSlop={6} style={{ paddingTop: 2 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={zh ? "不再需要" : "Not needed"} {...tipProps(zh ? "已处理：标记完成" : "Handled (you answered in its chat): Done")}
+        testID="ask-dismiss" onPress={() => closeAsk(props.agentId, ask.at)} hitSlop={6} style={{ paddingTop: 2 }}>
         <Icon name="X" size={13} color={tokens.foregroundMuted} />
       </Pressable>
     </View>

@@ -1060,7 +1060,8 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
         onLayout={titleClip.onLayout}
         onTextLayout={titleClip.onTextLayout}
         testID="task-card-title"
-        {...hintProps(hint("title", () => shownTitle))}
+        // This fork: lean cards show the title as it is: no tip repeating it.
+        {...hintProps(leanCards() ? undefined : hint("title", () => shownTitle))}
       >
         {mark(shownTitle)}
       </Text>}
@@ -1310,7 +1311,7 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
   }
   const pillWrap = (inline: boolean) => (
     <View
-      style={inline ? { flexDirection: "row", flexWrap: "wrap", columnGap: 4, rowGap: 6, flexShrink: 1, minWidth: 0 } : { flexDirection: "row", flexWrap: "wrap", columnGap: 4, rowGap: 6, marginTop: m.rowGap }}
+      style={inline ? { flexDirection: "row", flexWrap: "wrap", columnGap: 4, rowGap: 6, flexShrink: 0, maxWidth: "100%" } : { flexDirection: "row", flexWrap: "wrap", columnGap: 4, rowGap: 6, marginTop: m.rowGap }}
       testID="task-card-pills"
     >
       {pills}
@@ -1428,11 +1429,13 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
   if (parentStop) hint("stop-options", () => strings.stopOptions);
   // On a request's divider the clock says it waits: the wait shows its length alone, the hover hint says the rest.
   const dividerWait = requestSection && !minimalSummary && timer?.tone === "warning";
+  const stackTimes = leanCards() && pills.length > 0 && !answerRow && !requestSection && !minimalSummary;
   const footerContent =
     timer || stopSlot || promptNote ? (
       <>
         {timer && !minimalSummary ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          // This fork: beside the pills, the start and the length stack, so the model and thinking keep their room.
+          <View style={stackTimes ? { flexDirection: "column", alignItems: "flex-end" } : { flexDirection: "row", alignItems: "center", gap: 10 }}>
             {started ? (
               <View
                 style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
@@ -1495,7 +1498,7 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
   if (inlinePills) pillRow = null;
   const footer =
     footerContent && !answerRow && !dividerFoot ? (
-      <View style={{ flexDirection: "row", alignItems: "center", gap: FOOT_GAP, minHeight: footHeight, marginTop: m.rowGap, zIndex: footerZ }} testID="task-card-footer">
+      <View style={{ flexDirection: "row", alignItems: "center", gap: FOOT_GAP, minHeight: footHeight, marginTop: m.rowGap, zIndex: footerZ, ...(inlinePills ? { flexWrap: "wrap" as const, rowGap: 6 } : null) }} testID="task-card-footer">
         {inlinePills ? pillWrap(true) : null}
         {inlinePills ? <View style={{ flexGrow: 1 }} /> : null}
         {footerContent}
