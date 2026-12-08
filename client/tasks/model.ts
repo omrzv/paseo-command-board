@@ -1,4 +1,5 @@
 import type { Ask } from "../../shared/asks";
+import type { ReviewFolds, ReviewTriage } from "./board/review-triage";
 import type { TaskAvailability } from "../../shared/task-availability";
 
 /**
@@ -323,6 +324,10 @@ export interface LaneModel {
   /** The first history list is pending; later pages never set this. */
   initialLoading?: boolean;
   loading: boolean;
+  /** This fork: To review as an inbox (`review-triage.ts`): how many cards each folded group holds. */
+  reviewFolds?: ReviewFolds;
+  /** This fork: each To review card's section and project stack, by card id. */
+  reviewTriage?: Record<string, ReviewTriage>;
 }
 
 export interface BoardCounts {

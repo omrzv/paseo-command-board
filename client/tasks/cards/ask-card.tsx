@@ -4,6 +4,7 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { askAnswerText, askComplete, type Ask, type AskKind, type AskPick } from "../../../shared/asks";
 import { withAlpha } from "../../components/theme-tokens";
 import { openLink } from "../../components/open-link";
+import { selectionColorProps } from "../../components/text-selection";
 import { flushAnswer, queueAnswer, undoAnswer, useAgentSend, usePendingAnswer } from "../actions/pending-answers";
 import { TaskText as Text, HOST_FONT as F } from "../typography";
 import type { TasksLanguage } from "../i18n";
@@ -136,7 +137,7 @@ export function AskCard(props: { ask: Ask; agentId: string; tokens: TaskTokens; 
   return (
     <View testID="ask-card" style={{ marginHorizontal: props.padH ?? 0, marginBottom: 8, padding: 10, gap: 10, borderRadius: 8, borderWidth: 1, borderColor: withAlpha(color, 0.45), backgroundColor: withAlpha(color, tokens.isDark ? 0.1 : 0.05) }}>
       {header}
-      {ask.context ? <Text selectable style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{ask.context}</Text> : null}
+      {ask.context ? <Text selectable {...selectionColorProps()} style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{ask.context}</Text> : null}
       {ask.decisions.map((decision, d) => (
         <View key={d} testID="ask-decision" style={{ gap: 6 }}>
           {single && decision.question === ask.ask ? null : <Text style={{ fontSize: F.sm, fontWeight: "600", color: tokens.foreground }}>{decision.question}</Text>}

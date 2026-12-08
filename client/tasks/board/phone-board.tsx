@@ -1,5 +1,7 @@
 import type { ReplyImage } from "../cards/detail-cards";
 import { useAgentReply } from "../actions/agent-reply";
+import { ReviewCell, ReviewFoldRow } from "./review-inbox";
+import { CatchUpButton } from "./catch-up";
 import { SHEET_DETAIL_CARD_INSET, SHEET_EDGE, sheetIconRowInset } from "../../ui/tokens/sheet";
 import { PreferenceSyncSlot } from "../../state/preference-sync-slot";
 import { selectionWithoutComposer } from "../../components/selection-actions";
@@ -1068,8 +1070,13 @@ const PhoneLane = memo(function PhoneLane(props: {
     [highlighted, stop, read, unread, unarchive, archive, expandedTodo, expandedSubtasks, fields, callbacks],
   );
   const renderItem = useCallback(
-    ({ item }: { item: TaskCard }) => <CardCell board={board} card={item} theme={theme} compact callbacks={callbacks} fresh={isFresh(item.id)} />,
-    [board, theme, callbacks, isFresh],
+    ({ item }: { item: TaskCard }) => (
+      // This fork: To review cards carry their inbox section and project headers.
+      <ReviewCell card={item} triage={lane.reviewTriage?.[item.id]} theme={theme} language={board.language} hostId={board.hostId}>
+        <CardCell board={board} card={item} theme={theme} compact callbacks={callbacks} fresh={isFresh(item.id)} />
+      </ReviewCell>
+    ),
+    [board, theme, callbacks, isFresh, lane.reviewTriage],
   );
   if (loadingCards) {
     return (
@@ -1178,12 +1185,14 @@ const PhoneLane = memo(function PhoneLane(props: {
           ) : null}
         </BoardEmptyState>
       }
+      ListHeaderComponent={lane.id === "review" && lane.cards.length > 0 ? <View style={{ flexDirection: "row", paddingBottom: 8 }}><CatchUpButton count={lane.cards.length} theme={theme} language={board.language} /></View> : null}
       ListFooterComponent={
         <View testID="phone-lane-footer">
           {!board.params.query.trim() && isHistoryLane(lane.id) && (lane.hasMore || lane.loading) ? (
             <LoadMoreRow shown={count} sortedLoadedOnly={sortsLoadedOnly(board.params.sort)} loading={lane.loading} onPress={board.tasks.loadMoreDone} theme={theme} strings={strings} large />
           ) : null}
           <LaneFilterHint board={board} lane={lane.id} count={board.hidden[lane.id]} theme={theme} />
+          <ReviewFoldRow folds={lane.reviewFolds} theme={theme} language={board.language} onToggle={board.toggleReviewFold} />
         </View>
       }
     />

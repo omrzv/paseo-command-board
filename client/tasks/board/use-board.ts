@@ -22,6 +22,7 @@ import { carriedSettings, useCarriedTasks } from "./carry";
 import { lingerBoard } from "./prefetch";
 import { cardFilterState, clearedParams, filterToCard } from "./filter-options";
 import { encodeSort, nameCompare, sortLaneCards } from "./sort";
+import { withReviewInbox, type ReviewFolds } from "./review-triage";
 import {
   boardClearCount,
   decodeBoardParams,
@@ -80,6 +81,8 @@ export interface BoardController {
   paseo: PaseoApi;
   /** Opens a workspace's tab in Paseo; undefined on hosts without navigation. */
   openWorkspace?: (workspaceId: string) => void;
+  /** This fork: opens or folds the To review inbox's updates or older cards. */
+  toggleReviewFold?(fold: "update" | "older"): void;
   /** The lanes after the filter bar and search. */
   lanes: Record<LaneId, LaneModel>;
   /** First messages still loading or not covered by this search. Other metadata is searched for every card. */
@@ -408,8 +411,12 @@ export function useBoard(
   const compareNames = useMemo(() => nameCompare(language), [language]);
   const sorted = useMemo(() => sortLaneCards(filtered, sort, Date.now(), compareNames), [filtered, sort, compareNames]);
   // A lane whose cards and paging held keeps its identity, so it skips its render when another lane changes.
-  const lanesRef = useRef(sorted);
-  const lanes = useMemo(() => keepSameLanes(lanesRef.current, sorted), [sorted]);
+  // This fork: To review as an inbox, its updates and older cards folded until opened.
+  const [reviewOpen, setReviewOpen] = useState<ReviewFolds["open"]>({ update: false, older: false });
+  const inbox = useMemo(() => withReviewInbox(sorted, sort !== null, Date.now(), reviewOpen), [sorted, sort, reviewOpen]);
+  const toggleReviewFold = useCallback((fold: "update" | "older") => setReviewOpen((was) => ({ ...was, [fold]: !was[fold] })), []);
+  const lanesRef = useRef(inbox);
+  const lanes = useMemo(() => keepSameLanes(lanesRef.current, inbox), [inbox]);
   lanesRef.current = lanes;
   // Kept while no lane's count changes, so the lanes skip their render as with `keepSameLanes`.
   const hiddenRef = useRef<Record<LaneId, number> | null>(null);
@@ -419,7 +426,8 @@ export function useBoard(
     () => (filters.hideSubtasks ? hiddenSubtaskCount(unfiltered, filtered, filters, search.messages, home) : 0),
     [unfiltered, filtered, filters, search.messages, home],
   );
-  const total = laneOrder.reduce((sum, id) => sum + lanes[id].cards.length, 0);
+  // This fork: the inbox's folded cards still count.
+  const total = laneOrder.reduce((sum, id) => sum + lanes[id].cards.length + (lanes[id].reviewFolds ? lanes[id].reviewFolds!.update + lanes[id].reviewFolds!.older - (lanes[id].reviewFolds!.open.update ? lanes[id].reviewFolds!.update : 0) - (lanes[id].reviewFolds!.open.older ? lanes[id].reviewFolds!.older : 0) : 0), 0);
   // Switching the archived lane rearranges the lanes as a filter does, twice when it turns on: at once, and when the list with archived agents lands.
   const archivedSettling = showArchived && lanes.archived.initialLoading === true && lanes.archived.cards.length === 0;
   // A filter is one press, and its cards move: a search would be slow to read if every keystroke slid them, and a new sort reorders every lane.
@@ -645,6 +653,7 @@ export function useBoard(
     paseo,
     openWorkspace: hasNavigation ? openWorkspace : undefined,
     lanes,
+    toggleReviewFold,
     searchStatus: search.status,
     searchHistoryLoading,
     searchCancelled,

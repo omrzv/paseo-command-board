@@ -8449,7 +8449,9 @@ describe("Tasks board, phone", () => {
     const titleControl = vi.spyOn(titleUpdates, "useTitleUpdateControl").mockReturnValue(control);
     const handle = (data as unknown as { __handle: { lanes: Record<string, { cards: TaskCard[] }>; byId: Map<string, TaskCard> } }).__handle;
     const saved = handle.lanes;
-    const first = { ...handle.byId.get("sample-done")!, id: "title-first", lane, location: { ...handle.byId.get("sample-done")!.location, branch: "search-match" } };
+    const base = { ...handle.byId.get("sample-done")!, id: "title-first", lane, location: { ...handle.byId.get("sample-done")!.location, branch: "search-match" } };
+    // This fork: To review folds cards three days older than the board's latest activity; the neighbour stays recent.
+    const first = lane === "review" ? { ...base, timing: { ...base.timing, updatedAt: "2026-10-27T00:00:00Z" } } : base;
     const target = { ...first, id: "title-target", title: "Old title" };
     const title = "A complete generated title that must finish before the card moves";
     const laneCards = () => cards().filter((card) => card.props.card.lane === lane);

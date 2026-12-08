@@ -21,6 +21,17 @@ so settings and turn history carry over.
   its own tab does, newest at the bottom, live, with earlier pages read as you scroll up, and the
   reply box docked under it (`client/tasks/cards/conversation.tsx`, `client/tasks/data/conversation.ts`).
   A provider subagent's is read through `tasks.subagent-conversation` (`server/subagent-conversation.ts`).
+- **Agents say what they need** (`server/asks.ts`, `shared/asks.ts`). Every interactive agent gets a
+  `board_needs_you` tool: a decision with options (and a recommendation), an action only you can take,
+  something to review, or "done". Without a call, the insight model reads the same from the last reply.
+  The details panel and the card show it as an answer card: one press on an option answers, with 6 s
+  to undo (`client/tasks/actions/pending-answers.ts`, `client/tasks/cards/ask-card.tsx`).
+- **To review as an inbox** (`client/tasks/board/review-triage.ts`, `review-inbox.tsx`): sections by
+  what you need to do (Decide, Do, Check), a project's cards stacked under one header, and updates
+  (nothing needed) and cards three days older than the board's latest activity folded at the bottom.
+  Review cards show the project's letter and one sentence, with the ask under it.
+- **Catch up** (`client/tasks/board/catch-up.tsx`): the inbox one card at a time, with Done, Next,
+  Back and Open chat (keys → ← D O Esc).
 - **Project colour.** Each card carries a stripe in its project's colour (the icon's colour, or
   Paseo's identity colour), and its project › workspace line is bold in that colour.
 

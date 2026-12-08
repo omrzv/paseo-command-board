@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { TasksTypography, HOST_FONT as F, HOST_LINE } from "../typography";
 import { usePaseo, type PluginScreenProps } from "@getpaseo/plugin/client";
@@ -17,6 +17,8 @@ import { carriedSettings } from "./carry";
 import { tasksSettingsOpener, useTasksEnabledStore, useTasksSettings } from "./enabled";
 import { boardIsCompact } from "./navigation";
 import { PhoneBoard } from "./phone-board";
+import { CatchUp } from "./catch-up";
+import { AgentSendContext } from "../actions/pending-answers";
 import { BOARD_STRINGS } from "./strings";
 import { useBoard, type BoardLayoutHandlers } from "./use-board";
 import { TaskQuestionDialog } from "../cards/question-dialog";
@@ -91,14 +93,21 @@ function BoardContent(props: PluginScreenProps) {
   const board = useBoard(props, rootRef, handlers, compact);
   const Layout = compact ? PhoneBoard : DesktopBoard;
   const layout = useMemo(() => <Layout screen={props} board={board} rootRef={rootRef} handlers={handlers} />, [Layout, props, board]);
+  // This fork: how answer cards reach an agent, as typing in its tab does (joining a running turn).
+  const paseo = board.paseo;
+  const send = useCallback(async (agentId: string, text: string) => { await paseo.agents.ref(agentId).send(text, { activeTurnBehavior: "steer" }); }, [paseo]);
   return (
     <TasksTypography theme={props.theme}>
       <View {...pluginRoot} style={{ flex: 1, backgroundColor: props.theme.colors.surface0 }}>
         <SearchCoverageProvider cancelled={board.searchCancelled} setCancelled={board.setSearchCancelled} cancelText={board.strings.cancelSearch} resumeText={board.strings.resumeSearch} stoppedText={board.strings.searchStopped} status={board.searchStatus} historyLoading={board.searchHistoryLoading} historyError={board.tasks.historyError} retryHistory={board.tasks.clearHistoryError} historyLoadingText={board.strings.historyLoading} historyFailedText={board.strings.historyFailed} query={board.params.query} strings={board.fullConversationSearch ? board.strings.conversationSearchCoverage : board.strings.searchCoverage} fullConversation={board.fullConversationSearch} onFullConversationChange={board.setFullConversationSearch} fullConversationLabel={board.strings.fullConversationSearch} fullConversationShortLabel={board.strings.fullConversationShort} fullConversationHint={board.strings.fullConversationHint(board.fullConversationSearch)}>
+          <AgentSendContext.Provider value={send}>
           <MenuBoundsContext.Provider value={rootRef}>
             {layout}
+            {/* This fork: the To review inbox dealt one card at a time. */}
+            <CatchUp board={board} theme={props.theme} compact={compact} />
             <TaskQuestionDialog store={board.questionDialog} paseo={board.paseo} cardById={board.cardById} submit={board.submitQuestions} compact={compact} onOpen={board.callbacks.onOpen} theme={props.theme} language={board.language} />
           </MenuBoundsContext.Provider>
+          </AgentSendContext.Provider>
         </SearchCoverageProvider>
       </View>
     </TasksTypography>
