@@ -916,8 +916,9 @@ function pastedImages(event: { clipboardData?: { items?: ArrayLike<{ kind: strin
  * The reply to the agent: a labelled, outlined box. Enter (or the button)
  * sends, Shift+Enter breaks the line; on web, Ctrl/Cmd+V pastes images as in
  * the agent's own tab. `docked` is the sidebar's: pinned under the messages.
+ * This fork: exported for the Assistant's panel, which names it with `label`.
  */
-function ReplyBox(props: { onReply(text: string, images: ReplyImage[]): Promise<void>; tokens: TaskTokens; language: TasksLanguage; running: boolean; docked?: boolean; /** The agent the draft is kept for. */ draftKey: string; /** A short screen: one line until used. */ shortScreen?: boolean }) {
+export function ReplyBox(props: { onReply(text: string, images: ReplyImage[]): Promise<void>; tokens: TaskTokens; language: TasksLanguage; running: boolean; docked?: boolean; /** The agent the draft is kept for. */ draftKey: string; /** A short screen: one line until used. */ shortScreen?: boolean; label?: string; placeholder?: string }) {
   const { tokens } = props;
   const zh = props.language === "zh";
   const toast = useToast();
@@ -981,7 +982,7 @@ function ReplyBox(props: { onReply(text: string, images: ReplyImage[]): Promise<
     <View testID="detail-reply" style={{ marginTop: props.docked ? 0 : 10, marginHorizontal: props.docked ? 10 : 6, marginBottom: props.docked ? (props.shortScreen ? 6 : 8) : 0, padding: props.shortScreen ? 6 : 8, gap: props.shortScreen ? 4 : 6, borderRadius: 12, borderWidth: focused ? 2 : 1.5, borderColor: focused ? tokens.accent : withAlpha(tokens.accent, 0.6), backgroundColor: tint }}>
       {slim ? null : <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <Icon name="Reply" size={14} color={tokens.accentText} />
-        <Text style={{ flex: 1, fontSize: F.sm, fontWeight: "700", color: tokens.accentText }}>{zh ? "回复 agent" : "Reply to the agent"}</Text>
+        <Text style={{ flex: 1, fontSize: F.sm, fontWeight: "700", color: tokens.accentText }}>{props.label ?? (zh ? "回复 agent" : "Reply to the agent")}</Text>
         <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{props.running ? (zh ? "加入当前轮次" : "joins the running turn") : Platform.OS === "web" ? (zh ? "Enter 发送 · 可粘贴图片" : "Enter sends · paste images") : ""}</Text>
       </View>}
       {images.length > 0 ? (
@@ -1007,7 +1008,7 @@ function ReplyBox(props: { onReply(text: string, images: ReplyImage[]): Promise<
           multiline
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
-          placeholder={zh ? "写下你的回复…" : "Write your reply…"}
+          placeholder={props.placeholder ?? (zh ? "写下你的回复…" : "Write your reply…")}
           placeholderTextColor={tokens.foregroundMuted}
           onContentSizeChange={(event) => setHeight(Math.min(200, Math.max(44, Math.ceil(event.nativeEvent.contentSize.height))))}
           onKeyPress={Platform.OS === "web" ? (event) => {

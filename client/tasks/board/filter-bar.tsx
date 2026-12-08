@@ -34,7 +34,7 @@ import { SETTINGS_STRINGS } from "../../i18n/settings-page-strings";
 import { useTasksLanguage } from "../i18n";
 import { TASK_TOOLBAR_METRICS } from "../toolbar-metrics";
 import { LANES } from "./navigation";
-import { OverseerButton } from "./overseer-button";
+import { AssistantButton } from "./assistant-panel";
 
 export type FilterMenu = "project" | "workspace" | "agent" | "label" | "sort" | "laneWidth" | `chips:${ChipGroupKind}`;
 
@@ -309,8 +309,8 @@ function DesktopToolbarView(props: {
         </>
       ) : null}
       </>}
-      {/* This fork: the Overseer, one press from anywhere on the board. */}
-      <OverseerButton theme={theme} size={roundButtonSize(scale)} iconSize={roundIconSize(scale)} />
+      {/* This fork: the Assistant (the Overseer agent), one press from anywhere on the board. */}
+      <AssistantButton theme={theme} size={roundButtonSize(scale)} iconSize={roundIconSize(scale)} />
       <MoreActions board={board} theme={theme} items={moreItems} updateAvailable={updateAvailable && !!openSettings} />
       {!compactActions && props.sidebar ? <SidebarSwitch open={props.sidebar.open} sheet={!!props.sidebar.sheet} onToggle={props.sidebar.onToggle} theme={theme} label={props.sidebar.open ? strings.sidebar.hide : strings.sidebar.show} /> : null}
       </View>

@@ -9,8 +9,8 @@ import type { TaskTokens } from "./tokens";
 import { tipProps } from "./card-hints";
 
 /**
- * This fork: the marks at the end of a card's title row: "Overseer" on the
- * Overseer's card, so it is easy to find, and a clock while something is
+ * This fork: the marks at the end of a card's title row: "Assistant" on the
+ * Assistant's (Overseer's) card, so it is easy to find, and a clock while something is
  * scheduled for the agent (a check-back or a reminder).
  */
 export function CardBoardMarks(props: { agentId: string; tokens: TaskTokens }) {
@@ -24,10 +24,10 @@ export function CardBoardMarks(props: { agentId: string; tokens: TaskTokens }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0, marginTop: 1 }} testID="task-card-board-marks">
       {overseer ? (
-        <View {...tipProps("The Overseer: ask it about anything on the board")} testID="task-card-overseer"
+        <View {...tipProps("Your Assistant: open it with the toolbar's Assistant button or `")} testID="task-card-overseer"
           style={{ flexDirection: "row", alignItems: "center", gap: 3, height, paddingHorizontal: 5, borderRadius: 4, backgroundColor: withAlpha(tokens.accent, tokens.isDark ? 0.24 : 0.14) }}>
-          <Icon name="Eye" size={11} color={tokens.accentText} />
-          <Text numberOfLines={1} style={{ fontSize: F.sm, lineHeight: HOST_LINE.sm, fontWeight: "600", color: tokens.accentText }}>Overseer</Text>
+          <Icon name="Sparkles" size={11} color={tokens.accentText} />
+          <Text numberOfLines={1} style={{ fontSize: F.sm, lineHeight: HOST_LINE.sm, fontWeight: "600", color: tokens.accentText }}>Assistant</Text>
         </View>
       ) : null}
       {checkbacks.length ? (

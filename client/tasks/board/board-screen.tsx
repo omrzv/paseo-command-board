@@ -18,6 +18,7 @@ import { tasksSettingsOpener, useTasksEnabledStore, useTasksSettings } from "./e
 import { boardIsCompact } from "./navigation";
 import { PhoneBoard } from "./phone-board";
 import { CatchUp } from "./catch-up";
+import { PhoneAssistant } from "./assistant-panel";
 import { AgentSendContext } from "../actions/pending-answers";
 import { BOARD_STRINGS } from "./strings";
 import { useBoard, type BoardLayoutHandlers } from "./use-board";
@@ -105,6 +106,8 @@ function BoardContent(props: PluginScreenProps) {
             {layout}
             {/* This fork: the To review inbox dealt one card at a time. */}
             <CatchUp board={board} theme={props.theme} compact={compact} />
+            {/* This fork: the Assistant from every lane on a phone (the desktop docks it in `DesktopBoard`). */}
+            {compact ? <PhoneAssistant board={board} theme={props.theme} /> : null}
             <TaskQuestionDialog store={board.questionDialog} paseo={board.paseo} cardById={board.cardById} submit={board.submitQuestions} compact={compact} onOpen={board.callbacks.onOpen} theme={props.theme} language={board.language} />
           </MenuBoundsContext.Provider>
           </AgentSendContext.Provider>
