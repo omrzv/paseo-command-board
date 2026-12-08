@@ -6,7 +6,7 @@ import { DICTATION_MAX_SECONDS, dictationTranscribeRpc } from "../../../shared/d
 import { withAlpha } from "../../components/theme-tokens";
 import { TaskText as Text, HOST_FONT as F } from "../typography";
 import { tipProps } from "./card-hints";
-import { DICTATION_RATE, bytesToBase64, concatSamples, dictationStep, downsample, encodePcm16, recordingClock, type DictationState } from "./dictation";
+import { DICTATION_RATE, bytesToBase64, concatSamples, dictationStep, downsample, encodePcm16, insertAtCaret, recordingClock, type DictationState } from "./dictation";
 import type { TaskTokens } from "./tokens";
 
 /**
@@ -212,4 +212,18 @@ export function DictateButton(props: { dictation: Dictation; tokens: TaskTokens;
       </Text>
     </Pressable>
   );
+}
+
+/**
+ * This fork: the Dictate button for any answer box (an ask, a question pop-up, Slack), after its Send. The words go
+ * at the end of what is there.
+ */
+export function DictateInline(props: { value: string; onChange(text: string): void; tokens: TaskTokens; zh: boolean; height?: number; disabled?: boolean }) {
+  const value = useRef(props.value);
+  value.current = props.value;
+  const onChange = useRef(props.onChange);
+  onChange.current = props.onChange;
+  const dictation = useDictation({ zh: props.zh, onText: (text) => onChange.current(insertAtCaret(value.current, null, text).text) });
+  if (!dictation.supported) return null;
+  return <DictateButton dictation={dictation} tokens={props.tokens} zh={props.zh} height={props.height ?? 34} disabled={props.disabled} />;
 }

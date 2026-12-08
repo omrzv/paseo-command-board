@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, TextInput, View, type TextStyle } from "react-native";
 import { GrowingInput } from "../../components/growing-input";
+import { DictateInline } from "../cards/dictate-button";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
@@ -279,6 +280,7 @@ export function SlackReply(props: { item: SlackReplyTarget; tokens: TaskTokens; 
           style={{ height: 30, paddingHorizontal: 10, borderRadius: 6, alignItems: "center", justifyContent: "center", backgroundColor: props.tint, opacity: busy || !text.trim() ? 0.5 : 1 }}>
           <Text style={{ fontSize: F.sm, fontWeight: "600", color: "#ffffff" }}>{busy ? "Sending…" : "Send"}</Text>
         </Pressable>
+        <DictateInline value={text} onChange={setText} tokens={tokens} zh={false} height={30} disabled={busy} />
       </View>
       <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: broadcast }} accessibilityLabel={broadcastLabel} onPress={() => setBroadcast((was) => !was)} testID="slack-reply-broadcast"
         style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start" }}>
