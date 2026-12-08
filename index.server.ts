@@ -47,6 +47,7 @@ import { registerTeamServer } from "./server/team";
 import { createStopMarks, readMarksPath, reviewMarksPath } from "./server/tasks/stop-marks";
 import { createCheckbackStore, createPaseoKeeper, registerCheckbacksServer } from "./server/checkbacks";
 import { createOverseer, registerOverseerServer } from "./server/overseer";
+import { registerAssistantHealth } from "./server/assistant-health";
 import { overseerTools } from "./server/overseer-tools";
 import { registerBoardTools } from "./server/board-tools";
 import { createAssistantSlack } from "./server/assistant-slack";
@@ -280,6 +281,8 @@ export default function contribute(server: PluginServerContext) {
   const stopCheckbacks = registerCheckbacksServer(server, { store: checkbacks, reads, reviews, keeper });
   const overseer = createOverseer();
   registerOverseerServer(server, overseer, keeper);
+  // This fork: the Assistant panel warns when Paseo's tools are off for agents (no board_* tools), and restarts it.
+  registerAssistantHealth(server, overseer);
   // This fork: the Overseer is the Assistant: its personal tools, its outbox (drafts the person sends from the board) and its pre-approved tools.
   const assistantSlack = createAssistantSlack();
   const outbox = createOutbox({ slack: assistantSlack });
