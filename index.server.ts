@@ -40,6 +40,8 @@ import { createAskStore, needsYouTool, registerAsksServer } from "./server/asks"
 import { registerSlackServer } from "./server/slack";
 import { createTodoStore, registerTodosServer } from "./server/todos";
 import { registerReplyImagesServer } from "./server/reply-images";
+// This fork: the reply box's dictate button, transcribed with Paseo's local speech model.
+import { registerDictationServer } from "./server/dictation";
 import { registerSubagentConversationServer } from "./server/subagent-conversation";
 import { createKeyStore, registerKeysServer } from "./server/keys";
 import { createCalendar, registerCalendarServer } from "./server/calendar";
@@ -272,6 +274,7 @@ export default function contribute(server: PluginServerContext) {
   const todoStore = createTodoStore();
   registerTodosServer(server, todoStore);
   registerReplyImagesServer(server);
+  registerDictationServer(server);
   // This fork: a provider subagent's whole conversation for the details panel.
   registerSubagentConversationServer(server);
   const keyStore = createKeyStore();
