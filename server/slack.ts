@@ -524,11 +524,13 @@ export function createSlackInbox(options: {
         .sort((left, right) => right.at - left.at);
     },
     reply,
-    async setState(id: string, next: SlackItem["state"]): Promise<boolean> {
+    async setState(id: string, next: SlackItem["state"], sentTo?: string): Promise<boolean> {
       const current = await load();
       const item = current.items.find((entry) => entry.id === id);
       if (!item) return false;
       item.state = next;
+      // This fork: sent on to an agent from the board; the card names it.
+      if (sentTo) item.sentTo = sentTo;
       await persist();
       return true;
     },
@@ -552,7 +554,7 @@ export function registerSlackServer(server: PluginServerContext, inbox = createS
   server.handle(slackStatusRpc, async () => ({ status: await inbox.status() }));
   server.handle(slackInboxRpc, async () => ({ items: await inbox.inbox(), status: await inbox.status() }));
   server.handle(slackReplyRpc, ({ id, text, broadcast, threadTs }) => inbox.reply(id, text, broadcast === true, threadTs));
-  server.handle(slackSetStateRpc, async ({ id, state }) => ({ ok: await inbox.setState(id, state) }));
+  server.handle(slackSetStateRpc, async ({ id, state, sentTo }) => ({ ok: await inbox.setState(id, state, sentTo) }));
   server.handle(slackScanRpc, async () => {
     void inbox.scan();
     return { status: await inbox.status() };
