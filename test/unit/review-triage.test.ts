@@ -105,3 +105,13 @@ describe("still working, and × out of view (this fork)", () => {
     resetReviewHiddenForTests();
   });
 });
+
+describe("subagents have no card of their own (this fork)", () => {
+  it("drops provider subagent cards from the lanes", async () => {
+    const { withoutSubagentCards } = await import("../../client/tasks/board/without-card");
+    const lanes = Object.fromEntries(LANE_ORDER.map((id) => [id, { id, cards: [], hasMore: false, loading: false }])) as unknown as Record<(typeof LANE_ORDER)[number], LaneModel>;
+    lanes.running = { ...lanes.running, cards: [card("parent", null, "p"), { ...card("sub", null, "p"), subagent: { subtitle: "", type: "x" } } as unknown as TaskCard] };
+    expect(withoutSubagentCards(lanes).running.cards.map((c) => c.id)).toEqual(["parent"]);
+    expect(withoutSubagentCards(lanes).review).toBe(lanes.review);
+  });
+});
