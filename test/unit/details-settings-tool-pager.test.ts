@@ -13,9 +13,14 @@ vi.mock("react-native", async () => {
   };
 });
 vi.mock("../../client/ui/hover-preview", () => ({ usePreviewPanel: () => ({ maximized: true }) }));
-vi.mock("../../client/ui/toolbar-button", () => ({ ToolbarButton: () => null }));
+vi.mock("../../client/ui/toolbar-button", async () => {
+  const React = await import("react");
+  return { ToolbarButton: () => null, ToolbarNumber: () => null,
+    ToolbarGapContext: React.createContext<number | null>(null), ToolbarMetricsContext: React.createContext({ button: 24, icon: 14 }),
+    ToolbarPagerContext: React.createContext<(() => () => void) | null>(null) };
+});
 vi.mock("../../client/components/selection", () => ({ unselectable: {} }));
-vi.mock("../../client/web", () => ({ bindPreviewPaging: paging.bind }));
+vi.mock("../../client/web", () => ({ bindPreviewPaging: paging.bind, pinTooltipLayer: () => () => {} }));
 
 await import("./helpers/quiet-renderer");
 const { default: TestRenderer, act } = await import("react-test-renderer");

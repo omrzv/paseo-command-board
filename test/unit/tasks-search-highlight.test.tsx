@@ -1,11 +1,13 @@
+vi.mock("../../client/state/home-directory", () => ({ useHomeDirectory: () => "/Users/scheduler" }));
 import React from "react";
 import TestRenderer, { act, type ReactTestInstance } from "react-test-renderer";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "./helpers/quiet-renderer";
 vi.mock("react-native", () => import("./helpers/rn-mock"));
-vi.mock("@getpaseo/plugin/client", () => ({ useRpc: () => vi.fn() }));
+const paseo = vi.hoisted(() => ({}));
+vi.mock("@getpaseo/plugin/client", () => ({ useRpc: () => vi.fn(), usePaseo: () => paseo }));
 const iconCalls = vi.hoisted(() => [] as Array<{ icon?: unknown }>);
-vi.mock("@getpaseo/plugin/client/react-native", async () => {
+vi.mock("@getpaseo/plugin/client/ui", async () => {
   const rn = await import("./helpers/rn-mock");
   return { Icon: (props: { icon?: unknown }) => { iconCalls.push(props); return null; }, ScrollView: rn.ScrollView, copyText: vi.fn(), useToast: () => ({ show() {}, error() {} }) };
 });
@@ -22,6 +24,7 @@ vi.mock("../../client/components/markdown/markdown-view", () => ({
 import { TaskCardView, sameCardProps, type TaskCardViewProps } from "../../client/tasks/cards/task-card";
 import { TaskDetailCards } from "../../client/tasks/cards/detail-cards";
 import { highlightText } from "../../client/tasks/cards/search-highlight";
+import * as web from "../../client/web";
 import { resetSectionChoices, setSectionClosed } from "../../client/tasks/cards/detail-collapse";
 import { CARD_PRESETS } from "../../shared/tasks-settings";
 import { BOARD_STRINGS } from "../../client/tasks/board/strings";
@@ -89,6 +92,7 @@ afterEach(async () => {
   tree = undefined;
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   resetSectionChoices();
   iconCalls.length = 0;
   pointer.touch = true;
@@ -132,13 +136,26 @@ describe("card search rendering", () => {
     const root = await mount(
       <TaskCardView
         {...props}
-        card={{ ...card, location: { ...card.location, cwd: "/work/App" } }}
+        card={{ ...card, autoReadTimeline: true, location: { ...card.location, cwd: "/work/App" } }}
         searchQuery="sche"
         searchPrompt={{ state }}
       />,
     );
     expect(text(host(root, "task-search-prompt-note"))).toBe(state === "error" ? "首条消息无法读取" : "首条消息载入中");
     expect(root.findAll((node) => typeof node.type === "string" && node.props.testID === "task-search-summary")).toHaveLength(0);
+  });
+  it("shows an ineligible idle card as unavailable and omits retry", async () => {
+    const cold = { ...card, autoReadTimeline: false, closed: false };
+    const retry = vi.fn();
+    const root = await mount(<TaskCardView {...props} card={cold} searchQuery="sche" searchPrompt={{ state: "idle" }} onSearchPromptRetry={retry} />);
+    expect(text(host(root, "task-search-prompt-note"))).toBe("首条消息无法读取");
+    await act(async () => tree!.update(<TaskCardView {...props} card={cold} searchQuery="sche" searchPrompt={{ state: "error" }} onSearchPromptRetry={retry} />));
+    await act(async () => host(root, "task-search-summary-trigger").props.onPress({ stopPropagation() {} }));
+    expect(text(host(root, "task-search-expanded"))).not.toContain("重试");
+  });
+  it("shows loading on a cold card while its details read the prompt", async () => {
+    const root = await mount(<TaskCardView {...props} card={{ ...card, autoReadTimeline: false }} searchQuery="sche" searchPrompt={{ state: "loading" }} searchPromptUnavailable />);
+    expect(text(host(root, "task-search-prompt-note"))).toBe("首条消息载入中");
   });
   it("highlights visible text and only summarizes hidden fields, then expands all on touch", async () => {
     const root = await mount(<TaskCardView {...props} searchQuery="sche" searchPrompt={{ state: "ready", text: "查看 Schedule 推送" }} />);
@@ -180,20 +197,20 @@ describe("card search rendering", () => {
       />,
     );
     expect(text(host(root, "task-search-summary-trigger"))).toContain("路径");
-    expect(text(host(root, "task-search-summary-trigger"))).toContain("scheduler");
+    expect(text(host(root, "task-search-summary-trigger"))).toContain("~/work/App");
   });
 
   it("folds a long visible path around its match instead of losing the match to the trailing ellipsis", async () => {
     const root = await mount(
       <TaskCardView
         {...props}
-        card={{ ...card, location: { ...card.location, cwd: "/workspace/rrd/one/two/duo-r12-sched/ios/App" } }}
+        card={{ ...card, location: { ...card.location, cwd: "/workspace/org/one/two/app-r12-sched/ios/App" } }}
         fields={{ ...props.fields, path: true }}
         searchQuery="sche"
       />,
     );
     expect(text(host(root, "pill-path"))).toContain("/…/");
-    expect(text(host(root, "pill-path"))).toContain("duo-r12-sched/ios/App");
+    expect(text(host(root, "pill-path"))).toContain("app-r12-sched/ios/App");
     expect(root.findAll((node) => typeof node.type === "string" && node.props.testID === "task-search-summary")).toHaveLength(0);
   });
 
@@ -236,18 +253,77 @@ describe("card search rendering", () => {
       vi.advanceTimersByTime(1);
     });
     expect(host(root, "task-search-popover").props.accessibilityLabel).toBe("搜索命中");
-    expect(host(root, "task-search-popover-layer").props.style).toMatchObject({ left: "50%", marginLeft: -168, width: 336 });
+    expect(host(root, "task-search-popover-arrow").props.style).toMatchObject({ top: -6, borderTopWidth: 1, borderLeftWidth: 1, backgroundColor: theme.colors.surface1 });
+    expect(text(host(root, "task-search-popover-header"))).toContain("处命中scheEsc");
+    const content = host(root, "task-search-popover-content");
+    const layout = JSON.stringify(tree!.toJSON());
+    expect(layout.indexOf('"task-search-popover-header"')).toBeLessThan(layout.indexOf('"task-search-popover-content"'));
+    expect(layout.indexOf('"task-search-popover-content"')).toBeLessThan(layout.indexOf('"task-search-popover-footer"'));
+    expect(content.findAll((node) => node.props.testID === "task-search-popover-header" || node.props.testID === "task-search-popover-footer")).toHaveLength(0);
+    const rows = content.findAll((node) => typeof node.type === "string" && node.props.role === "listitem");
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((row) => row.props.style.outlineWidth === undefined)).toBe(true);
+    expect(host(root, "task-search-popover-layer").props.style).toMatchObject({ left: 0, width: "100%" });
     await act(async () => summary.props.onHoverOut());
     await act(async () => {
       vi.advanceTimersByTime(150);
     });
+    expect(host(root, "task-search-popover-layer").props.pointerEvents).toBe("none");
+    await act(async () => { vi.advanceTimersByTime(139); });
+    expect(host(root, "task-search-popover")).toBeTruthy();
+    await act(async () => { vi.advanceTimersByTime(1); });
     expect(root.findAll((node) => typeof node.type === "string" && node.props.testID === "task-search-popover")).toHaveLength(0);
+  });
+  it("hides the host focus outline on web search result rows", async () => {
+    vi.stubGlobal("__rnMockOS", "web");
+    pointer.touch = false;
+    const root = await mount(<TaskCardView {...props} searchQuery="sche" />);
+    await act(async () => host(root, "task-search-summary-trigger").props.onPress({ stopPropagation() {} }));
+    const rows = host(root, "task-search-popover-content").findAll((node) => typeof node.type === "string" && node.props.role === "listitem");
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((row) => row.props.tabIndex === -1 && row.props.style.outlineStyle === "none")).toBe(true);
+  });
+  it("moves the arrow to the bottom when the web layer flips above the card", async () => {
+    vi.stubGlobal("__rnMockOS", "web");
+    pointer.touch = false;
+    vi.spyOn(web, "openToolbarDetailsLayer").mockImplementation((_panel, _anchor, _side, _bounds, onPlacement) => {
+      onPlacement?.("above");
+      return () => {};
+    });
+    const root = await mount(<TaskCardView {...props} searchQuery="sche" />);
+    await act(async () => host(root, "task-search-summary-trigger").props.onPress({ stopPropagation() {} }));
+    // Its two outer sides, half a point like the panel's edge: on web an inset shadow toward them.
+    expect(host(root, "task-search-popover-arrow").props.style).toMatchObject({ bottom: -6, boxShadow: expect.stringMatching(/^inset -0\.5px -0\.5px 0px 0px /) });
+    expect(host(root, "task-search-popover-layer").props.style).toMatchObject({ paddingTop: 0, paddingBottom: 8 });
+  });
+  it("keeps the popover mounted when reopened during its exit", async () => {
+    vi.useFakeTimers();
+    pointer.touch = false;
+    const root = await mount(<TaskCardView {...props} searchQuery="sche" />);
+    const trigger = host(root, "task-search-summary-trigger");
+    const press = () => trigger.props.onPress({ stopPropagation() {} });
+    await act(async () => press());
+    await act(async () => press());
+    await act(async () => { vi.advanceTimersByTime(70); });
+    await act(async () => press());
+    await act(async () => { vi.advanceTimersByTime(140); });
+    expect(host(root, "task-search-popover-layer").props.pointerEvents).toBe("auto");
   });
   it("uses exact light/dark colors and preserves blue only for branch hits", () => {
     const light = highlightText("Schedule", "sche", false) as React.ReactElement[];
     const dark = highlightText("Schedule", "sche", true, true) as React.ReactElement[];
     expect(light[0]!.props).toMatchObject({ style: { backgroundColor: "#FBE7A1", color: "#1D1E21", borderRadius: 2 } });
     expect(dark[0]!.props).toMatchObject({ style: { backgroundColor: "#5A4A17", color: "#B6D7FF" } });
+  });
+  it("draws the card search summary divider at 0.5 pt on native and web", async () => {
+    const flat = (style: unknown) => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
+    const nativeRoot = await mount(<TaskCardView {...props} searchQuery="sche" />);
+    expect(flat(host(nativeRoot, "task-search-summary").props.style)).toMatchObject({ borderTopWidth: 0.5, borderTopColor: theme.colors.border });
+    await act(async () => tree!.unmount());
+    tree = undefined;
+    vi.stubGlobal("__rnMockOS", "web");
+    const webRoot = await mount(<TaskCardView {...props} searchQuery="sche" />);
+    expect(flat(host(webRoot, "task-search-summary").props.style)).toMatchObject({ borderWidth: 0, boxShadow: `inset 0 0.5px 0 0 ${theme.colors.border}` });
   });
 });
 

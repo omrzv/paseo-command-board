@@ -68,7 +68,7 @@ describe("keys", () => {
   it("tests a key against its service and records the result", async () => {
     const { store, calls } = await setup();
     const good = await store.save({ name: "GH", envVar: "GITHUB_TOKEN", value: "ghp_good_token_value_123" });
-    const bad = await store.save({ name: "Slack", envVar: "SLACK_TOKEN", value: "xoxp-bad-token-value-1" });
+    const bad = await store.save({ name: "Slack", envVar: "SLACK_TOKEN", value: "xoxp-bad-token-value-1" }); // privacy:allow (made-up token)
     expect((await store.test(good.id)).test).toMatchObject({ ok: true, detail: "Works · omrzv" });
     expect((await store.test(bad.id)).test).toMatchObject({ ok: false, detail: "invalid_auth" });
     expect(calls).toEqual(["https://api.github.com/user", "https://slack.com/api/auth.test"]);
@@ -78,7 +78,7 @@ describe("keys", () => {
   it("finds secret-looking names in .env files and imports the picked ones", async () => {
     const { dir, store, secrets } = await setup();
     await mkdir(join(dir, "proj", "node_modules", "dep"), { recursive: true });
-    await writeFile(join(dir, "proj", ".env"), 'ANTHROPIC_API_KEY="sk-ant-api03-xyz"\nPORT=3000\nexport GH_TOKEN=ghp_abc # comment\nEMPTY_SECRET=\n');
+    await writeFile(join(dir, "proj", ".env"), 'ANTHROPIC_API_KEY="sk-ant-api03-xyz"\nPORT=3000\nexport GH_TOKEN=ghp_abc # comment\nEMPTY_SECRET=\n'); // privacy:allow (made-up keys)
     await writeFile(join(dir, "proj", ".env.example"), "OPENAI_API_KEY=changeme\n");
     await writeFile(join(dir, "proj", "node_modules", "dep", ".env"), "NPM_TOKEN=x\n");
     const found = await store.scan();

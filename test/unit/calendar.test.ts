@@ -22,7 +22,7 @@ END:VTIMEZONE`;
 const ICS = `BEGIN:VCALENDAR
 PRODID:-//Google Inc//Google Calendar 70.9054//EN
 VERSION:2.0
-X-WR-CALNAME:omer@hero.ai
+X-WR-CALNAME:omer@example.com
 ${TZ}
 BEGIN:VEVENT
 DTSTART;TZID=Asia/Jerusalem:20261001T100000
@@ -31,9 +31,9 @@ RRULE:FREQ=WEEKLY;BYDAY=TH
 EXDATE;TZID=Asia/Jerusalem:20261112T100000
 UID:weekly-1
 SUMMARY:1:1 Dana
-ORGANIZER;CN=Omer:mailto:omer@hero.ai
-ATTENDEE;CN=Dana Levi;PARTSTAT=ACCEPTED:mailto:dana@hero.ai
-ATTENDEE;CN=Omer;PARTSTAT=ACCEPTED:mailto:omer@hero.ai
+ORGANIZER;CN=Omer:mailto:omer@example.com
+ATTENDEE;CN=Dana Levi;PARTSTAT=ACCEPTED:mailto:dana@example.com
+ATTENDEE;CN=Omer;PARTSTAT=ACCEPTED:mailto:omer@example.com
 X-GOOGLE-CONFERENCE:https://meet.google.com/abc-defg-hij
 DESCRIPTION:Agenda<br>- survey&nbsp;results
 END:VEVENT
@@ -49,7 +49,7 @@ DTSTART:20261105T120000Z
 DTEND:20261105T130000Z
 UID:declined-1
 SUMMARY:All hands
-ATTENDEE;CN=Omer;PARTSTAT=DECLINED:mailto:omer@hero.ai
+ATTENDEE;CN=Omer;PARTSTAT=DECLINED:mailto:omer@example.com
 END:VEVENT
 BEGIN:VEVENT
 DTSTART;VALUE=DATE:20261105
@@ -65,12 +65,12 @@ const at = (iso: string) => Date.parse(iso);
 describe("calendar", () => {
   it("expands recurring meetings in their time zone, with moved and cancelled ones, and leaves out declined", () => {
     const thursday = meetingsBetween(ICS, at("2026-11-04T22:00:00Z"), at("2026-11-05T22:00:00Z"));
-    expect(thursday.name).toBe("omer@hero.ai");
+    expect(thursday.name).toBe("omer@example.com");
     expect(thursday.meetings.map((meeting) => meeting.title)).toEqual(["Conference", "1:1 Dana"]);
     const dana = thursday.meetings[1]!;
     expect(new Date(dana.start).toISOString()).toBe("2026-11-05T08:00:00.000Z");
     expect(dana.joinUrl).toBe("https://meet.google.com/abc-defg-hij");
-    expect(dana.attendees).toEqual([{ name: "Dana Levi", email: "dana@hero.ai", status: "accepted" }]);
+    expect(dana.attendees).toEqual([{ name: "Dana Levi", email: "dana@example.com", status: "accepted" }]);
     expect(dana.myStatus).toBe("accepted");
     expect(dana.description).toBe("Agenda\n- survey results");
     expect(thursday.meetings[0]).toMatchObject({ allDay: true, joinUrl: "https://us02web.zoom.us/j/123456789?pwd=x" });
@@ -104,7 +104,7 @@ describe("calendar", () => {
     expect(saved[0]).toMatchObject({ envVar: "GOOGLE_CALENDAR_ICS", value: "webcal://calendar.google.com/x/basic.ics" });
     expect(fetched.at(-1)).toBe("https://calendar.google.com/x/basic.ics");
     const today = await calendar.today();
-    expect(today.status).toMatchObject({ connected: true, name: "omer@hero.ai", error: null });
+    expect(today.status).toMatchObject({ connected: true, name: "omer@example.com", error: null });
     expect(today.meetings.map((meeting) => meeting.title)).toContain("1:1 Dana");
     expect(todayWindow(at("2026-11-05T07:00:00Z")).to - todayWindow(at("2026-11-05T07:00:00Z")).from).toBeGreaterThanOrEqual(47 * 3600_000);
   });

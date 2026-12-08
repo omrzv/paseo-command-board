@@ -3,19 +3,23 @@ import { access, readFile, realpath, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { delimiter, dirname, join } from "node:path";
 import { execCommand, type PluginServerContext } from "@getpaseo/plugin/server";
+import type { PaseoApi } from "../paseo-types";
 import { TASKS_SETTINGS } from "../../shared/tasks-settings";
-import { createStopMarks, readMarksPath, reviewMarksPath, stopMarksPath } from "./stop-marks";
+import { createStopMarks, readMarksPath, reviewMarksPath, stopMarksPath, unreadMarksPath } from "./stop-marks";
 import { connectHostDaemon, createSubagentWatch, hasHostDaemon, type HostDaemon, type SubagentWatch } from "./provider-subagents";
 import { iconThemeColor } from "./icon-color";
 import { createSessionTokenReader, type SessionTokenReader } from "./session-tokens";
 import { createParentOriginWatch, type ParentOriginWatch } from "./parent-origins";
-import { tasksCapabilitiesRpc, tasksChunkRpc, tasksLabelsRpc, tasksParentOriginsRpc, tasksProjectIconsRpc, tasksReadRpc, tasksReadsRpc, tasksRenameRpc, tasksStopRpc, tasksStoppedRpc, tasksSessionTokensRpc, tasksSubagentTimelineRpc, tasksSubagentsRpc, tasksUnarchiveRpc } from "../../shared/tasks-rpc";
+import { tasksCapabilitiesRpc, tasksChunkRpc, tasksLabelsRpc, tasksParentOriginsRpc, tasksProjectIconsRpc, tasksReadRpc, tasksReadsRpc, tasksRenameRpc, tasksStopRpc, tasksStoppedRpc, tasksSessionTokensRpc, tasksSubagentTimelineRpc, tasksSubagentsRpc, tasksUnarchiveRpc, tasksUnreadClearRpc, tasksUnreadRpc, tasksUnreadsRpc } from "../../shared/tasks-rpc";
 import { TASKS_CHUNK } from "../tasks-chunk";
 import { registerTitleGeneration } from "./title-generation";
 import { tasksAvailabilityRpc } from "../../shared/task-availability";
 import { createTaskAvailability, taskDirectoryIssue, taskIssueError, taskUpdateIssue, taskUpdateState } from "./availability";
 import { conversationSearchRpc } from "../../shared/conversation-search";
 import { searchConversationPage } from "./conversation-search";
+import { createErrorDismissals } from "./error-dismissals";
+import { tasksDismissErrorRpc, tasksErrorDismissalsRpc } from "../../shared/tasks-rpc";
+import { onHookEvent, onSessionOpen } from "../hooks";
 
 const AGENT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/;
 const STOP_TIMEOUT_MS = 10_000;
@@ -148,8 +152,25 @@ function cliErrorMessage(error: unknown, doing = "stopping", verb = "stop"): str
   return `Paseo CLI failed to ${verb} the agent.`;
 }
 
-async function stopAgent(cli: CliCommand, agentId: string): Promise<{ ok: boolean; error: string | null }> {
+async function stopAgent(cli: CliCommand, agentId: string, paseo: PaseoApi): Promise<{ ok: boolean; error: string | null }> {
   if (!AGENT_ID_PATTERN.test(agentId)) return { ok: false, error: "Invalid agent ID." };
+
+  const agent = paseo.agents.ref(agentId);
+  try {
+    const snapshot = await agent.refresh();
+    if (!snapshot) return { ok: false, error: "Agent not found." };
+    if (snapshot.agent.status === "idle") {
+      const questions = snapshot.agent.pendingPermissions.filter((request) =>
+        request.provider === "codex" && request.name === "request_user_input_async");
+      if (questions.length === 0) return { ok: false, error: "Agent is not running and has no pending async questions." };
+      for (const question of questions) {
+        await agent.respondToPermission({ requestId: question.id, response: { behavior: "deny", message: "Interrupted" } });
+      }
+      return { ok: true, error: null };
+    }
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
 
   try {
     const { stdout } = await runCli(cli, ["agent", "stop", agentId, "--json"], STOP_TIMEOUT_MS);
@@ -161,6 +182,7 @@ async function stopAgent(cli: CliCommand, agentId: string): Promise<{ ok: boolea
       return { ok: false, error: "Paseo CLI returned invalid JSON." };
     }
     if (!isCliStopOutput(output)) return { ok: false, error: "Paseo CLI returned an unexpected response." };
+    if (output.stoppedCount !== 1 || !output.agentIds.includes(agentId)) return { ok: false, error: "Paseo CLI did not stop the agent." };
     return { ok: true, error: null };
   } catch (error) {
     return { ok: false, error: cliErrorMessage(error) };
@@ -324,6 +346,32 @@ async function markRead(host: HostDaemonAccess, agentIds: string[]): Promise<{ o
 }
 
 /**
+ * Asks the daemon to mark these agents unread when its client exposes
+ * `markAgentUnread`. The board's own mark already moved the card, so a
+ * missing method, a refused agent, or a daemon that cannot be reached
+ * changes nothing the caller sees. Not awaited by the RPC.
+ */
+async function markDaemonUnread(host: HostDaemonAccess, agentIds: string[]): Promise<void> {
+  if (!host.available()) return;
+  const daemon = await host.connect();
+  if (!daemon || typeof daemon.markAgentUnread !== "function") {
+    await daemon?.close().catch(() => {});
+    return;
+  }
+  try {
+    for (const agentId of agentIds) {
+      try {
+        await daemon.markAgentUnread(agentId);
+      } catch {
+        // One agent can refuse (still running, already unread). The card has moved.
+      }
+    }
+  } finally {
+    await daemon.close().catch(() => {});
+  }
+}
+
+/**
  * The Tasks board's settings record, stop, read, subagent and unarchive RPCs. The
  * stops `tasks.stopped` answers with, and the reads `tasks.reads` answers
  * with, live in files under the plugin's data directory, so they outlive a
@@ -341,9 +389,73 @@ export function registerTasksServer(
   reads = createStopMarks(readMarksPath()),
   tokens: SessionTokenReader = createSessionTokenReader(),
   parentOrigins: ParentOriginWatch = createParentOriginWatch(),
+  unreads = createStopMarks(unreadMarksPath()),
   reviews = createStopMarks(reviewMarksPath()),
-): void {
-  server.registerSettings(TASKS_SETTINGS);
+): () => void {
+  const errorDismissals = createErrorDismissals();
+  server.handle(tasksErrorDismissalsRpc, async () => ({ entries: await errorDismissals.list() }));
+  server.handle(tasksDismissErrorRpc, ({ agentId, error }) => errorDismissals.dismiss(agentId, error));
+  const tasksSettings = server.registerSettings(TASKS_SETTINGS);
+  let disposed = false;
+  let tasksEnabled: boolean | null = null;
+  let tasksEnabledRead: Promise<boolean> | null = null;
+  let enabledVersion = 0;
+  const applyTasksEnabled = (state: { status: string; values?: { enabled?: boolean } } | undefined) => {
+    if (disposed) return false;
+    enabledVersion += 1;
+    const next = state?.status === "ready" ? state.values?.enabled !== false : false;
+    tasksEnabled = next;
+    if (!next) {
+      subagents.stop?.();
+      parentOrigins.stop?.();
+    }
+    return next;
+  };
+  const hasSettingsSubscribe = typeof tasksSettings?.subscribe === "function";
+  const stopSettingsWatch = hasSettingsSubscribe
+    ? tasksSettings.subscribe((state) => { applyTasksEnabled(state); })
+    : () => {};
+  const isTasksEnabled = (): Promise<boolean> => {
+    if (disposed) return Promise.resolve(false);
+    if (typeof tasksSettings?.read !== "function") return Promise.resolve(true);
+    if (hasSettingsSubscribe && tasksEnabled !== null) return Promise.resolve(tasksEnabled);
+    if (!tasksEnabledRead) {
+      const version = enabledVersion;
+      const pending = tasksSettings.read().then(
+        (state) => {
+          if (disposed) return false;
+          if (version !== enabledVersion) return tasksEnabled ?? false;
+          if (!hasSettingsSubscribe) {
+            const next = state?.status === "ready" ? state.values?.enabled !== false : false;
+            if (!next) {
+              subagents.stop?.();
+              parentOrigins.stop?.();
+            }
+            return next;
+          }
+          return applyTasksEnabled(state);
+        },
+        () => {
+          if (disposed) return false;
+          if (version !== enabledVersion) return tasksEnabled ?? false;
+          // Keep the last known state (or default enabled before any read succeeded) on transient settings read failures.
+          return tasksEnabled ?? true;
+        },
+      ).finally(() => {
+        if (tasksEnabledRead === pending) tasksEnabledRead = null;
+      });
+      tasksEnabledRead = pending;
+    }
+    return tasksEnabledRead;
+  };
+  const stillEnabledNow = () => !disposed && (!hasSettingsSubscribe || tasksEnabled !== false);
+  const whenTasksEnabled = (run: () => unknown) => {
+    void isTasksEnabled().then((enabled) => {
+      if (enabled && stillEnabledNow()) return run();
+    }).catch((error: unknown) => {
+      console.error(`[better-paseo] tasks watch failed: ${error instanceof Error ? error.message : String(error)}`);
+    });
+  };
   const titleSettings = registerTitleGeneration(server, (agentId, title) => renameAgent(host, agentId, title), host.available, async (agentId) => {
     const daemon = await host.connect();
     if (!daemon) throw new Error("Could not reach the Paseo daemon.");
@@ -354,42 +466,52 @@ export function registerTasksServer(
       await daemon.close();
     }
   });
-  const availability = createTaskAvailability(titleSettings, host.available, async () => (await resolveCli()) !== null, host.available);
-  server.handle(tasksAvailabilityRpc, (input, { paseo }) => availability(paseo, input.agentIds));
+  const availability = createTaskAvailability(titleSettings, host.available, async () => (await resolveCli()) !== null, host.connect);
+  server.handle(tasksAvailabilityRpc, (input, { paseo }) => availability(paseo, input.agentIds, input.roundId));
   server.handle(conversationSearchRpc, (input, { paseo }) => searchConversationPage(paseo, host, input));
   // A new turn means a new prompt: the agent is no longer "stopped manually", nor read.
-  server.on("agent.turn_started", async ({ agent }, context) => {
-    void subagents.ensure(context?.paseo);
-    void parentOrigins.ensure(context?.paseo);
-    await Promise.all([stops.clear(agent.id), reads.clear(agent.id), reviews.clear(agent.id)]);
+  onHookEvent(server, "agent.turn.before", async ({ agent }, context) => {
+    whenTasksEnabled(() => {
+      void subagents.ensure(context?.paseo);
+      void parentOrigins.ensure(context?.paseo);
+    });
+    await Promise.all([stops.clear(agent.id), reads.clear(agent.id), unreads.clear(agent.id), reviews.clear(agent.id)]);
   });
   // A completed turn waits for a person until they reply, mark it done or archive it.
-  server.on("agent.turn_ended", async ({ agent, outcome }) => {
+  onHookEvent(server, "agent.turn.after", async ({ agent, outcome }) => {
     if (outcome.kind === "completed") await reviews.mark(agent.id);
   });
   // A session opened from storage replays its subagents without an update; read its list after.
-  server.before("agent.session_open", ({ request }, context) => {
-    if (request.purpose === "interactive" && request.reason !== "create") subagents.loaded(context?.paseo, request.agentId);
+  onSessionOpen(server, (request, context) => {
+    if (request.purpose === "interactive" && request.reason !== "create") {
+      whenTasksEnabled(() => subagents.loaded(context?.paseo, request.agentId));
+    }
   });
   // A child created now is followed from its first snapshot, before its parent can be archived.
-  server.on("agent.created", (_event, context) => {
-    void parentOrigins.ensure(context?.paseo);
+  onHookEvent(server, "agent.create.after", (_event, context) => {
+    whenTasksEnabled(() => parentOrigins.ensure(context?.paseo));
   });
-  server.on("agent.archived", async ({ agent, archivedAt }, context) => {
+  onHookEvent(server, "agent.archive.after", async ({ agent, archivedAt }, context) => {
     subagents.dropParent(agent.id);
     // Its survivors are detached after this hook, and read again for a while: not awaited.
-    void parentOrigins.archived(context?.paseo, agent.id, archivedAt).catch((error: unknown) => {
+    whenTasksEnabled(() => parentOrigins.archived(context?.paseo, agent.id, archivedAt).catch((error: unknown) => {
       console.error(`[better-paseo] parent origins after archiving ${agent.id}: ${error instanceof Error ? error.message : String(error)}`);
-    });
-    await Promise.all([stops.clear(agent.id), reads.clear(agent.id), reviews.clear(agent.id)]);
+    }));
+    await Promise.all([stops.clear(agent.id), reads.clear(agent.id), unreads.clear(agent.id), reviews.clear(agent.id)]);
   });
-  server.handle(tasksParentOriginsRpc, ({ since }, context) => parentOrigins.read(context?.paseo, since));
+  server.handle(tasksParentOriginsRpc, async ({ since }, context) => {
+    if (disposed || !(await isTasksEnabled()) || !stillEnabledNow()) return { version: "disabled", origins: since === "disabled" ? null : [] };
+    return parentOrigins.read(context?.paseo, since);
+  });
   server.handle(tasksStoppedRpc, async () => ({ stops: await stops.list() }));
   server.handle(tasksSessionTokensRpc, async ({ agentId }, context) => {
     const agent = context?.paseo ? (await context.paseo.agents.ref(agentId).refresh().catch(() => null))?.agent : null;
     return { tokens: agent ? await tokens.read(agent) : null };
   });
-  server.handle(tasksSubagentsRpc, async ({ since }, context) => subagents.read(context?.paseo, since));
+  server.handle(tasksSubagentsRpc, async ({ since }, context) => {
+    if (disposed || !(await isTasksEnabled()) || !stillEnabledNow()) return { version: "disabled", subagents: since === "disabled" ? null : [] };
+    return subagents.read(context?.paseo, since);
+  });
   server.handle(tasksSubagentTimelineRpc, (input) => readSubagentTimeline(host, input));
   server.handle(tasksChunkRpc, ({ id }) => ({ code: TASKS_CHUNK?.id === id ? TASKS_CHUNK.code : null }));
   server.handle(tasksCapabilitiesRpc, async () => ({ stop: (await resolveCli()) !== null, read: host.available() }));
@@ -398,11 +520,30 @@ export function registerTasksServer(
     if (result.ok) {
       for (const agentId of agentIds) {
         await reads.mark(agentId);
+        await unreads.clear(agentId);
         await reviews.clear(agentId);
       }
     }
     return result;
   });
+  server.handle(tasksUnreadRpc, async ({ agentIds }) => {
+    if (!agentIds.every((agentId) => AGENT_ID_PATTERN.test(agentId))) return { ok: false, error: "Invalid agent ID." };
+    for (const agentId of agentIds) {
+      await reads.clear(agentId);
+      await unreads.mark(agentId);
+    }
+    void markDaemonUnread(host, agentIds).catch(() => {});
+    return { ok: true, error: null };
+  });
+  // Opened from the board: the agent was seen, so its unread mark goes. Opening it elsewhere in Paseo reaches no hook.
+  server.handle(tasksUnreadClearRpc, async ({ agentIds }) => {
+    if (!agentIds.every((agentId) => AGENT_ID_PATTERN.test(agentId))) return { ok: false, error: "Invalid agent ID." };
+    for (const agentId of agentIds) await unreads.clear(agentId);
+    return { ok: true, error: null };
+  });
+  server.handle(tasksUnreadsRpc, async () => ({
+    unreads: (await unreads.list()).map(({ agentId, stoppedAt }) => ({ agentId, unreadAt: stoppedAt })),
+  }));
   server.handle(tasksLabelsRpc, async () => ({ labels: await readLabels(host) }));
   server.handle(tasksRenameRpc, async ({ agentId, title }, { paseo }) => {
     const issue = await taskUpdateIssue(await paseo.agents.ref(agentId).refresh(), paseo);
@@ -414,7 +555,7 @@ export function registerTasksServer(
     reads: (await reads.list()).map(({ agentId, stoppedAt }) => ({ agentId, readAt: stoppedAt })),
     pending: (await reviews.list()).map(({ agentId, stoppedAt }) => ({ agentId, endedAt: stoppedAt })),
   }));
-  server.handle(tasksStopRpc, async ({ agentIds }) => {
+  server.handle(tasksStopRpc, async ({ agentIds }, { paseo }) => {
     const cli = await resolveCli();
     const results: Array<{ agentId: string; ok: boolean; error: string | null }> = [];
 
@@ -424,7 +565,7 @@ export function registerTasksServer(
         continue;
       }
 
-      const result = await stopAgent(cli, agentId);
+      const result = await stopAgent(cli, agentId, paseo);
       if (result.ok) await stops.mark(agentId);
       results.push({ agentId, ...result });
     }
@@ -435,24 +576,45 @@ export function registerTasksServer(
     const cli = await resolveCli();
     if (!cli) return { ok: false, error: "Paseo CLI is unavailable." };
     if (!AGENT_ID_PATTERN.test(agentId)) return { ok: false, error: "Invalid agent ID." };
-    const source = await paseo.agents.ref(agentId).refresh();
-    const { issue, archivedWorkspaceId } = await taskUpdateState(source, paseo);
+    const readState = async () => taskUpdateState(await paseo.agents.ref(agentId).refresh(), paseo);
+    const { issue, archivedWorkspaceId } = await readState();
     if (issue) {
       if (!archivedWorkspaceId) return { ok: false, error: taskIssueError(issue) };
       const daemon = await host.connect();
       if (!daemon) return { ok: false, error: "Could not reach the Paseo daemon." };
+      let recoveryError: string | null = null;
       try {
         if (!daemon.inspectWorkspaceRecovery || !daemon.restoreWorkspace) return { ok: false, error: "This Paseo cannot restore workspaces." };
         const recovery = await daemon.inspectWorkspaceRecovery(archivedWorkspaceId);
-        if (recovery.kind === "unavailable") return { ok: false, error: recovery.message };
-        if (recovery.action !== "unarchive") return { ok: false, error: taskIssueError(issue) };
-        await daemon.restoreWorkspace(archivedWorkspaceId);
+        if (recovery.kind === "unavailable") {
+          recoveryError = recovery.message;
+        } else {
+          if (issue.code === "directory_missing" && recovery.action !== "restore") return { ok: false, error: taskIssueError(issue) };
+          try {
+            await daemon.restoreWorkspace(archivedWorkspaceId);
+          } catch (error) {
+            recoveryError = error instanceof Error ? error.message : String(error);
+          }
+        }
       } catch (error) {
         return { ok: false, error: error instanceof Error ? error.message : String(error) };
       } finally {
         await daemon.close().catch(() => {});
       }
+      if (recoveryError !== null) {
+        // Another Unarchive may have restored the same workspace.
+        const current = await readState().catch(() => null);
+        if (!current || current.issue) return { ok: false, error: recoveryError };
+      }
     }
     return await unarchiveAgent(cli, agentId);
   });
+  return () => {
+    disposed = true;
+    enabledVersion += 1;
+    tasksEnabled = false;
+    void Promise.resolve(stopSettingsWatch()).catch(() => {});
+    subagents.stop?.();
+    parentOrigins.stop?.();
+  };
 }

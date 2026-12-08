@@ -3,8 +3,10 @@
  * cubic-bezier(0.2, 0, 0, 1); the scrim fades linearly. Under reduced motion
  * every change is a 120 ms fade and nothing moves, except under the finger.
  */
+import { useState } from "react";
 import { Animated, Platform } from "react-native";
 import { cubicBezier } from "../../tasks/board/board-style";
+import { DESKTOP_OVERLAY } from "../../ui/tokens/motion";
 
 export const DETAILS_MOTION = {
   /** Drawer and floating panel: translateY 100% to 0. */
@@ -41,7 +43,7 @@ const linear = (t: number) => t;
  * frames are when its content (selectable text, images) gets its native
  * state. The values are never read back; `now` refs keep what they hold.
  */
-export function animate(value: Animated.Value, to: number, ms: number, done?: () => void, ease: "ease" | "linear" = "ease"): Animated.CompositeAnimation {
+export function animate(value: Animated.Value, to: number, ms: number, done?: () => void, ease: "ease" | "linear" | "overlay" = "ease"): Animated.CompositeAnimation {
   return run(value, to, ms, done, ease, Platform.OS !== "web");
 }
 
@@ -50,11 +52,11 @@ export function animateLayout(value: Animated.Value, to: number, ms: number, don
   return run(value, to, ms, done, "ease", false);
 }
 
-function run(value: Animated.Value, to: number, ms: number, done: (() => void) | undefined, ease: "ease" | "linear", native: boolean) {
+function run(value: Animated.Value, to: number, ms: number, done: (() => void) | undefined, ease: "ease" | "linear" | "overlay", native: boolean) {
   const animation = Animated.timing(value, {
     toValue: to,
     duration: ms,
-    easing: ease === "linear" ? linear : DETAILS_EASE,
+    easing: ease === "linear" ? linear : ease === "overlay" ? DESKTOP_OVERLAY.ease : DETAILS_EASE,
     useNativeDriver: native,
   });
   animation.start(({ finished }) => {
@@ -63,9 +65,16 @@ function run(value: Animated.Value, to: number, ms: number, done: (() => void) |
   return animation;
 }
 
-/** The panel's elevation (design 5.6): #000 at 12% (light) or 50% (dark), y 8, blur 32. */
-export function panelShadow(isDark: boolean, up = false): string {
-  return `0px ${up ? -8 : 8}px 32px rgba(0, 0, 0, ${isDark ? 0.5 : 0.12})`;
-}
-
 export const isWeb = () => Platform.OS === "web";
+
+/**
+ * An Animated.Value attached to the native driver from creation on iOS and
+ * Android. Without it, calling `setValue` before the first native
+ * `Animated.timing` runs Fabric's JS `setNativeProps` fallback, which
+ * schedules a 48 ms `scheduleUpdate` commit that snaps an in-progress native
+ * animation back to its stale JS start value.
+ */
+export function useNativeAnimatedValue(initial: number): Animated.Value {
+  const [value] = useState(() => new Animated.Value(initial, { useNativeDriver: Platform.OS !== "web" }));
+  return value;
+}

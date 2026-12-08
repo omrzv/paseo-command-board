@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import "./helpers/quiet-renderer";
 
 vi.mock("react-native", () => import("./helpers/rn-mock"));
-vi.mock("@getpaseo/plugin/client/react-native", async () => {
+vi.mock("@getpaseo/plugin/client/ui", async () => {
   const rn = await import("./helpers/rn-mock");
   return { ...rn, Icon: (props: object) => React.createElement("Icon", props), Modal: Object.assign((props: { children?: React.ReactNode; open: boolean }) => (props.open ? React.createElement("Modal", null, props.children) : null), { Content: (props: { children?: React.ReactNode }) => React.createElement(React.Fragment, null, props.children) }) };
 });
@@ -36,8 +36,8 @@ describe("Today strip", () => {
     expect(rows.get("b")).toEqual({ row: 1, rows: 2 });
     expect(rows.get("c")).toEqual({ row: 0, rows: 1 });
     const members = [{ id: "m1", name: "Dana Levi", slackUserId: null, role: "", colorIndex: 0 }, { id: "m2", name: "Yossi", slackUserId: null, role: "", colorIndex: 1 }];
-    expect(memberIn(meeting("1:1", h(9), h(10), { attendees: [{ name: "", email: "dana.l@hero.ai", status: "accepted" }] }), members)?.id).toBe("m1");
-    expect(memberIn(meeting("x", h(9), h(10), { attendees: [{ name: "Ron", email: "ron@hero.ai", status: "" }] }), members)).toBeNull();
+    expect(memberIn(meeting("1:1", h(9), h(10), { attendees: [{ name: "", email: "dana.l@example.com", status: "accepted" }] }), members)?.id).toBe("m1");
+    expect(memberIn(meeting("x", h(9), h(10), { attendees: [{ name: "Ron", email: "ron@example.com", status: "" }] }), members)).toBeNull();
   });
 
   it("offers to connect, then draws today's meetings with the next one and its Join link", async () => {

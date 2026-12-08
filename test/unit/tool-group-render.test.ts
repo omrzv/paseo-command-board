@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 // Tool rows sit one step behind the prose at rest and come back to full
-// contrast on hover, press or when opened (docs/prototypes/quiet-tool-rows.md).
+// contrast on hover, press or when opened (https://github.com/RoundRedDot/better-paseo/blob/f2ab453297c4ccb88a08e2129af0cb3528c4e628/docs/prototypes/quiet-tool-rows.md).
 
 vi.mock("react-native", async () => import("./helpers/rn-mock"));
 const paging = vi.hoisted(() => ({ maximized: false, bind: vi.fn(), release: vi.fn() }));
@@ -18,7 +18,7 @@ vi.mock("@getpaseo/plugin/client", () => ({
   useRpc: () => () => Promise.resolve(null), usePaseo: () => ({}),
   useSettings: () => ({ status: "loading" }),
 }));
-vi.mock("@getpaseo/plugin/client/react-native", async () => {
+vi.mock("@getpaseo/plugin/client/ui", async () => {
   const rn = await import("./helpers/rn-mock");
   return { Icon: rn.View, ScrollView: rn.ScrollView, TextInput: rn.TextInput, copyText: async () => {}, useToast: () => ({ show() {}, error() {} }) };
 });
@@ -29,11 +29,18 @@ const React = await import("react");
 await import("./helpers/quiet-renderer");
 const { default: TestRenderer, act } = await import("react-test-renderer");
 const { StyleSheet } = await import("./helpers/rn-mock");
-const { ToolCallout, previewCopyActions } = await import("../../client/components/tool-callouts");
-const { ToolbarButton, TOOLBAR_TOOLTIP_MS } = await import("../../client/ui/toolbar-button");
-const { HoverPreviewHeader } = await import("../../client/ui/hover-preview");
+const { ToolCallout, ToolPreviewContent, previewCopyActions } = await import("../../client/components/tool-callouts");
+const { ToolbarButton, ToolbarMetricsContext, TOOLBAR_TOOLTIP_MS } = await import("../../client/ui/toolbar-button");
+const { HoverPreviewHeader, HoverPreviewBody } = await import("../../client/ui/hover-preview");
 const { updateEnhancerPreferences } = await import("../../client/preferences");
 const { classifyTool } = await import("../../client/tools/classify");
+const { SelectionTranslationContext, selectionScopeForElement } = await import("../../client/translation/selection");
+const { PreviewLines } = await import("../../client/ui/preview-lines");
+const { UserMessage } = await import("../../client/components/user-message");
+const { DetailsShellContext } = await import("../../client/details/contracts");
+const { StickyStepContext } = await import("../../client/details/sticky-step");
+const { FadeIn } = await import("../../client/ui/fade-in");
+const { CommandBand } = await import("../../client/ui/command-band");
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 
@@ -48,6 +55,130 @@ const calls = ["first", "second"].map((callId, index) => classifyTool({
 }));
 
 describe("grouped tool card presentation", () => {
+  it.each(["side", "drawer"] as const)("aligns expanded work output for %s", (form) => {
+    const shell = { form } as React.ComponentProps<typeof DetailsShellContext.Provider>["value"];
+    let renderer!: ReturnType<typeof TestRenderer.create>;
+    act(() => { renderer = TestRenderer.create(React.createElement(DetailsShellContext.Provider, { value: shell },
+      React.createElement(StickyStepContext.Provider, { value: {} }, React.createElement(ToolCallout, {
+        data: calls[0]!, tokens, expanded: true, onExpandedChange: () => {}, leading: { width: 32, content: null },
+      })))); });
+    const body = renderer.root.findByType(FadeIn);
+    const outer = StyleSheet.flatten(body.props.style);
+    const inner = body.findByType("View" as never);
+    expect(outer.marginLeft ?? 0).toBe(form === "side" ? 0 : 32);
+    expect(StyleSheet.flatten(inner.props.style).paddingHorizontal).toBe(form === "side" ? 0 : 12);
+    act(() => renderer.unmount());
+  });
+  it("insets an expanded question in the side work panel", () => {
+    const data = classifyTool({ name: "request_user_input", status: "completed", detail: { type: "unknown" },
+      questionData: { questions: [{ question: "Choose?", options: [{ label: "Yes" }] }] } });
+    const shell = { form: "side" } as React.ComponentProps<typeof DetailsShellContext.Provider>["value"];
+    let renderer!: ReturnType<typeof TestRenderer.create>;
+    act(() => { renderer = TestRenderer.create(React.createElement(DetailsShellContext.Provider, { value: shell },
+      React.createElement(StickyStepContext.Provider, { value: {} }, React.createElement(ToolCallout, { data, tokens, expanded: true })))); });
+    const inner = renderer.root.findByType(FadeIn).findByType("View" as never);
+    expect(inner.findByProps({ testID: "user-question" })).toBeTruthy();
+    expect(StyleSheet.flatten(inner.props.style).paddingHorizontal).toBe(12);
+    act(() => renderer.unmount());
+  });
+  it("starts an expanded shell command at the top with a smaller right inset inside the quote", () => {
+    const data = classifyTool({
+      name: "Bash", status: "completed",
+      detail: { type: "shell", command: "echo hello", output: "hello" },
+    });
+    let renderer!: ReturnType<typeof TestRenderer.create>;
+    act(() => { renderer = TestRenderer.create(React.createElement(ToolCallout, { data, tokens, expanded: true })); });
+    const inner = renderer.root.findByType(FadeIn).findAllByType("View" as never)[0]!;
+    const style = StyleSheet.flatten(inner.props.style);
+    const band = StyleSheet.flatten(inner.findByType(CommandBand).findByType("View" as never).props.style);
+    act(() => renderer.unmount());
+    expect(style.paddingTop ?? style.paddingVertical).toBe(0);
+    expect(style.paddingBottom ?? style.paddingVertical).toBe(8);
+    expect(band.paddingLeft ?? band.paddingHorizontal).toBe(8);
+    expect(band.paddingRight ?? band.paddingHorizontal).toBe(4);
+  });
+  it("binds other selectable preview text to the conversation", () => {
+    vi.stubGlobal("__rnMockOS", "web");
+    const scope = { agentId: "agent-1", kind: "tool_output" as const, streaming: false };
+    const elements: object[] = [];
+    let renderer!: ReturnType<typeof TestRenderer.create>;
+    try {
+      act(() => { renderer = TestRenderer.create(React.createElement(SelectionTranslationContext.Provider, { value: scope },
+        React.createElement(HoverPreviewBody, null, React.createElement("Text", { selectable: true }, "Tool error"))),
+      { createNodeMock: (element) => {
+        if (!(element.props as { dataSet?: { bctlagent?: string } }).dataSet?.bctlagent) return null;
+        const node = {}; elements.push(node); return node;
+      } }); });
+      expect(elements.some((element) => selectionScopeForElement(element) === scope)).toBe(true);
+      act(() => renderer.unmount());
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it.each([
+    ["shell output", { type: "shell", command: "echo hello", output: "hello", exitCode: 0 }, "Bash"],
+    ["file", { type: "read", filePath: "readme.txt", content: "hello" }, "Read"],
+    ["diff", { type: "edit", filePath: "a.ts", unifiedDiff: "@@ -1 +1 @@\n-old\n+new" }, "Edit"],
+  ])("binds a %s preview to its tool scope", (_label, detail, name) => {
+    vi.stubGlobal("__rnMockOS", "web");
+    const scope = { agentId: "agent-1", kind: "tool_output" as const, streaming: false };
+    const elements: object[] = [];
+    let renderer!: ReturnType<typeof TestRenderer.create>;
+    try {
+      act(() => { renderer = TestRenderer.create(React.createElement(SelectionTranslationContext.Provider, { value: scope },
+        React.createElement(ToolPreviewContent, { data: classifyTool({ name, status: "completed", detail }), tokens, compact: false, resolvePath: (path) => path })),
+      { createNodeMock: (element) => {
+        if (!(element.props as { dataSet?: { bctlagent?: string } }).dataSet?.bctlagent) return null;
+        const node = {}; elements.push(node); return node;
+      } }); });
+      expect(renderer.root.findAllByType(PreviewLines).length).toBeGreaterThan(0);
+      expect(elements.some((element) => selectionScopeForElement(element) === scope)).toBe(true);
+      act(() => renderer.unmount());
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it.each(["lines", "user"] as const)("binds %s text to its conversation for selection translation", (kind) => {
+    vi.stubGlobal("__rnMockOS", "web");
+    const scope = { agentId: "agent-1", kind: kind === "user" ? "user_message" as const : "tool_output" as const, streaming: false };
+    const elements: object[] = [];
+    let renderer!: ReturnType<typeof TestRenderer.create>;
+    try {
+      act(() => { renderer = TestRenderer.create(
+        React.createElement(SelectionTranslationContext.Provider, { value: scope }, kind === "lines"
+          ? React.createElement(PreviewLines, { text: "Selected output", lines: ["Selected output"], style: {}, tokens })
+          : React.createElement(UserMessage, { text: "Selected prompt", tokens })),
+        { createNodeMock: (element) => {
+          if (!(element.props as { dataSet?: { bctlagent?: string } }).dataSet?.bctlagent) return null;
+          const node = {}; elements.push(node); return node;
+        } },
+      ); });
+      expect(elements.some((element) => selectionScopeForElement(element) === scope)).toBe(true);
+      act(() => renderer.unmount());
+      expect(elements.every((element) => !selectionScopeForElement(element))).toBe(true);
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it.each([false, true])("binds the %s expanded tool surface to its own translation scope", (expanded) => {
+    vi.stubGlobal("__rnMockOS", "web");
+    const scope = { agentId: "tool-agent", kind: "tool_output" as const, streaming: false };
+    const elements: object[] = [];
+    let renderer!: ReturnType<typeof TestRenderer.create>;
+    try {
+      act(() => { renderer = TestRenderer.create(
+        React.createElement(SelectionTranslationContext.Provider, { value: scope },
+          React.createElement(ToolCallout, { data: calls[1]!, tokens, expanded, onExpandedChange: () => {} })),
+        { createNodeMock: (element) => {
+          const props = element.props as { dataSet?: { bctlkind?: string } };
+          if (props.dataSet?.bctlkind !== "tool_output") return null;
+          const node = {};
+          elements.push(node);
+          return node;
+        } },
+      ); });
+      expect(elements).toHaveLength(1);
+      expect(selectionScopeForElement(elements[0]!)).toBe(scope);
+      act(() => renderer.unmount());
+      expect(selectionScopeForElement(elements[0]!)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it("enables arrow paging only when maximized, keeps pages in range, and releases the binding", () => {
     paging.maximized = false;
     paging.bind.mockReset().mockReturnValue(paging.release);
@@ -144,6 +275,30 @@ describe("grouped tool card presentation", () => {
     act(() => { preview.unmount(); renderer.unmount(); });
   });
 
+  it.each([[24, 14], [28, 16], [36, 18]])("scales the icon feedback inside the unchanged %i target", (target, icon) => {
+    let renderer!: ReturnType<typeof TestRenderer.create>;
+    const onPress = vi.fn();
+    act(() => { renderer = TestRenderer.create(React.createElement(ToolbarMetricsContext.Provider, { value: { button: target, icon } },
+      React.createElement(ToolbarButton, { icon: "Copy", label: "Copy", onPress, tokens }))); });
+    const button = renderer.root.find((node) => (node.type as unknown) === "Pressable");
+    const fill = () => renderer.root.findByProps({ testID: "toolbar-icon-fill" });
+    const diameter = Math.round(icon * 1.7);
+    expect(StyleSheet.flatten(button.props.style)).toMatchObject({ width: target, height: target });
+    const iconFill = fill();
+    expect(iconFill.props.pointerEvents).toBe("none");
+    expect(StyleSheet.flatten(iconFill.props.style).backgroundColor).toBe("transparent");
+    act(() => button.props.onHoverIn());
+    expect(fill()).toBe(iconFill);
+    expect(StyleSheet.flatten(fill().props.style)).toMatchObject({ width: diameter, height: diameter, borderRadius: diameter / 2, backgroundColor: tokens.v2.surface2 });
+    expect(fill().findByProps({ name: "Copy" })).toBeDefined();
+    act(() => button.props.onPress());
+    expect(onPress).toHaveBeenCalledOnce();
+    act(() => button.props.onHoverOut());
+    expect(fill()).toBe(iconFill);
+    expect(StyleSheet.flatten(iconFill.props.style).backgroundColor).toBe("transparent");
+    act(() => renderer.unmount());
+  });
+
   it("names a toolbar button once a pointer rests on it", () => {
     vi.useFakeTimers();
     try {
@@ -153,6 +308,8 @@ describe("grouped tool card presentation", () => {
       })); });
       const button = renderer.root.find((node) => (node.type as unknown) === "Pressable");
       expect(texts(renderer.root)).not.toContain("Copy path");
+      const buttonStyle = StyleSheet.flatten(typeof button.props.style === "function" ? button.props.style({ pressed: false }) : button.props.style);
+      expect(buttonStyle).toMatchObject({ width: 24, height: 24, borderRadius: 12 });
       act(() => button.props.onHoverIn());
       act(() => { vi.advanceTimersByTime(TOOLBAR_TOOLTIP_MS); });
       expect(texts(renderer.root)).toContain("Copy path");
@@ -262,7 +419,7 @@ describe("grouped tool card presentation", () => {
       const button = renderer.root.find((node) => (node.type as unknown) === "Pressable");
       act(() => button.props.onHoverIn());
       act(() => { vi.advanceTimersByTime(TOOLBAR_TOOLTIP_MS); });
-      const slot = renderer.root.find((node) => (node.type as unknown) === "View" && node.props.pointerEvents === "none");
+      const slot = renderer.root.find((node) => (node.type as unknown) === "View" && node.props.pointerEvents === "none" && node.props.testID !== "toolbar-icon-fill");
       const style = StyleSheet.flatten(slot.props.style);
       expect(style.right).toBe(0);
       expect(style.left).toBeUndefined();

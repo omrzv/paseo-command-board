@@ -2,8 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, TextInput, View, type TextStyle } from "react-native";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
-import { Icon } from "@getpaseo/plugin/client/react-native";
+import { Icon } from "@getpaseo/plugin/client/ui";
 import { withAlpha } from "../../components/theme-tokens";
+import { selectionColorProps } from "../../components/text-selection";
 import { useCopy } from "../../ui/use-copy";
 import { onKeysChanged } from "./keys-events";
 import { TaskText as Text, HOST_FONT as F, TASK_MONO as MONO } from "../typography";
@@ -203,7 +204,7 @@ function KeyRow(props: {
       </Pressable>
       {props.open ? (
         <View style={{ gap: 6 }}>
-          <Text selectable testID="key-value" style={{ fontSize: F.sm, fontFamily: MONO, color: value === null ? tokens.foregroundMuted : tokens.foreground, padding: 6, borderRadius: 6, backgroundColor: withAlpha(tokens.foreground, 0.05) }}>
+          <Text selectable {...selectionColorProps()} testID="key-value" style={{ fontSize: F.sm, fontFamily: MONO, color: value === null ? tokens.foregroundMuted : tokens.foreground, padding: 6, borderRadius: 6, backgroundColor: withAlpha(tokens.foreground, 0.05) }}>
             {value ?? entry.hint}
           </Text>
           {entry.note ? <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{entry.note}</Text> : null}

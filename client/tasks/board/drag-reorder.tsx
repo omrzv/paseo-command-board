@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import { PanResponder, View, type GestureResponderEvent, type PanResponderGestureState } from "react-native";
-import { Icon } from "@getpaseo/plugin/client/react-native";
+import { Icon } from "@getpaseo/plugin/client/ui";
 
 type Rect = { y: number; height: number };
 type Measurable = { measureInWindow?(callback: (x: number, y: number, width: number, height: number) => void): void };
