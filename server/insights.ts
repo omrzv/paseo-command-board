@@ -7,6 +7,8 @@ import { spawnProcess, type PluginServerContext } from "@getpaseo/plugin/server"
 import { z } from "zod";
 import { type AgentInsight, agentInsightSchema, insightsGetRpc, insightsRefreshRpc } from "../shared/insights-rpc";
 import { TITLE_HELPER_LABEL } from "../shared/title-generation";
+import { ASK_KINDS, type Ask } from "../shared/asks";
+import type { AskStore } from "./asks";
 import { pluginDataDir } from "./plugin-data";
 import { onHookEvent } from "./hooks";
 import { readTitleRounds } from "./tasks/title-generation";
@@ -27,6 +29,11 @@ const SYSTEM_PROMPT = [
   '"summary": exactly two short sentences. The first says what the task is, concretely (the thing being built, fixed or answered). The second says what the agent did in its LATEST reply and what happens next: what it now needs from the person, or that it is finished. Base the second sentence on the last AGENT message, not the first.',
   "Be specific: name files, features, numbers and decisions from the conversation. No filler like \"The user asked\".",
   "Write in the language of the person's messages.",
+  'Add a third field, "needs": what the LATEST agent message needs from the person, as an object:',
+  '"kind": "decision" (it asks them to choose), "action" (only they can do something: approve, test, log in, send), "review" (it asks them to check something it made), or "done" (nothing is needed);',
+  '"ask": one line, at most 120 characters, saying what they have to do or decide (for done: what was finished);',
+  '"options": for a decision, 2 to 5 short labels for the choices the agent offered, in its order, else [];',
+  '"recommend": the index of the option the agent recommends, or null.',
 ].join(" ");
 
 const MODEL = "haiku";
@@ -36,9 +43,18 @@ const SETTLE_MS = 2_000;
 const CONCURRENT_RUNS = 2;
 const KEPT = 1_000;
 
+const needsSchema = z.object({
+  kind: z.enum(ASK_KINDS),
+  ask: z.string().trim().min(1).max(200),
+  options: z.array(z.string().trim().min(1).max(80)).max(5).catch([]).default([]),
+  recommend: z.number().int().min(0).max(4).nullable().catch(null).optional(),
+});
+
 const replySchema = z.object({
   title: z.string().trim().min(1).max(120),
   summary: z.string().trim().min(1).max(800),
+  /** This fork: a malformed one is dropped, the title and summary kept. */
+  needs: needsSchema.nullable().catch(null).optional(),
 });
 
 const fileSchema = z.object({ insights: z.array(agentInsightSchema) });
@@ -54,14 +70,17 @@ export function insightPrompt(messages: ReadonlyArray<{ role: "user_message" | "
 }
 
 /** The model's reply as an insight's fields: the JSON object, also when wrapped in a fence or prose. */
-export function parseInsightReply(text: string): { title: string; summary: string } | null {
+export function parseInsightReply(text: string): { title: string; summary: string; needs?: AgentInsight["needs"] } | null {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
   if (start < 0 || end <= start) return null;
   try {
     const parsed = replySchema.safeParse(JSON.parse(text.slice(start, end + 1)));
     if (!parsed.success) return null;
-    return { title: parsed.data.title.replace(/[."'\s]+$/u, "").replace(/^["']+/u, ""), summary: parsed.data.summary };
+    const needs = parsed.data.needs;
+    // Options only make a decision; without two, it is a question to answer in words.
+    const fixed = needs ? { ...needs, options: needs.kind === "decision" && needs.options.length >= 2 ? needs.options : [] } : null;
+    return { title: parsed.data.title.replace(/[."'\s]+$/u, "").replace(/^["']+/u, ""), summary: parsed.data.summary, ...(fixed ? { needs: fixed } : {}) };
   } catch {
     return null;
   }
@@ -240,6 +259,7 @@ export function createInsightStore(path: string, run: Runner, now: () => number 
 export function registerInsightsServer(
   server: PluginServerContext,
   store = createInsightStore(insightsPath(), (prompt) => runClaude(prompt, join(pluginDataDir(), "insight-helper"))),
+  asks?: AskStore,
 ): void {
   onHookEvent(server, "agent.turn.after", async ({ agent, outcome }, context) => {
     // Subtasks are summarized through their parent's card; helpers not at all.
@@ -252,7 +272,10 @@ export function registerInsightsServer(
   onHookEvent(server, "agent.archive.after", async ({ agent }) => { await store.forget(agent.id); });
   server.handle(insightsGetRpc, async ({ agentIds, ensure }, { paseo }) => {
     if (ensure?.length) void store.ensure(ensure, paseo);
-    return { insights: await store.get(agentIds), available: store.available() };
+    const insights = await store.get(agentIds);
+    if (!asks) return { insights, available: store.available() };
+    const byAgent = new Map(insights.map((insight) => [insight.agentId, insight]));
+    return { insights, available: store.available(), asks: await asks.effective(agentIds, (id) => modelAsk(byAgent.get(id))) };
   });
   server.handle(insightsRefreshRpc, async ({ agentId }, { paseo }) => {
     try {
@@ -262,4 +285,17 @@ export function registerInsightsServer(
       return { ok: false, error: error instanceof Error ? error.message : String(error), insight: null };
     }
   });
+}
+
+/** The model's reading of what the agent needs, as an ask the board can show (`AskStore.effective`). */
+export function modelAsk(insight: AgentInsight | undefined): { ask: Ask; writtenAt: number } | undefined {
+  const needs = insight?.needs;
+  if (!insight || !needs) return undefined;
+  const decisions = needs.kind === "decision" && needs.options.length >= 2
+    ? [{ question: needs.ask, options: needs.options.map((label) => ({ label })), recommend: needs.recommend ?? null }]
+    : [];
+  return {
+    writtenAt: insight.generatedAt,
+    ask: { agentId: insight.agentId, kind: needs.kind, ask: needs.ask, context: null, decisions, links: [], source: "model", at: insight.generatedAt },
+  };
 }

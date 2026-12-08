@@ -36,6 +36,7 @@ import { registerTasksServer } from "./server/tasks/register";
 import { registerTimelineTranslation } from "./server/translation/service";
 import { registerTurnUsageServer } from "./server/turn-usage";
 import { registerInsightsServer } from "./server/insights";
+import { createAskStore, registerAsksServer } from "./server/asks";
 import { registerSlackServer } from "./server/slack";
 import { registerTodosServer } from "./server/todos";
 import { registerReplyImagesServer } from "./server/reply-images";
@@ -244,7 +245,9 @@ export default function contribute(server: PluginServerContext) {
   registerTimelineTranslation(server);
   // Each turn's token usage, kept on disk for the turn details.
   registerTurnUsageServer(server);
-  registerInsightsServer(server);
+  const askStore = createAskStore();
+  registerAsksServer(server, askStore);
+  registerInsightsServer(server, undefined, askStore);
   registerSlackServer(server);
   registerTodosServer(server);
   registerReplyImagesServer(server);
