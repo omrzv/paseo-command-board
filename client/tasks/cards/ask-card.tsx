@@ -9,6 +9,7 @@ import { flushAnswer, queueAnswer, undoAnswer, useAgentSend, usePendingAnswer } 
 import { TaskText as Text, HOST_FONT as F } from "../typography";
 import type { TasksLanguage } from "../i18n";
 import type { TaskTokens } from "./tokens";
+import { GrowingInput } from "../../components/growing-input";
 import { useHover } from "../../ui/use-hover";
 
 const LETTERS = "ABCDE";
@@ -105,7 +106,7 @@ export function AskCard(props: { ask: Ask; agentId: string; tokens: TaskTokens; 
     if (single) answer(askAnswerText(ask, next, note));
   };
   const inputStyle: TextStyle = {
-    flex: 1, minHeight: 34, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, borderWidth: 1,
+    flex: 1, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, borderWidth: 1,
     borderColor: tokens.card.border, backgroundColor: tokens.card.background, fontSize: F.sm, color: tokens.foreground, ...({ outlineStyle: "none" } as object),
   };
 
@@ -195,7 +196,7 @@ export function AskCard(props: { ask: Ask; agentId: string; tokens: TaskTokens; 
             );
           })}
           {single ? null : (
-            <TextInput testID="ask-words" value={picks[d]?.words ?? ""} editable={!pending} placeholder={zh ? "其他…" : "Something else…"} placeholderTextColor={tokens.foregroundMuted}
+            <GrowingInput testID="ask-words" value={picks[d]?.words ?? ""} editable={!pending} placeholder={zh ? "其他…" : "Something else…"} placeholderTextColor={tokens.foregroundMuted}
               onChangeText={(words) => setPicks((was) => was.map((p, index) => (index === d ? { option: words.trim() ? null : p.option, words } : p)))} style={inputStyle} />
           )}
         </View>
@@ -213,8 +214,8 @@ export function AskCard(props: { ask: Ask; agentId: string; tokens: TaskTokens; 
       ) : null}
       {pending ? <PendingRow agentId={props.agentId} tokens={tokens} language={language} text={pending.text} due={pending.due} /> : ask.kind === "done" ? null : (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <TextInput testID="ask-note" value={note} placeholder={single || ask.decisions.length === 0 ? (zh ? "或者写下你的回答…" : "Or answer in your own words…") : (zh ? "补充说明（可选）" : "Anything to add (optional)")} placeholderTextColor={tokens.foregroundMuted}
-            onChangeText={setNote} onSubmitEditing={() => answer(ask.decisions.length > 1 ? askAnswerText(ask, picks, note) : note)} style={inputStyle} />
+          <GrowingInput testID="ask-note" value={note} placeholder={single || ask.decisions.length === 0 ? (zh ? "或者写下你的回答…" : "Or answer in your own words…") : (zh ? "补充说明（可选）" : "Anything to add (optional)")} placeholderTextColor={tokens.foregroundMuted}
+            onChangeText={setNote} onSubmit={() => answer(ask.decisions.length > 1 ? askAnswerText(ask, picks, note) : note)} style={inputStyle} />
           {(QUICK[ask.kind] ?? []).map((quick) => (
             <Pressable key={quick.en} accessibilityRole="button" testID="ask-quick" disabled={!send} onPress={() => answer(note.trim() ? `${quick.text}\n\n${note.trim()}` : quick.text)}
               style={{ height: 34, paddingHorizontal: 10, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: withAlpha(color, tokens.isDark ? 0.22 : 0.12) }}>
