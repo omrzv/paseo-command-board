@@ -37,7 +37,8 @@ so settings and turn history carry over.
 
 - **Slack inbox** (`server/slack.ts`): your DMs, group DMs and @mentions, read with your own user
   token; a small model keeps the ones that are tasks for you. Replies go in the thread. A Slack
-  message can become a task, and a task an agent (**Start agent**).
+  message can become a task, and a task an agent (**Start agent**), or go to an agent you already
+  have (**Agent**: pick one, add a note, Send; the card then says "Sent to …").
 - **My tasks** (`server/todos.ts`): personal to-dos in Waiting's place, with due days and drag to
   reorder.
 - **Team** (`server/team.ts`, `bin/team.mjs`, `agents/team-agent.md`): team members' tasks, a
