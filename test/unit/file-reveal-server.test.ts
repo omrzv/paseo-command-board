@@ -49,4 +49,15 @@ describe.runIf(process.platform === "darwin")("file.reveal on macOS", () => {
     await expect(reveal({ cwd: root, path: "missing.md" })).resolves.toMatchObject({ revealed: null });
     expect(spawn).toHaveBeenCalledTimes(3);
   }, 30_000);
+
+  it("expands a leading ~ to the home directory", async () => {
+    const reveal = await revealHandler();
+    vi.stubEnv("HOME", root);
+    try {
+      await expect(reveal({ cwd: "/", path: "~/notes.md:3" })).resolves.toEqual({ revealed: join(root, "notes.md"), error: null });
+      expect(spawn).toHaveBeenLastCalledWith("open", [join(root, "notes.md")], expect.objectContaining({ detached: true }));
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }, 30_000);
 });

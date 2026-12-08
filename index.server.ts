@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { open, stat, type FileHandle } from "node:fs/promises";
+import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { updateCheckRpc } from "./shared/update-check";
@@ -117,11 +118,19 @@ function stripSelector(path: string): string {
 }
 
 /**
+ * Expands a leading `~` (`~/notes.md`, or `~` alone) to the home directory, as
+ * a shell would; agents often write home paths that way. `~user` is left alone.
+ */
+function expandHome(path: string): string {
+  return /^~(?=$|[\\/])/.test(path) ? homedir() + path.slice(1) : path;
+}
+
+/**
  * `stripSelector`, unless the whole string names a file: a path with a space,
  * `#` or `:` in it (`My Shots/a.png`) is a real name, not a path plus selector.
  */
 async function resolveSelector(path: string, cwd: string): Promise<string> {
-  const whole = path.trim();
+  const whole = expandHome(path.trim());
   if (whole) {
     try {
       await stat(isAbsolute(whole) ? whole : resolve(cwd, whole));
@@ -130,7 +139,7 @@ async function resolveSelector(path: string, cwd: string): Promise<string> {
       // Not a file as written; fall back to cutting the selector.
     }
   }
-  return stripSelector(path);
+  return stripSelector(whole);
 }
 
 /** Runs the path press's shell command (`shellOpenCommand`), detached. */
