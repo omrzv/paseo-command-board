@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, View } from "react-native";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
+import { useRpc } from "@getpaseo/plugin/client";
+import { assistantHealthRpc, assistantRestartRpc } from "../../../shared/assistant-health-rpc";
 import { openOverseer, useOverseerId } from "../data/checkbacks";
 import { pendingCount, shownDrafts, useOutbox } from "../data/assistant-outbox";
 import { useConversationFeed } from "../data/use-conversation";
@@ -131,6 +133,27 @@ export function AssistantPanel(props: { board: BoardController; theme: PluginThe
       .finally(() => setStarting(false));
   };
 
+  // This fork: with Paseo's tools off for agents the Assistant has no board_* tools; say so, and restart it once they are on.
+  const health = useRpc(assistantHealthRpc);
+  const restartRpc = useRpc(assistantRestartRpc);
+  const [toolsState, setToolsState] = useState<{ paseoTools: boolean | null; needsRestart: boolean }>({ paseoTools: null, needsRestart: false });
+  const [restarting, setRestarting] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const check = () => void health({}).then((result) => { if (live) setToolsState(result); }, () => undefined);
+    check();
+    const timer = setInterval(check, 15_000);
+    return () => { live = false; clearInterval(timer); };
+  }, [health, id]);
+  const restart = () => {
+    if (restarting) return;
+    setRestarting(true);
+    void restartRpc({})
+      .then((result) => (result.ok ? toast.show?.("Starting a new Assistant…") : toast.error(`Could not restart the Assistant: ${result.error ?? "unknown error"}`)))
+      .catch((error: unknown) => toast.error(`Could not restart the Assistant: ${error instanceof Error ? error.message : String(error)}`))
+      .finally(() => setRestarting(false));
+  };
+
   const running = card ? turnRunning(card) : false;
   const state = !card ? null : card.permission ? "Waiting for your OK" : running ? "Working…" : null;
   const shown = shownDrafts(drafts);
@@ -169,6 +192,18 @@ export function AssistantPanel(props: { board: BoardController; theme: PluginThe
         </View>
       ) : (
         <>
+          {toolsState.paseoTools === false || toolsState.needsRestart ? (
+            <View testID="assistant-tools-off" style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: tokens.dangerSoft }}>
+              <Icon name="TriangleAlert" size={13} color={tokens.warning} />
+              <Text style={{ flex: 1, fontSize: F.sm, color: tokens.foreground }}>
+                {toolsState.paseoTools === false ? "It can't see your board: turn on Paseo Settings → Inject Paseo tools, then restart it." : "Paseo tools are on now: restart it to load its board tools."}
+              </Text>
+              <Pressable accessibilityRole="button" onPress={restart} disabled={restarting} testID="assistant-restart" hitSlop={4}
+                style={{ height: 26, paddingHorizontal: 9, borderRadius: 6, justifyContent: "center", backgroundColor: tokens.accent, opacity: restarting ? 0.6 : 1 }}>
+                <Text style={{ fontSize: F.sm, fontWeight: "700", color: "#ffffff" }}>{restarting ? "Restarting…" : "Restart"}</Text>
+              </Pressable>
+            </View>
+          ) : null}
           {bypass ? (
             <View testID="assistant-bypass" style={{ flexDirection: "row", gap: 6, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: tokens.dangerSoft }}>
               <Icon name="TriangleAlert" size={13} color={tokens.warning} />
