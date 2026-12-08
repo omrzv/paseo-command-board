@@ -2400,7 +2400,8 @@ describe("Tasks board, desktop", () => {
     };
     await select("sample-running");
     expect(hostsById("detail-tab-messages")[0]!.props.accessibilityState.selected).toBe(true);
-    expect(hostsById("detail-prompt")).toHaveLength(1);
+    // This fork: the messages tab is the whole conversation, in place of the prompt section.
+    expect(hostsById("detail-conversation")).toHaveLength(1);
     expect(hostsById("detail-location")).toHaveLength(0);
     expect(hostsById("detail-usage")).toHaveLength(0);
     await act(async () => hostsById("detail-tab-info")[0]!.props.onPress());
@@ -2451,12 +2452,13 @@ describe("Tasks board, desktop", () => {
     await act(async () => cards()[0]!.props.onSelect(cards()[0]!.props.card));
     expect(hostsById("detail-tab-messages")[0]!.props.accessibilityState.selected).toBe(true);
     expect(hostsById("detail-location")).toHaveLength(0);
-    expect(hostsById("detail-prompt")).toHaveLength(1);
+    // This fork: the messages tab is the whole conversation, in place of the prompt section.
+    expect(hostsById("detail-conversation")).toHaveLength(1);
     await act(async () => hostsById("detail-tab-info")[0]!.props.onPress());
     expect(hostsById("detail-location")).toHaveLength(1);
     await act(async () => hostsById("detail-tab-messages")[0]!.props.onPress());
     expect(hostsById("detail-location")).toHaveLength(1);
-    expect(hostsById("detail-prompt")).toHaveLength(1);
+    expect(hostsById("detail-conversation")).toHaveLength(1);
     const hidden = hostsById("detail-tab-info-content")[0];
     if (hidden) expect(StyleSheet.flatten(hidden.props.style).display).toBe("none");
     else expect(StyleSheet.flatten(hostsById("detail-tab-info-scroll")[0]!.parent!.parent!.props.style).display).toBe("none");
@@ -8234,7 +8236,8 @@ describe("Tasks board, phone", () => {
     expect(StyleSheet.flatten(hostsById("detail-tabs")[0]!.props.style).paddingHorizontal).toBe(12);
     expect(scroll.findAll((node) => node === bar)).toHaveLength(0);
     expect(hostsById("detail-tab-messages")[0]!.props.accessibilityState.selected).toBe(true);
-    expect(hostsById("detail-prompt")).toHaveLength(1);
+    // This fork: the messages tab is the whole conversation, in place of the prompt section.
+    expect(hostsById("detail-conversation")).toHaveLength(1);
     await act(async () => hostsById("detail-tab-info")[0]!.props.onPress());
     expect(hostsById("detail-tab-info")[0]!.props.accessibilityState.selected).toBe(true);
     expect(hostsById("detail-location")).toHaveLength(1);

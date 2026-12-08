@@ -115,6 +115,10 @@ import { TaskInlineQuestions } from "./question-dialog";
 import type { QuestionDialogState, QuestionDialogStore } from "../actions/question-dialog";
 import { TASK_TOOLBAR_METRICS } from "../toolbar-metrics";
 import { SHEET_DETAIL_CARD_INSET, SHEET_SURFACE_PADDING } from "../../ui/tokens/sheet";
+// This fork: the agent's whole conversation in the messages area.
+import { AgentConversation, ConversationJump, createConversationScroll } from "./conversation";
+import type { ConversationFeed } from "../data/conversation";
+import { SUBAGENT_POLL_MS } from "../data/subagent-conversation";
 
 /**
  * The details as one raised card, after Linear's issue panel
@@ -264,6 +268,12 @@ export interface TaskDetailCardsProps extends TimeSource {
   onReply?(text: string, images: ReplyImage[]): Promise<void>;
   /** A short screen (a 14-inch laptop): the summary folds to two lines and the run's tiles step aside, so the last reply has room. */
   shortScreen?: boolean;
+  /**
+   * This fork: the agent's whole conversation, which takes the place of the
+   * first prompt, the last sent message and the latest reply (the latest
+   * reply is its last row). Absent keeps those sections.
+   */
+  conversation?: ConversationFeed | null;
   /** Answers the pending question (answers keyed by question text), or dismisses it (null); absent shows the questions read-only. */
   onAnswer?(answers: Record<string, string> | null): Promise<void>;
   /** Mark unread for a done card, to the left of Archive. */
@@ -293,6 +303,9 @@ export interface TaskDetailCardsProps extends TimeSource {
 }
 
 const MINUTE = 60_000;
+
+/** This fork: the sections the conversation shows as its rows. */
+const CONVERSATION_SECTIONS: readonly DetailSection[] = ["prompt", "human", "message"];
 
 /** Retain the last established order while independent reads have incomparable positions. */
 function createMessageOrder() {
@@ -342,6 +355,9 @@ function TaskDetailContent(given: TaskDetailCardsProps) {
   // A person's only message is the first prompt, which its own section shows.
   const humanMessage = repeatsFirstPrompt(opened.humanMessage?.prompt, opened.firstPrompt?.prompt) ? null : opened.humanMessage;
   const props = humanMessage === opened.humanMessage ? opened : { ...opened, humanMessage };
+  // This fork: where the header scrolls away above sticky tabs, the conversation scrolls inline in that one scroller.
+  const [inlineScroll] = useState(createConversationScroll);
+  const inlineConversation = !!props.conversation && props.tabs === true && props.scrollHeader === true;
   const { card } = props;
   const tokens = taskTokens(props.theme);
   const tabletSheet = props.touch && props.sheetToggle != null;
@@ -378,7 +394,8 @@ function TaskDetailContent(given: TaskDetailCardsProps) {
   const tabScrollRef = useCallback((node: ScrollView | null) => {
     tabScroll.current = node;
     attachTabSticky(node);
-  }, [attachTabSticky]);
+    inlineScroll.attach(node);
+  }, [attachTabSticky, inlineScroll]);
   // Native scroll bookkeeping does not need to redraw the card on every frame.
   const tabOffsets = useRef({ info: props.initialScrollOffsets?.info ?? 0, messages: props.initialScrollOffsets?.messages ?? 0, restoring: false });
   const initialRestore = useRef({ pending: !!props.initialScrollOffsets && props.initialScrollOffsets[tab] > 0, page: false, content: false });
@@ -412,7 +429,8 @@ function TaskDetailContent(given: TaskDetailCardsProps) {
   const { order, closed } = detailSections(card, !!props.firstPrompt, !!props.lastMessage, !!props.humanMessage, !!props.lastMessage && props.lastMessage.prompt.state !== "none");
   if (props.todo?.items.length) order.splice(order.indexOf("properties") + 1, 0, "plan");
   // Two columns: properties precede subtasks under the header; the other sections sit on the right.
-  const leftSections: DetailSection[] = props.columns ? order.filter((section) => section === "properties" || section === "plan" || section === "subtasks") : [];
+  // This fork: with the conversation on the right, every other section goes left.
+  const leftSections: DetailSection[] = props.columns ? order.filter((section) => props.conversation ? !CONVERSATION_SECTIONS.includes(section) : section === "properties" || section === "plan" || section === "subtasks") : [];
   const rightOrder = order.filter((section) => !leftSections.includes(section));
   // A scroller's content gives its scrollbar the right edge of its padding (`detail-scrollbar.ts`).
   const gutter = props.columns || props.scrollBody || props.tabs ? detailGutter("inset") : 0;
@@ -434,7 +452,7 @@ function TaskDetailContent(given: TaskDetailCardsProps) {
       gutter={gutter}
     />
   );
-  const sections = order.map((section) => sectionView(section, true));
+  const sections = order.filter((section) => !props.conversation || !CONVERSATION_SECTIONS.includes(section)).map((section) => sectionView(section, true));
   const publishBody = (id: "info" | "messages", patch: Partial<ScrollEdge>) => {
     const next = { ...bodyEdges.current[id], ...patch };
     bodyEdges.current[id] = next;
@@ -456,6 +474,13 @@ function TaskDetailContent(given: TaskDetailCardsProps) {
   const questionInHeader = !!props.onPermission && requestInSection(card, props.permissionButtons ?? []) && (props.questionActionsInHeader === true || props.tabs === true && props.actions !== false);
   const touchQuestion = props.touch === true && questionInHeader && card.permission?.kind === "question" && props.permissionButtons?.some((button) => button.kind === "question") === true;
   const pendingQuestions = touchQuestion ? null : <PendingQuestions padH={m.padH} card={card} tokens={tokens} language={props.language} theme={props.theme} compact={props.compact} submit={props.submitQuestions} source={props.questionDialog} context={props.questionContext} onAnswer={props.onAnswer} />;
+  // This fork: the conversation, with the pending questions after its last row: in a box inside a panel that scrolls as a whole, inline in the touch card's one scroller, else filling its page.
+  const conversationView = (layout?: { boxed: true } | { active: boolean }) => props.conversation ? (
+    <AgentConversation key={card.id} feed={props.conversation} card={card} theme={props.theme} tokens={tokens} language={props.language} touch={props.touch === true} padH={m.padH}
+      boxed={layout !== undefined && "boxed" in layout} footer={pendingQuestions} poll={card.subagent ? SUBAGENT_POLL_MS : undefined} translationAgentId={props.translationAgentId}
+      {...(layout && "active" in layout ? { scroll: inlineScroll, active: layout.active, restoring: (props.initialScrollOffsets?.messages ?? 0) > 0 } : null)} />
+  ) : null;
+  const replyBox = props.onReply && !card.subagent && !card.archived ? <ReplyBox key={card.id} draftKey={card.id} onReply={props.onReply} tokens={tokens} language={props.language} running={turnRunning(card)} /> : null;
   const tabs = props.tabs === true;
   const scrollHeader = props.scrollHeader === true;
   useEffect(() => {
@@ -469,7 +494,7 @@ function TaskDetailContent(given: TaskDetailCardsProps) {
     });
   }, [chrome, tabs, scrollHeader]);
   if (props.tabs) {
-    const messages: DetailSection[] = order.filter((section) => section === "prompt" || section === "human" || section === "message");
+    const messages: DetailSection[] = props.conversation ? [] : order.filter((section) => section === "prompt" || section === "human" || section === "message");
     // Info mounts on its first visit, then stays. Mounted with the card, the
     // hidden page took about a third of a touch card's render on an Android
     // foldable, at its opening and at every board update after it.
@@ -512,8 +537,12 @@ function TaskDetailContent(given: TaskDetailCardsProps) {
             contentContainerStyle={parked ? { paddingRight: parked.paddingRight } : undefined}
             stickyHeaderIndices={[1]}
             scrollEventThrottle={16}
-            onLayout={(event) => noteViewport(event.nativeEvent.layout.height)}
+            onLayout={(event) => {
+              noteViewport(event.nativeEvent.layout.height);
+              if (inlineConversation && tab === "messages") inlineScroll.onViewport(event.nativeEvent.layout.height);
+            }}
             onContentSizeChange={(_width, height) => {
+              if (inlineConversation && tab === "messages") inlineScroll.onContentSize(height);
               tabSticky.changed();
               noteHeaderEdge({ content: height });
               if (height > 0) initialRestore.current.content = true;
@@ -522,6 +551,7 @@ function TaskDetailContent(given: TaskDetailCardsProps) {
             onScroll={(event) => {
               const native = event.nativeEvent;
               const offset = Math.max(0, native.contentOffset.y);
+              if (inlineConversation && tab === "messages") inlineScroll.onScroll(native);
               noteHeaderEdge({
                 y: offset,
                 ...(native.layoutMeasurement ? { viewport: native.layoutMeasurement.height } : null),
@@ -562,11 +592,12 @@ function TaskDetailContent(given: TaskDetailCardsProps) {
                 }}
               >
                 {(id === "info" ? info : messages).map((section, index) => sectionView(section, index > 0))}
-                {id === "messages" ? pendingQuestions : null}
+                {id === "messages" ? props.conversation ? conversationView({ active: tab === "messages" }) : pendingQuestions : null}
               </DetailTabPage>
             ))}
           </SheetScrollView>
           </SheetScrollRoom>
+          {inlineConversation && tab === "messages" ? <ConversationJump scroll={inlineScroll} tokens={tokens} language={props.language} /> : null}
           </>
         ) : (
           <>
@@ -581,12 +612,12 @@ function TaskDetailContent(given: TaskDetailCardsProps) {
                 </ScrollView>
               </View>
               <View style={props.touch ? { flex: 1, minHeight: 0, display: tab === "messages" ? "flex" : "none" } : { position: "absolute", inset: 0, ...({ visibility: tab === "messages" ? "visible" : "hidden" } as object) }}>
-                <ScrollView key={`${card.id}-messages`} ref={messagesSticky.ref} style={{ flex: 1 }} {...detailScrollProps("inset")} scrollEventThrottle={16} onScroll={(event) => publishBody("messages", scrollEdgePatch(event.nativeEvent))} onLayout={(event) => publishBody("messages", { viewport: event.nativeEvent.layout.height })} onContentSizeChange={(_width, height) => { messagesSticky.changed(); publishBody("messages", { content: height }); }} testID="detail-tab-messages-scroll">
+                {props.conversation ? conversationView() : <ScrollView key={`${card.id}-messages`} ref={messagesSticky.ref} style={{ flex: 1 }} {...detailScrollProps("inset")} scrollEventThrottle={16} onScroll={(event) => publishBody("messages", scrollEdgePatch(event.nativeEvent))} onLayout={(event) => publishBody("messages", { viewport: event.nativeEvent.layout.height })} onContentSizeChange={(_width, height) => { messagesSticky.changed(); publishBody("messages", { content: height }); }} testID="detail-tab-messages-scroll">
                   <ScrollStickyContext.Provider value={messagesSticky.value}>
                     {messages.map((section, index) => sectionView(section, index > 0))}
                     {pendingQuestions}
                   </ScrollStickyContext.Provider>
-                </ScrollView>
+                </ScrollView>}
               </View>
             </TabPages>
           </>
@@ -614,12 +645,12 @@ function TaskDetailContent(given: TaskDetailCardsProps) {
         </View>
         <View style={{ width: StyleSheet.hairlineWidth, marginVertical: 12, backgroundColor: tokens.card.border }} />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <ScrollView key={`${card.id}-sections`} ref={sectionsSticky.ref} style={{ flex: 1 }} contentContainerStyle={{ paddingTop: 2, paddingBottom: 4 }} {...detailScrollProps("inset")} onContentSizeChange={sectionsSticky.changed} testID="detail-column-sections">
+          {props.conversation ? <>{conversationView()}{replyBox}</> : <ScrollView key={`${card.id}-sections`} ref={sectionsSticky.ref} style={{ flex: 1 }} contentContainerStyle={{ paddingTop: 2, paddingBottom: 4 }} {...detailScrollProps("inset")} onContentSizeChange={sectionsSticky.changed} testID="detail-column-sections">
             <ScrollStickyContext.Provider value={sectionsSticky.value}>
               {rightOrder.map((section, index) => sectionView(section, index > 0))}
               {pendingQuestions}
             </ScrollStickyContext.Provider>
-          </ScrollView>
+          </ScrollView>}
         </View>
       </View>
     );
@@ -627,15 +658,17 @@ function TaskDetailContent(given: TaskDetailCardsProps) {
   return (
     <View testID={props.testID ?? "detail-cards"} style={[detailCardFrame(tokens), props.scrollBody ? { flexShrink: 1, minHeight: 0 } : null]}>
       <DetailHeader {...props} m={m} tokens={tokens} now={now} time={time} /><InsightSummary card={card} tokens={tokens} m={m} language={props.language} shortScreen={props.shortScreen} />
+      {/* This fork: the conversation takes most of the window under the header, the reply box under it. */}
+      {props.conversation ? <View style={{ paddingBottom: replyBox ? 8 : 0 }}>{conversationView({ boxed: true })}{replyBox}</View> : null}
       {props.scrollBody ? (
         <ScrollView key={card.id} ref={bodySticky.ref} style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ paddingBottom: 4 }} {...detailScrollProps("inset")} onContentSizeChange={bodySticky.changed} testID="detail-body-scroll">
           <ScrollStickyContext.Provider value={bodySticky.value}>
             {sections}
-            {pendingQuestions}
+            {props.conversation ? null : pendingQuestions}
           </ScrollStickyContext.Provider>
         </ScrollView>
       ) : (
-        <View style={{ paddingBottom: 4 }}>{sections}{pendingQuestions}</View>
+        <View style={{ paddingBottom: 4 }}>{sections}{props.conversation ? null : pendingQuestions}</View>
       )}
     </View>
   );

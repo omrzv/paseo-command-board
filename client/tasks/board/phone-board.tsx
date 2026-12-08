@@ -718,7 +718,7 @@ function DetailsSheetBodyView(props: DetailsSheetBodyProps) {
   const { card, board, theme, index } = props;
   const colors = theme.colors;
   useParentTitle(board, card);
-  const { firstPrompt, humanMessage, lastMessage, sessionTokens, questionContext, todo } = useDetailReads(board, card);
+  const { firstPrompt, humanMessage, lastMessage, sessionTokens, questionContext, todo, conversation } = useDetailReads(board, card);
   const agentReply = useAgentReply(board.paseo);
   const step = (delta: number) => {
     const next = delta < 0 ? props.previousId : props.nextId;
@@ -780,6 +780,8 @@ function DetailsSheetBodyView(props: DetailsSheetBodyProps) {
           humanMessage={humanMessage}
           lastMessage={lastMessage}
           questionContext={questionContext}
+          // This fork: the whole conversation in the messages tab.
+          conversation={conversation}
           sessionTokens={sessionTokens}
           unarchive={board.unarchive.available ? board.unarchive : null}
           archive={board.archive}
