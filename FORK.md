@@ -17,6 +17,10 @@ so settings and turn history carry over.
   Cards show the description as their title. The details panel shows the summary under the header.
 - **Reply from the board.** The details panel puts the agent's last reply first, then a reply box
   that sends straight to the agent (`agents.ref(id).send`). The first prompt starts folded.
+- **The whole conversation in the details.** The messages area shows the agent's conversation as
+  its own tab does, newest at the bottom, live, with earlier pages read as you scroll up, and the
+  reply box docked under it (`client/tasks/cards/conversation.tsx`, `client/tasks/data/conversation.ts`).
+  A provider subagent's is read through `tasks.subagent-conversation` (`server/subagent-conversation.ts`).
 - **Project colour.** Each card carries a stripe in its project's colour (the icon's colour, or
   Paseo's identity colour), and its project › workspace line is bold in that colour.
 
