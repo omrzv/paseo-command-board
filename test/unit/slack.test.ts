@@ -1,8 +1,8 @@
 import { mkdtemp, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { createSlackInbox, parseClassification, plainSlackText, reviewLinks } from "../../server/slack";
+import { describe, expect, it, vi } from "vitest";
+import { SLACK_UNREACHABLE, createSlackInbox, parseClassification, plainSlackText, reviewLinks, slackApi } from "../../server/slack";
 
 describe("slack helpers", () => {
   it("turns Slack markup into plain text", () => {
@@ -118,5 +118,36 @@ describe("slack inbox", () => {
     expect(await inbox.reply("D9:1700000000.000300", "ok")).toEqual({ ok: true, error: null });
     expect(posted.at(-1)).toEqual({ channel: "D9", text: "ok", thread_ts: "1700000000.000300" });
     expect(await inbox.reply("nonsense", "x")).toMatchObject({ ok: false });
+  });
+});
+
+describe("slack api on a flaky network", () => {
+  const ok = () => new Response(JSON.stringify({ ok: true }), { status: 200 });
+  const dropped = () => Promise.reject(Object.assign(new TypeError("fetch failed")));
+
+  it("retries a read after a dropped connection", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn().mockImplementationOnce(dropped).mockImplementationOnce(async () => ok());
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const pending = slackApi("search.messages", "xoxp-test", { query: "x" });
+      await vi.runAllTimersAsync();
+      await expect(pending).resolves.toEqual({ ok: true });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  it("never sends a message twice and says the network is the problem", async () => {
+    const fetchMock = vi.fn().mockImplementation(dropped);
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await expect(slackApi("chat.postMessage", "xoxp-test", { channel: "C1", text: "hi" })).rejects.toThrow(SLACK_UNREACHABLE);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
