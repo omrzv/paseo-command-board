@@ -28,7 +28,7 @@ const listeners = new Set<() => void>();
 const emit = () => { for (const listener of listeners) listener(); };
 export function openCatchUp(): void { opened = true; emit(); }
 export function closeCatchUp(): void { opened = false; emit(); }
-function useCatchUpOpen(): boolean {
+export function useCatchUpOpen(): boolean {
   return useSyncExternalStore((listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; }, () => opened, () => false);
 }
 
@@ -136,7 +136,7 @@ function Deck(props: { board: BoardController; theme: PluginTheme; compact: bool
   return (
     <View style={{ gap: 14, flexShrink: 1, minHeight: 0 }}>
       {header}
-      <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 14 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 14 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <ProjectIcon location={location} size={18} hostId={board.hostId} />
           <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: F.sm, color: tokens.foregroundMuted }}>{where}</Text>

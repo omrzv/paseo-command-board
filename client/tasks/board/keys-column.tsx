@@ -134,7 +134,7 @@ export function KeysColumn(props: { theme: PluginTheme; width: number; visible: 
         <TextInput value={filter} onChangeText={setFilter} placeholder="Filter keys" placeholderTextColor={tokens.foregroundMuted} testID="keys-filter"
           style={[{ marginRight: 8, marginBottom: 6, height: 30, paddingHorizontal: 8, borderRadius: 7, fontSize: F.sm, color: tokens.foreground, backgroundColor: withAlpha(tokens.foreground, 0.05) }, INPUT]} />
       ) : null}
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 5, paddingRight: 8, paddingBottom: 16 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={{ gap: 5, paddingRight: 8, paddingBottom: 16 }}>
         {keys.length === 0 && !form && !importing ? (
           <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted, paddingVertical: 8 }}>No keys yet. Add one with +, or import them from your .env files.</Text>
         ) : null}

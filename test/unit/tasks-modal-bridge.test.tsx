@@ -21,12 +21,14 @@ describe("the board's sheets on a phone", () => {
     const { AgentSendContext } = await import("../../client/tasks/actions/pending-answers");
     const { BoardAgentsContext } = await import("../../client/tasks/board/slack-forward");
     const { MenuBoundsContext } = await import("../../client/ui/menu/cascade-menu");
+    const { TasksFontScale } = await import("../../client/tasks/typography");
+    const font = { scale: 15 / 14, adjustment: 1 };
     const send = vi.fn(async () => {});
     const agents = new Map();
     const bounds = { current: null };
     const seen: unknown[] = [];
     function Probe() {
-      seen.push(useContext(AgentSendContext), useContext(BoardAgentsContext), useContext(MenuBoundsContext));
+      seen.push(useContext(AgentSendContext), useContext(BoardAgentsContext), useContext(MenuBoundsContext), useContext(TasksFontScale));
       return null;
     }
     act(() => {
@@ -34,15 +36,17 @@ describe("the board's sheets on a phone", () => {
         <AgentSendContext.Provider value={send}>
           <BoardAgentsContext.Provider value={agents}>
             <MenuBoundsContext.Provider value={bounds}>
+              <TasksFontScale.Provider value={font}>
               <Modal title="Details" open onOpenChange={() => {}}>
                 <Modal.Content><Probe /></Modal.Content>
               </Modal>
+              </TasksFontScale.Provider>
             </MenuBoundsContext.Provider>
           </BoardAgentsContext.Provider>
         </AgentSendContext.Provider>,
       );
     });
     act(() => { TestRenderer.create(portal.children as React.ReactElement); });
-    expect(seen).toEqual([send, agents, bounds]);
+    expect(seen).toEqual([send, agents, bounds, font]);
   });
 });

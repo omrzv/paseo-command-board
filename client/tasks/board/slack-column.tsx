@@ -149,7 +149,7 @@ export function SlackColumn(props: { theme: PluginTheme; width: number; visible:
       {!status.connected ? (
         <ConnectForm tokens={tokens} onConnected={(next) => { setStatus(next); refresh(); }} />
       ) : (
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingRight: 8, paddingBottom: 16 }}>
+        <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingRight: 8, paddingBottom: 16 }}>
           {status.error ? <Text style={{ fontSize: F.sm, color: tokens.danger }}>{status.error}</Text> : null}
           {open.length === 0 && messages.length === 0 ? (
             <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted, paddingVertical: 12 }}>
