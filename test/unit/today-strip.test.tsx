@@ -41,6 +41,10 @@ describe("Today strip", () => {
   });
 
   it("offers to connect, then draws today's meetings with the next one and its Join link", async () => {
+    // Midday, so "in 20 min" is still today whenever the suite runs (it failed near midnight).
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(h(12));
+    try {
     answers["team.list"] = { members: [], tasks: [], suggestions: [] };
     answers["calendar.today"] = { status: { connected: false, name: "", fetchedAt: null, error: null }, meetings: [] };
     let renderer: TestRenderer.ReactTestRenderer;
@@ -54,5 +58,8 @@ describe("Today strip", () => {
     const text = JSON.stringify(renderer!.toJSON());
     expect(text).toContain("Research sync");
     expect(text).toMatch(/In (19|20) min/);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

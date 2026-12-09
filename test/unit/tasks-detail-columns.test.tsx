@@ -376,6 +376,25 @@ describe("details columns", () => {
       delete (globalThis as Record<string, unknown>).__betterPaseoReplyDrafts;
     }
   });
+  it("on a phone, writing a reply makes room for the chat: header, summary, tabs and actions step aside until you stop", async () => {
+    const base = props(false);
+    const card = { ...base.card, insight: { agentTitle: base.card.title, summary: "What it did.", generatedAt: 1 } };
+    await act(async () => { renderer = TestRenderer.create(<TaskDetailCards {...base} card={card} columns={false} tabs scrollHeader touch shortScreen onReply={() => Promise.resolve()} />); });
+    const count = (id: string) => renderer!.root.findAll((node) => typeof node.type === "string" && node.props.testID === id).length;
+    expect(count("detail-title")).toBe(1);
+    expect(count("detail-insight")).toBe(1);
+    const actionsBefore = count("detail-action-bar-frame");
+    expect(actionsBefore).toBe(1);
+    await act(async () => host(renderer!.root, "detail-reply-input").props.onFocus());
+    expect(count("detail-typing-header")).toBe(1);
+    expect(count("detail-title")).toBe(0);
+    expect(count("detail-insight")).toBe(0);
+    expect(count("detail-action-bar-frame")).toBe(0);
+    await act(async () => host(renderer!.root, "detail-reply-input").props.onBlur());
+    expect(count("detail-title")).toBe(1);
+    expect(count("detail-action-bar-frame")).toBe(1);
+  });
+
   it("reads compactly on a short screen: two-line summary with More, a one-line reply box", async () => {
     const base = props(false);
     const card = { ...base.card, insight: { agentTitle: base.card.title, summary: "A long summary. ".repeat(20), generatedAt: 1 } };
