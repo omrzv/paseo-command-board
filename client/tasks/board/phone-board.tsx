@@ -706,13 +706,18 @@ interface DetailsSheetBodyProps {
   onCloseSheet(): void;
   edge: ReturnType<typeof createDetailChrome>;
   inlineFooter: boolean;
+  /** This fork: typing mode, told by the card: the stepper and the actions step aside for the chat. */
+  typing: boolean;
+  onTypingChange(typing: boolean): void;
 }
 
-function DetailsSheetContent(props: Omit<DetailsSheetBodyProps, "card" | "edge" | "inlineFooter"> & { card?: TaskCard }) {
+function DetailsSheetContent(props: Omit<DetailsSheetBodyProps, "card" | "edge" | "inlineFooter" | "typing" | "onTypingChange"> & { card?: TaskCard }) {
   const [edge] = useState(createDetailChrome);
+  // This fork: while you write a reply, Done / Archive / Open and the stepper make room for the chat.
+  const [typing, setTyping] = useState(false);
   // Hosts before the footer slot keep the original inline action bar.
   const footerSlot = Platform.OS === "android" && (Modal as typeof Modal & { supportsFooter?: boolean }).supportsFooter === true;
-  const footer = props.card && !requestInSection(props.card, props.board.buttonsFor(props.card))
+  const footer = props.card && !typing && !requestInSection(props.card, props.board.buttonsFor(props.card))
     ? <DetailsSheetFooter card={props.card} board={props.board} theme={props.theme} onOpen={props.onOpen} edge={edge} />
     : null;
   const separateFooter = footerSlot && footer !== null;
@@ -723,7 +728,7 @@ function DetailsSheetContent(props: Omit<DetailsSheetBodyProps, "card" | "edge" 
       footer={separateFooter ? <TasksTypography theme={props.theme}><View style={{ paddingBottom: SHEET_BODY.paddingBottom }}>{footer}</View></TasksTypography> : undefined}
     >
       <TasksTypography theme={props.theme}>
-        {props.card ? <DetailsSheetBody {...props} card={props.card} edge={edge} inlineFooter={!footerSlot} /> : null}
+        {props.card ? <DetailsSheetBody {...props} card={props.card} edge={edge} inlineFooter={!footerSlot} typing={typing} onTypingChange={setTyping} /> : null}
       </TasksTypography>
     </ModalContent>
   );
@@ -750,7 +755,7 @@ function DetailsSheetBodyView(props: DetailsSheetBodyProps) {
   const onPermission = (button: Parameters<NonNullable<typeof board.callbacks.onPermission>>[1]) => board.callbacks.onPermission?.(card, button);
   // Whether the card's content runs under the action bar: only the bar draws again when it changes.
   const noteEdge = useCallback((under: boolean) => props.edge.set({ headerUnderBar: under }), [props.edge]);
-  const stepper = index >= 0 && props.count > 1;
+  const stepper = index >= 0 && props.count > 1 && !props.typing;
   return (
     <View style={{ flex: 1, minHeight: 0 }}>
       <PreferenceSyncSlot />
@@ -781,6 +786,7 @@ function DetailsSheetBodyView(props: DetailsSheetBodyProps) {
           initialTab={props.selection.tab}
           initialScrollOffsets={props.initialScroll}
           onTabChange={(tab) => props.navigate({ type: "tab", tab })}
+          onTypingChange={props.onTypingChange}
           back={props.backTitle ? { title: props.backTitle, onPress: () => props.navigate({ type: "back" }) } : null}
           scrollHeader
           indicatorOutside
@@ -815,7 +821,7 @@ function DetailsSheetBodyView(props: DetailsSheetBodyProps) {
         </TranslationSettingsParentCloseContext.Provider>
         </SidebarFilePanel>
       </View>
-      {props.inlineFooter && !requestInSection(card, board.buttonsFor(card)) ? <DetailsSheetFooter card={card} board={board} theme={theme} onOpen={props.onOpen} edge={props.edge} /> : null}
+      {props.inlineFooter && !props.typing && !requestInSection(card, board.buttonsFor(card)) ? <DetailsSheetFooter card={card} board={board} theme={theme} onOpen={props.onOpen} edge={props.edge} /> : null}
     </View>
   );
 }
