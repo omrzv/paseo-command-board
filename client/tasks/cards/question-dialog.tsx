@@ -2,7 +2,8 @@ import { SHEET_EDGE, SHEET_SURFACE_BLEED, sheetFooterStyle } from "../../ui/toke
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ActivityIndicator, Keyboard, Platform, Pressable, View } from "react-native";
 import type { PluginTheme } from "@getpaseo/plugin";
-import { Icon, Modal, ScrollView, TextInput } from "@getpaseo/plugin/client/ui";
+import { Icon, ScrollView, TextInput } from "@getpaseo/plugin/client/ui";
+import { Modal } from "../modal";
 import { questionRequestKey, type QuestionDialogState, type QuestionDialogStore } from "../actions/question-dialog";
 import type { TaskCard } from "../model";
 import { questionAnswers, questionDraftSupported, questionFormSupported, questionTextInput } from "../question-form";
