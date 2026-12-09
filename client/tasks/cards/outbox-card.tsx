@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Pressable, TextInput, View, type TextStyle } from "react-native";
+import { SheetTextInput } from "../../components/sheet-text-input";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import type { OutboxDraft } from "../../../shared/assistant-rpc";
 import { withAlpha } from "../../components/theme-tokens";
@@ -61,6 +62,7 @@ export function OutboxCard(props: { draft: OutboxDraft; tokens: TaskTokens; act(
   };
 
   const inputStyle: TextStyle = {
+    textAlignVertical: "top",
     minHeight: 70, maxHeight: 220, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8, borderWidth: 1,
     borderColor: tokens.accent, backgroundColor: tokens.card.background, fontSize: F.sm, color: tokens.foreground, ...({ outlineStyle: "none" } as object),
   };
@@ -84,7 +86,7 @@ export function OutboxCard(props: { draft: OutboxDraft; tokens: TaskTokens; act(
       </View>
       {draft.kind === "slack" ? (
         editing ? (
-          <TextInput testID="outbox-edit" value={text} onChangeText={setText} multiline autoFocus style={inputStyle} />
+          <SheetTextInput testID="outbox-edit" value={text} onChangeText={setText} multiline autoFocus style={inputStyle} />
         ) : (
           <Text selectable {...selectionColorProps()} style={{ fontSize: F.sm, color: tokens.foreground }}>{draft.slack?.text}</Text>
         )

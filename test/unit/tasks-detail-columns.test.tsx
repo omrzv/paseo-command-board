@@ -381,10 +381,13 @@ describe("details columns", () => {
     const card = { ...base.card, insight: { agentTitle: base.card.title, summary: "A long summary. ".repeat(20), generatedAt: 1 } };
     const draw = (shortScreen: boolean) => <TaskDetailCards {...base} card={card} columns={false} tabs scrollHeader shortScreen={shortScreen} onReply={() => Promise.resolve()} />;
     await act(async () => { renderer = TestRenderer.create(draw(true)); });
-    const summaryText = () => host(renderer!.root, "detail-insight").find((node) => node.props.selectable === true && typeof node.props.text === "string");
+    const summaryText = () => host(renderer!.root, "detail-insight").find((node) => typeof node.props.text === "string" && "selectable" in node.props);
     expect(summaryText().props.numberOfLines).toBe(2);
+    // Folded, it is not selectable: Android's selectable text loses the "…" when cut to lines.
+    expect(summaryText().props.selectable).toBe(false);
     await act(async () => host(renderer!.root, "detail-insight-more").props.onPress());
     expect(summaryText().props.numberOfLines).toBeUndefined();
+    expect(summaryText().props.selectable).toBe(true);
     expect(StyleSheet.flatten(host(renderer!.root, "detail-reply-input").props.style).height).toBe(36);
     await act(async () => { renderer!.update(draw(false)); });
     expect(renderer!.root.findAll((node) => node.props.testID === "detail-insight-more")).toHaveLength(0);

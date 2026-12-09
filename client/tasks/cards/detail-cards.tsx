@@ -2,6 +2,7 @@ import { useHomeDirectory } from "../../state/home-directory";
 import React, { useCallback, useMemo, useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { createDetailChrome, useDetailChrome, type DetailChrome, type DetailChromeState } from "./detail-chrome";
 import { Animated, Image, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent, type TextStyle, type ViewStyle } from "react-native";
+import { SheetTextInput } from "../../components/sheet-text-input";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
 import { useCodexProvider } from "../../state/provider-family";
@@ -793,7 +794,7 @@ function PendingQuestions({ padH, card, tokens, language, theme, compact, submit
           </View>
         </Pressable>;
       })}
-      {interactive ? <TextInput
+      {interactive ? <SheetTextInput
         testID="detail-pending-other"
         value={other[index] ?? ""}
         editable={!busy}
@@ -882,7 +883,7 @@ function InsightSummaryText(props: { card: TaskCard; tokens: TaskTokens; m: Metr
         <Text style={{ flex: 1, fontSize: F.sm, fontWeight: "600", color }}>{props.language === "zh" ? "摘要" : "Summary"}</Text>
 <InsightRefresh agentId={props.card.id} tokens={tokens} language={props.language} />
       </View>
-      <LinkedText selectable text={insight.summary} linkColor={tokens.accentText} numberOfLines={folded ? 2 : undefined} style={{ fontSize: F.base, lineHeight: Math.round(F.base * 1.45), color: tokens.foreground }} />
+      <LinkedText selectable={!folded} text={insight.summary} linkColor={tokens.accentText} numberOfLines={folded ? 2 : undefined} style={{ fontSize: F.base, lineHeight: Math.round(F.base * 1.45), color: tokens.foreground }} />
       {props.shortScreen ? (
         <Pressable accessibilityRole="button" testID="detail-insight-more" onPress={() => setExpanded((was) => !was)} hitSlop={4} style={{ alignSelf: "flex-start", marginTop: 2 }}>
           <Text style={{ fontSize: F.sm, color, fontWeight: "600" }}>{expanded ? (props.language === "zh" ? "收起" : "Less") : (props.language === "zh" ? "更多" : "More")}</Text>
@@ -1031,7 +1032,7 @@ export function ReplyBox(props: { onReply(text: string, images: ReplyImage[]): P
         </View>
       ) : null}
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6 }}>
-        <TextInput
+        <SheetTextInput
           ref={input as never}
           testID="detail-reply-input"
           value={text}
@@ -1051,7 +1052,7 @@ export function ReplyBox(props: { onReply(text: string, images: ReplyImage[]): P
               send();
             }
           } : undefined}
-          style={{ flex: 1, minHeight: slim ? 36 : inputFloor, height: slim ? 36 : Math.max(inputFloor, Math.min(height, tallest)), paddingHorizontal: 10, paddingVertical: slim ? 8 : 10, borderRadius: 8, backgroundColor: tokens.card.background, fontSize: F.base, color: tokens.foreground, outlineStyle: "none" } as unknown as TextStyle}
+          style={{ flex: 1, minHeight: slim ? 36 : inputFloor, height: slim ? 36 : Math.max(inputFloor, Math.min(height, tallest)), paddingHorizontal: 10, paddingVertical: slim ? 8 : 10, borderRadius: 8, backgroundColor: tokens.card.background, fontSize: F.base, color: tokens.foreground, outlineStyle: "none", textAlignVertical: slim ? "center" : "top" } as unknown as TextStyle}
         />
         <View style={{ gap: 4 }}>
         {dictate ? <DictateButton dictation={dictation} tokens={tokens} zh={zh} height={DICTATE_HEIGHT} disabled={sending} /> : null}

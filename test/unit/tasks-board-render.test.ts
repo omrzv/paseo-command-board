@@ -7068,6 +7068,25 @@ describe("Tasks board, phone", () => {
     expect(hostsById("phone-stat-running").length).toBeGreaterThan(0);
   });
 
+  it("on Android, Back leaves the Slack view for the board before it leaves the board", async () => {
+    (globalThis as { __rnMockOS?: string }).__rnMockOS = "android";
+    const { BackHandler } = await import("./helpers/rn-mock");
+    try {
+      await act(async () => { renderer = TestRenderer.create(screen(true)); });
+      const columns = () => renderer!.root.findAll((node) => typeof node.type === "function" && (node.type as { name: string }).name === "SlackColumn");
+      expect(BackHandler.__count("hardwareBackPress")).toBe(0);
+      await act(async () => hostsById("phone-view-slack")[0]!.props.onPress());
+      expect(columns()).toHaveLength(1);
+      let handled = false;
+      await act(async () => { handled = BackHandler.__emit("hardwareBackPress"); });
+      expect(handled).toBe(true);
+      expect(columns()).toHaveLength(0);
+      expect(BackHandler.__count("hardwareBackPress")).toBe(0);
+    } finally {
+      delete (globalThis as { __rnMockOS?: string }).__rnMockOS;
+    }
+  });
+
   it.each(["ios", "android"].flatMap((os) => ["en", "zh"].flatMap((language) => [14, 21].map((base) => ({ os, language, base })))))
   ("$os $language UI $base keeps the phone update dot at the bottom right without replacing the filter badge", async ({ os, language, base }) => {
     (globalThis as { __rnMockOS?: string }).__rnMockOS = os;

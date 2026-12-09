@@ -26,6 +26,28 @@ function resolve<T>(value: T | ((state: { pressed: boolean; hovered: boolean }) 
 
 export const View = host("View");
 export const KeyboardAvoidingView = host("KeyboardAvoidingView");
+type MockListener = (...args: never[]) => unknown;
+function emitterOf(names: readonly string[]) {
+  const listeners = new Map<string, Set<MockListener>>();
+  return {
+    addEventListener(name: string, listener: MockListener) { return this.addListener(name, listener); },
+    addListener(name: string, listener: MockListener) {
+      const set = listeners.get(name) ?? new Set();
+      set.add(listener);
+      listeners.set(name, set);
+      return { remove: () => { set.delete(listener); } };
+    },
+    /** Tests: fires `name`, newest listener first, until one returns true. */
+    __emit(name: string, ...args: unknown[]): boolean {
+      for (const listener of [...(listeners.get(name) ?? [])].reverse()) if ((listener as (...a: unknown[]) => unknown)(...args) === true) return true;
+      return false;
+    },
+    __count(name: string): number { return listeners.get(name)?.size ?? 0; },
+    names,
+  };
+}
+export const BackHandler = emitterOf(["hardwareBackPress"]);
+export const Keyboard = { ...emitterOf(["keyboardDidShow", "keyboardDidHide"]), dismiss() {} };
 export const Text = host("Text");
 // `Image.prefetch` as React Native has it; tests have no network, so nothing
 // loads unless a test stubs it.
@@ -184,6 +206,8 @@ export function useWindowDimensions() {
 export default {
   View,
   KeyboardAvoidingView,
+  BackHandler,
+  Keyboard,
   Text,
   Image,
   ScrollView,
