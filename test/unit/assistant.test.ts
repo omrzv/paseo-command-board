@@ -292,6 +292,11 @@ describe("the Assistant panel's model", () => {
     expect(pendingCount(drafts)).toBe(2);
   });
 
+  it("drops a sent draft cleared with × (never one still waiting)", () => {
+    const drafts = [draft("a", "sent"), draft("b", "pending"), draft("e", "opened"), draft("f", "sent"), draft("g", "sent")];
+    expect(shownDrafts(drafts, ["a", "b"]).map((entry) => entry.id)).toEqual(["b", "e", "f", "g"]);
+  });
+
   it("opens on ` with no modifier, never while typing", () => {
     const key = (fields: Partial<KeyboardEvent> = {}) => ({ key: "`", metaKey: false, ctrlKey: false, altKey: false, isComposing: false, defaultPrevented: false, ...fields });
     expect(isAssistantKey(key(), null)).toBe(true);

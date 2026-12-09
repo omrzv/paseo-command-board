@@ -12,6 +12,32 @@ import { assistantOutboxActRpc, assistantOutboxRpc, type OutboxDraft } from "../
 
 let client: Pick<PluginClientContext, "rpc"> | null = null;
 
+/** Sent or opened drafts the person cleared with ×, kept on this device. */
+const CLEARED_KEY = "bc-outbox-cleared";
+const CLEARED_KEPT = 200;
+let cleared: string[] | null = null;
+
+function clearedStore(): Storage | null {
+  try { return typeof localStorage === "undefined" ? null : localStorage; } catch { return null; }
+}
+
+function readCleared(): string[] {
+  if (cleared) return cleared;
+  try { cleared = JSON.parse(clearedStore()?.getItem(CLEARED_KEY) ?? "[]") as string[]; } catch { cleared = []; }
+  if (!Array.isArray(cleared)) cleared = [];
+  return cleared;
+}
+
+export function clearDraft(id: string): void {
+  const next = [...readCleared().filter((entry) => entry !== id), id].slice(-CLEARED_KEPT);
+  cleared = next;
+  try { clearedStore()?.setItem(CLEARED_KEY, JSON.stringify(next)); } catch { /* kept in memory */ }
+}
+
+export function resetClearedDraftsForTests(): void {
+  cleared = [];
+}
+
 /** Points the outbox at this host's plugin server; returns the cleanup. */
 export function startAssistantOutbox(next: Pick<PluginClientContext, "rpc">): () => void {
   client = next;
@@ -53,13 +79,19 @@ export function useOutbox(active: boolean, every: number) {
     return next;
   }, []);
 
-  return { drafts, refresh, act };
+  const [, setClearedVersion] = useState(0);
+  const clear = useCallback((draft: OutboxDraft) => {
+    clearDraft(draft.id);
+    setClearedVersion((was) => was + 1);
+  }, []);
+
+  return { drafts, refresh, act, clear };
 }
 
-/** What the panel lists: every pending or failed draft, then the three latest sent or opened ones. */
-export function shownDrafts(drafts: readonly OutboxDraft[]): OutboxDraft[] {
+/** What the panel lists: every pending or failed draft, then the three latest sent or opened ones not cleared with ×. */
+export function shownDrafts(drafts: readonly OutboxDraft[], hidden: readonly string[] = readCleared()): OutboxDraft[] {
   const open = drafts.filter((draft) => draft.state === "pending" || draft.state === "failed");
-  const settled = drafts.filter((draft) => draft.state === "sent" || draft.state === "opened").slice(0, 3);
+  const settled = drafts.filter((draft) => (draft.state === "sent" || draft.state === "opened") && !hidden.includes(draft.id)).slice(0, 3);
   return [...open, ...settled];
 }
 
