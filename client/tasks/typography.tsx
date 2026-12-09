@@ -26,7 +26,8 @@ export function laneTitle(): { size: number; line: number } {
  */
 const HOST_DEFAULT_UI = Platform.OS === "web" ? 14 : 15;
 
-const TasksFontScale = createContext({ scale: 1, adjustment: 1 });
+/** Exported for `modal.tsx`, which carries it into the host's sheets. */
+export const TasksFontScale = createContext({ scale: 1, adjustment: 1 });
 
 /** One appearance subscription for the whole board, including memoized cards. */
 export function TasksTypography({ theme, children }: { theme: PluginTheme; children: ReactNode }) {

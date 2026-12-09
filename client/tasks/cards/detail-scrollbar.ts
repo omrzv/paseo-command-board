@@ -41,5 +41,6 @@ export function outsideIndicator(active: boolean, room: number = OUTSIDE_INDICAT
  */
 export function detailScrollProps(kind: DetailScrollbarKind): ScrollViewProps {
   if (Platform.OS === "web") return { showsVerticalScrollIndicator: true, dataSet: { bcdetails: kind } } as ScrollViewProps;
-  return { showsVerticalScrollIndicator: true, scrollIndicatorInsets: kind === "inset" ? { bottom: 8 } : undefined };
+  // This fork: a tap on Send or an option while the keyboard is up acts at once (not only closes the keyboard).
+  return { showsVerticalScrollIndicator: true, scrollIndicatorInsets: kind === "inset" ? { bottom: 8 } : undefined, keyboardShouldPersistTaps: "handled" };
 }

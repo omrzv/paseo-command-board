@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from "react";
-import { PanResponder, View, type GestureResponderEvent, type PanResponderGestureState } from "react-native";
+import { PanResponder, Platform, View, type GestureResponderEvent, type PanResponderGestureState } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
 
 type Rect = { y: number; height: number };
@@ -140,7 +140,7 @@ export function useDragReorder(onDrop: (key: string, target: DropTarget) => void
 export function DragHandle(props: { drag: DragReorder; dragKey: string; color: string }) {
   return (
     <View {...props.drag.handle(props.dragKey)} accessibilityLabel="Drag to move" testID="drag-handle"
-      style={{ width: 16, alignSelf: "stretch", alignItems: "center", justifyContent: "center", cursor: "grab", userSelect: "none" } as object}>
+      style={{ width: Platform.OS === "web" ? 16 : 28, alignSelf: "stretch", alignItems: "center", justifyContent: "center", cursor: "grab", userSelect: "none" } as object}>
       <Icon name="GripVertical" size={13} color={props.color} />
     </View>
   );

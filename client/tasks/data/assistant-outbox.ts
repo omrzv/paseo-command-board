@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { readDeviceValue, writeDeviceValue } from "../device-value";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { assistantOutboxActRpc, assistantOutboxRpc, type OutboxDraft } from "../../../shared/assistant-rpc";
 
@@ -17,21 +18,37 @@ const CLEARED_KEY = "bc-outbox-cleared";
 const CLEARED_KEPT = 200;
 let cleared: string[] | null = null;
 
-function clearedStore(): Storage | null {
-  try { return typeof localStorage === "undefined" ? null : localStorage; } catch { return null; }
+const clearedListeners = new Set<() => void>();
+let clearedVersion = 0;
+
+function clearedChanged(): void {
+  clearedVersion++;
+  for (const listener of [...clearedListeners]) listener();
 }
 
+/** Starts empty and fills from the device's storage (on a phone it answers later). */
 function readCleared(): string[] {
   if (cleared) return cleared;
-  try { cleared = JSON.parse(clearedStore()?.getItem(CLEARED_KEY) ?? "[]") as string[]; } catch { cleared = []; }
-  if (!Array.isArray(cleared)) cleared = [];
+  cleared = [];
+  void readDeviceValue(CLEARED_KEY).then((raw) => {
+    let saved: unknown = [];
+    try { saved = raw ? JSON.parse(raw) : []; } catch { /* unreadable: start over */ }
+    if (!Array.isArray(saved) || !saved.length) return;
+    cleared = [...new Set([...(saved as string[]), ...(cleared ?? [])])].slice(-CLEARED_KEPT);
+    clearedChanged();
+  });
   return cleared;
 }
 
 export function clearDraft(id: string): void {
   const next = [...readCleared().filter((entry) => entry !== id), id].slice(-CLEARED_KEPT);
   cleared = next;
-  try { clearedStore()?.setItem(CLEARED_KEY, JSON.stringify(next)); } catch { /* kept in memory */ }
+  writeDeviceValue(CLEARED_KEY, JSON.stringify(next));
+  clearedChanged();
+}
+
+function useClearedVersion(): number {
+  return useSyncExternalStore((listener) => { clearedListeners.add(listener); return () => { clearedListeners.delete(listener); }; }, () => clearedVersion, () => 0);
 }
 
 export function resetClearedDraftsForTests(): void {
@@ -79,11 +96,8 @@ export function useOutbox(active: boolean, every: number) {
     return next;
   }, []);
 
-  const [, setClearedVersion] = useState(0);
-  const clear = useCallback((draft: OutboxDraft) => {
-    clearDraft(draft.id);
-    setClearedVersion((was) => was + 1);
-  }, []);
+  useClearedVersion();
+  const clear = useCallback((draft: OutboxDraft) => clearDraft(draft.id), []);
 
   return { drafts, refresh, act, clear };
 }
