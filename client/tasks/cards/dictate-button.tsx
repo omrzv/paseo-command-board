@@ -13,8 +13,9 @@ import type { TaskTokens } from "./tokens";
  * This fork: the reply box's dictate button. Press to record from the
  * microphone, press again to stop; the daemon transcribes the recording with
  * Paseo's local speech model and the words go into the draft at the caret.
- * Esc while recording or transcribing drops it. Web and the desktop app only:
- * a phone's own keyboard dictates.
+ * Esc while recording or transcribing drops it. On the phone it records
+ * through the Paseo app's own microphone module (the one its composer's
+ * dictation uses); the words are still made on the Mac.
  */
 
 /** A recording in progress. `stop` returns what was heard, at the microphone's rate. */
@@ -30,9 +31,69 @@ function media(): MediaWindow {
   return globalThis as unknown as MediaWindow;
 }
 
-/** Whether this client can record: a browser or the desktop app with a microphone API. */
+/** The part of the Paseo app's `ExpoTwoWayAudio` native module dictation uses: 16 kHz mono 16-bit PCM in `onMicrophoneData`. */
+export type PhoneMicrophone = {
+  initialize(): Promise<boolean>;
+  startDictation?(): boolean;
+  toggleRecording(on: boolean): boolean;
+  releaseAudioSession?(): void;
+  getMicrophonePermissionsAsync(): Promise<{ granted: boolean }>;
+  requestMicrophonePermissionsAsync(): Promise<{ granted: boolean }>;
+  addListener(event: "onMicrophoneData", listener: (event: { data: Uint8Array | ArrayLike<number> }) => void): { remove(): void };
+};
+
+/** The app's microphone module on iOS and Android (Expo's JSI module table), or null. */
+export function phoneMicrophone(): PhoneMicrophone | null {
+  if (Platform.OS === "web") return null;
+  const module = (globalThis as { expo?: { modules?: Record<string, unknown> } }).expo?.modules?.ExpoTwoWayAudio as Partial<PhoneMicrophone> | undefined;
+  if (!module || typeof module.initialize !== "function" || typeof module.toggleRecording !== "function" || typeof module.addListener !== "function") return null;
+  if (typeof module.getMicrophonePermissionsAsync !== "function" || typeof module.requestMicrophonePermissionsAsync !== "function") return null;
+  return module as PhoneMicrophone;
+}
+
+/** Little-endian 16-bit PCM bytes as float samples in [-1, 1]. */
+export function decodePcm16(bytes: ArrayLike<number>): Float32Array {
+  const out = new Float32Array(Math.floor(bytes.length / 2));
+  for (let i = 0; i < out.length; i++) {
+    // Android may hand over signed bytes in a plain array, so each is masked.
+    const value = (((bytes[i * 2] ?? 0) & 0xff) | (((bytes[i * 2 + 1] ?? 0) & 0xff) << 8)) << 16 >> 16;
+    out[i] = value < 0 ? value / 0x8000 : value / 0x7fff;
+  }
+  return out;
+}
+
+/**
+ * Records on a phone. The app keeps one native audio engine: this starts it
+ * if needed and gives the audio session back after, but never tears it
+ * down, so the app's own dictation and voice mode keep working.
+ */
+export async function startPhoneRecording(microphone: PhoneMicrophone): Promise<Recording> {
+  const permission = await microphone.getMicrophonePermissionsAsync().catch(() => null);
+  if (!permission?.granted && !(await microphone.requestMicrophonePermissionsAsync()).granted) {
+    throw Object.assign(new Error("Microphone access was denied"), { name: "NotAllowedError" });
+  }
+  if (!(await microphone.initialize())) throw new Error("The microphone did not start");
+  const chunks: Float32Array[] = [];
+  let live = true;
+  const subscription = microphone.addListener("onMicrophoneData", (event) => { if (live && event?.data) chunks.push(decodePcm16(event.data)); });
+  const started = typeof microphone.startDictation === "function" ? microphone.startDictation() : microphone.toggleRecording(true);
+  const close = () => {
+    if (!live) return;
+    live = false;
+    try { microphone.toggleRecording(false); } catch { /* already stopped */ }
+    subscription.remove();
+    try { microphone.releaseAudioSession?.(); } catch { /* older app */ }
+  };
+  if (!started) { close(); throw new Error("The microphone did not start"); }
+  return {
+    stop() { close(); return { samples: concatSamples(chunks), sampleRate: DICTATION_RATE }; },
+    cancel: close,
+  };
+}
+
+/** Whether this client can record: a browser or the desktop app with a microphone API, or the phone app's microphone module. */
 export function canDictate(): boolean {
-  if (Platform.OS !== "web") return false;
+  if (Platform.OS !== "web") return phoneMicrophone() !== null;
   const scope = media();
   return typeof scope.navigator?.mediaDevices?.getUserMedia === "function" && typeof (scope.AudioContext ?? scope.webkitAudioContext) === "function";
 }
@@ -43,6 +104,8 @@ export function canDictate(): boolean {
  * none of. Its output is muted, so nothing plays back.
  */
 export async function startRecording(): Promise<Recording> {
+  const microphone = phoneMicrophone();
+  if (microphone) return startPhoneRecording(microphone);
   const scope = media();
   const Context = scope.AudioContext ?? scope.webkitAudioContext;
   const getUserMedia = scope.navigator?.mediaDevices?.getUserMedia;
@@ -193,7 +256,7 @@ export function DictateButton(props: { dictation: Dictation; tokens: TaskTokens;
   const label = phase === "recording"
     ? (zh ? "停止并转写" : "Stop and transcribe")
     : phase === "transcribing" ? (zh ? "正在转写…" : "Transcribing…") : phase === "starting" ? (zh ? "正在打开麦克风…" : "Opening the microphone…") : (zh ? "听写" : "Dictate");
-  const tip = phase === "idle" ? (zh ? "听写（再按一次停止，Esc 取消）" : "Dictate (press again to stop, Esc cancels)") : phase === "recording" ? (zh ? "停止并转写（Esc 取消）" : "Stop and transcribe (Esc cancels)") : label;
+  const tip = phase === "idle" ? (Platform.OS !== "web" ? label : zh ? "听写（再按一次停止，Esc 取消）" : "Dictate (press again to stop, Esc cancels)") : phase === "recording" ? (zh ? "停止并转写（Esc 取消）" : "Stop and transcribe (Esc cancels)") : label;
   const color = recording ? red : tokens.accentText;
   return (
     <Pressable
