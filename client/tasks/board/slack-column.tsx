@@ -27,8 +27,8 @@ import type { TaskCard } from "../model";
 
 const POLL_MS = 30_000;
 const COLLAPSED_WIDTH = 40;
-const KIND_ICON: Record<SlackItem["kind"], string> = { review: "FileSearch", request: "ListTodo", question: "MessageCircleQuestion" };
-const KIND_LABEL: Record<SlackItem["kind"], string> = { review: "Review", request: "To do", question: "Question" };
+const KIND_ICON: Record<SlackItem["kind"], string> = { review: "FileSearch", request: "ListTodo", question: "MessageCircleQuestion", message: "MessageSquare" };
+const KIND_LABEL: Record<SlackItem["kind"], string> = { review: "Review", request: "To do", question: "Question", message: "Message" };
 /** Slack's aubergine, the column's mark. */
 const SLACK_COLOR = "#7c3085";
 
@@ -64,7 +64,8 @@ export function SlackColumn(props: { theme: PluginTheme; width: number; visible:
   const [collapsed, setCollapsed] = useState(false);
   const [hidden, setHidden] = useState(false);
   const onOpenCount = props.onOpenCount;
-  const openCount = items.filter((item) => item.state === "open").length;
+  // The count is what asks something of the person; plain messages sit under the asks.
+  const openCount = items.filter((item) => item.state === "open" && item.kind !== "message").length;
   useEffect(() => { onOpenCount?.(openCount); }, [openCount, onOpenCount]);
   const alive = useRef(true);
 
@@ -117,7 +118,8 @@ export function SlackColumn(props: { theme: PluginTheme; width: number; visible:
   }, [change, refresh]);
 
   if (status === null || (hidden && !props.fill)) return null;
-  const open = items.filter((item) => item.state === "open");
+  const open = items.filter((item) => item.state === "open" && item.kind !== "message");
+  const messages = items.filter((item) => item.state === "open" && item.kind === "message").sort((left, right) => right.at - left.at);
   const closed = items.filter((item) => item.state !== "open");
 
   if (collapsed && !props.fill) {
@@ -149,12 +151,14 @@ export function SlackColumn(props: { theme: PluginTheme; width: number; visible:
       ) : (
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingRight: 8, paddingBottom: 16 }}>
           {status.error ? <Text style={{ fontSize: F.sm, color: tokens.danger }}>{status.error}</Text> : null}
-          {open.length === 0 ? (
+          {open.length === 0 && messages.length === 0 ? (
             <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted, paddingVertical: 12 }}>
               {status.lastScanAt ? `Nothing waiting on you. Scanned ${formatRelative(Date.now() - status.lastScanAt, "en")} ago.` : "Scanning your DMs and mentions…"}
             </Text>
           ) : null}
           {open.map((item) => <SlackCard key={item.id} item={item} tokens={tokens} onState={change} onMakeTask={makeTask} onSentToAgent={sentToAgent} />)}
+          {messages.length > 0 ? <Text testID="slack-messages-label" style={{ marginTop: open.length > 0 ? 8 : 0, fontSize: F.sm, color: tokens.foregroundMuted }}>{`Messages · ${messages.length}`}</Text> : null}
+          {messages.map((item) => <SlackCard key={item.id} item={item} tokens={tokens} onState={change} onMakeTask={makeTask} onSentToAgent={sentToAgent} />)}
           {closed.length > 0 ? <Text style={{ marginTop: 8, fontSize: F.sm, color: tokens.foregroundMuted }}>Closed today</Text> : null}
           {closed.map((item) => <SlackCard key={item.id} item={item} tokens={tokens} onState={change} />)}
         </ScrollView>
@@ -179,7 +183,9 @@ function SlackCard(props: { item: SlackItem; tokens: TaskTokens; onState(item: S
   // This fork: the agent picker under the buttons, open after Agent.
   const forward = useSlackForward();
   const [picking, setPicking] = useState(false);
-  const tint = item.kind === "review" ? tokens.accent : item.kind === "question" ? tokens.status.warning : SLACK_COLOR;
+  const tint = item.kind === "review" ? tokens.accent : item.kind === "question" ? tokens.status.warning : item.kind === "message" ? tokens.foregroundMuted : SLACK_COLOR;
+  // A plain message has no task title: its own words are the card.
+  const plain = item.kind === "message";
   return (
     // Only the message itself toggles the card: the links, buttons and reply box below take their own presses.
     <View testID={`slack-card-${item.id}`}
@@ -192,9 +198,9 @@ function SlackCard(props: { item: SlackItem; tokens: TaskTokens; onState(item: S
         <Text numberOfLines={1} style={{ flex: 1, fontSize: F.sm, color: tokens.foregroundMuted }}>{` · ${item.from} · ${item.where}`}</Text>
         <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{formatRelative(Date.now() - item.at, "en")}</Text>
       </View>
-      <Text numberOfLines={2} style={{ fontSize: F.base, fontWeight: "600", color: tokens.foreground, textDecorationLine: closed ? "line-through" : "none" }}>{item.title}</Text>
-      <LinkedText text={item.text} linkColor={tokens.accentText} numberOfLines={expanded ? undefined : 3} selectable={expanded}
-        style={{ fontSize: expanded ? F.base : F.sm, lineHeight: expanded ? Math.round(F.base * 1.45) : undefined, color: expanded ? tokens.foreground : tokens.foregroundMuted }} />
+      {plain ? null : <Text numberOfLines={2} style={{ fontSize: F.base, fontWeight: "600", color: tokens.foreground, textDecorationLine: closed ? "line-through" : "none" }}>{item.title}</Text>}
+      <LinkedText text={item.text} linkColor={tokens.accentText} numberOfLines={expanded ? undefined : plain ? 4 : 3} selectable={expanded}
+        style={{ fontSize: expanded || plain ? F.base : F.sm, lineHeight: expanded ? Math.round(F.base * 1.45) : undefined, color: expanded || plain ? tokens.foreground : tokens.foregroundMuted }} />
       </Pressable>
       {item.links.length > 0 ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
@@ -221,7 +227,7 @@ function SlackCard(props: { item: SlackItem; tokens: TaskTokens; onState(item: S
             <CardButton icon="Reply" label="Reply" tokens={tokens} labelled onPress={() => setExpanded(true)} />
             {props.onMakeTask ? <CardButton icon="ListPlus" label="Task" tokens={tokens} labelled onPress={() => props.onMakeTask?.(item)} /> : null}
             {forward && props.onSentToAgent ? <CardButton icon="Bot" label="Agent" tokens={tokens} labelled onPress={() => setPicking((was) => !was)} /> : null}
-            <CardButton icon="X" label="Not a task" tokens={tokens} onPress={() => props.onState(item, "dismissed")} />
+            {plain ? null : <CardButton icon="X" label="Not a task" tokens={tokens} onPress={() => props.onState(item, "dismissed")} />}
             <CardButton icon="Check" label="Done" tokens={tokens} strong onPress={() => props.onState(item, "done")} />
           </>
         )}
