@@ -83,17 +83,43 @@ export function slackPath(): string {
 
 export type SlackCall = (method: string, token: string, params: Record<string, string | number | boolean>) => Promise<Record<string, unknown>>;
 
+const SLACK_TIMEOUT_MS = 20_000;
+const SLACK_TRIES = 3;
+
+/** Methods that change something: never sent twice, since a timed-out request may still have landed. */
+const writesToSlack = (method: string) => /^(chat|reactions|conversations\.(mark|open|join))\b/.test(method);
+
+/** True when the request never got a reply from Slack: a slow or dropped network, not a Slack error. */
+export function isNetworkError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return error.message === "fetch failed" || error.name === "TimeoutError" || error.name === "AbortError";
+}
+
+export const SLACK_UNREACHABLE = "Can't reach Slack: the network is slow or down. The next scan retries.";
+
 export const slackApi: SlackCall = async (method, token, params) => {
-  const body = new URLSearchParams(Object.entries(params).map(([key, value]) => [key, String(value)]));
-  const response = await fetch(`https://slack.com/api/${method}`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/x-www-form-urlencoded" },
-    body,
-  });
-  if (response.status === 429) throw new Error("Slack rate limit; the next scan retries.");
-  const json = (await response.json()) as Record<string, unknown>;
-  if (json.ok !== true) throw new Error(`Slack ${method}: ${String(json.error ?? response.status)}`);
-  return json;
+  const tries = writesToSlack(method) ? 1 : SLACK_TRIES;
+  for (let attempt = 1; ; attempt++) {
+    const body = new URLSearchParams(Object.entries(params).map(([key, value]) => [key, String(value)]));
+    let response: Response;
+    try {
+      response = await fetch(`https://slack.com/api/${method}`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/x-www-form-urlencoded" },
+        body,
+        signal: AbortSignal.timeout(SLACK_TIMEOUT_MS),
+      });
+    } catch (error) {
+      if (!isNetworkError(error)) throw error;
+      if (attempt >= tries) throw new Error(SLACK_UNREACHABLE);
+      await new Promise((done) => setTimeout(done, 1000 * attempt));
+      continue;
+    }
+    if (response.status === 429) throw new Error("Slack rate limit; the next scan retries.");
+    const json = (await response.json()) as Record<string, unknown>;
+    if (json.ok !== true) throw new Error(`Slack ${method}: ${String(json.error ?? response.status)}`);
+    return json;
+  }
 };
 
 interface RawMessage {
