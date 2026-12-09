@@ -150,6 +150,9 @@ export function AssistantPanel(props: { board: BoardController; theme: PluginThe
   const restartRpc = useRpc(assistantRestartRpc);
   const [toolsState, setToolsState] = useState<{ paseoTools: boolean | null; needsRestart: boolean }>({ paseoTools: null, needsRestart: false });
   const [restarting, setRestarting] = useState(false);
+  // This fork: on a phone, while you write, the banners and the drafts / asks step aside for the chat.
+  const [composing, setComposing] = useState(false);
+  const typing = composing && props.touch;
   useEffect(() => {
     let live = true;
     const check = () => void health({}).then((result) => { if (live) setToolsState(result); }, () => undefined);
@@ -204,7 +207,7 @@ export function AssistantPanel(props: { board: BoardController; theme: PluginThe
         </View>
       ) : (
         <>
-          {toolsState.paseoTools === false || toolsState.needsRestart ? (
+          {!typing && (toolsState.paseoTools === false || toolsState.needsRestart) ? (
             <View testID="assistant-tools-off" style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: tokens.dangerSoft }}>
               <Icon name="TriangleAlert" size={13} color={tokens.warning} />
               <Text style={{ flex: 1, fontSize: F.sm, color: tokens.foreground }}>
@@ -216,7 +219,7 @@ export function AssistantPanel(props: { board: BoardController; theme: PluginThe
               </Pressable>
             </View>
           ) : null}
-          {bypass ? (
+          {bypass && !typing ? (
             <View testID="assistant-bypass" style={{ flexDirection: "row", gap: 6, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: tokens.dangerSoft }}>
               <Icon name="TriangleAlert" size={13} color={tokens.warning} />
               <Text style={{ flex: 1, fontSize: F.sm, color: tokens.foreground }}>
@@ -227,7 +230,7 @@ export function AssistantPanel(props: { board: BoardController; theme: PluginThe
           <View style={{ flex: 1, minHeight: 0 }}>
             {feed ? <AgentConversation key={card.id} feed={feed} card={card} theme={theme} tokens={tokens} language={board.language} touch={props.touch} padH={12} testID="assistant-conversation" /> : null}
           </View>
-          {card.permission || (card.ask && card.ask.kind !== "done") || shown.length ? (
+          {!typing && (card.permission || (card.ask && card.ask.kind !== "done") || shown.length) ? (
             <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets testID="assistant-waiting" style={{ flexGrow: 0, maxHeight: "45%" }} contentContainerStyle={{ padding: 10, gap: 8 }}>
               {card.permission ? <PermissionRow card={card} board={board} tokens={tokens} /> : null}
               {card.ask && card.ask.kind !== "done" ? <AskCard ask={card.ask} agentId={card.id} tokens={tokens} language={board.language} padH={0} /> : null}
@@ -235,7 +238,7 @@ export function AssistantPanel(props: { board: BoardController; theme: PluginThe
             </ScrollView>
           ) : null}
           <ReplyBox key={card.id} draftKey={`assistant:${card.id}`} docked onReply={(text: string, images: ReplyImage[]) => reply.reply(card, text, images)}
-            tokens={tokens} language={board.language} running={running} label="Message your Assistant" placeholder="Ask, or tell it what to do…" />
+            tokens={tokens} language={board.language} running={running} label="Message your Assistant" placeholder="Ask, or tell it what to do…" onComposingChange={props.touch ? setComposing : undefined} />
         </>
       )}
     </View>

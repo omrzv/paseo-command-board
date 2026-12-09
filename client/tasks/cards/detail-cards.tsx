@@ -1,7 +1,7 @@
 import { useHomeDirectory } from "../../state/home-directory";
 import React, { useCallback, useMemo, useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { createDetailChrome, useDetailChrome, type DetailChrome, type DetailChromeState } from "./detail-chrome";
-import { Animated, Image, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent, type TextStyle, type ViewStyle } from "react-native";
+import { Animated, Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent, type TextStyle, type ViewStyle } from "react-native";
 import { SheetTextInput } from "../../components/sheet-text-input";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
@@ -379,6 +379,15 @@ function TaskDetailContent(given: TaskDetailCardsProps) {
     { tab: props.initialTab ?? "messages", infoVisited: props.initialTab === "info" },
   );
   const tab = tabState.tab;
+  // This fork: typing mode on a touch screen. While you write a reply, the header, summary, tabs and the
+  // action bar (Done, Archive…) step aside, so the conversation fills what the keyboard leaves.
+  const [composing, setComposing] = useState(false);
+  const typing = composing && props.touch === true && props.tabs === true;
+  useEffect(() => {
+    if (!typing) return;
+    if (tab !== "messages") selectTab("messages");
+    inlineScroll.jump();
+  }, [typing]); // eslint-disable-line react-hooks/exhaustive-deps
   // What layout and scrolling decide (pinned tabs, edges, a page's least height): only the parts that show it draw again.
   const [chrome] = useState(createDetailChrome);
   // Each fixed tab keeps its own scroller, so both edges follow the page on screen.
@@ -535,7 +544,7 @@ function TaskDetailContent(given: TaskDetailCardsProps) {
       <View testID={props.testID ?? "detail-cards"} style={[tabletSheet ? { backgroundColor: tokens.card.background } : detailCardFrame(tokens), { flex: 1, minHeight: 0 }]}>
         {props.scrollHeader ? (
           <>
-          <DetailStatusRow {...props} m={m} tokens={tokens} now={now} time={time} fixed />
+          {typing ? null : <DetailStatusRow {...props} m={m} tokens={tokens} now={now} time={time} fixed />}
           <SheetScrollRoom>
           <SheetScrollView
             key={card.id}
@@ -571,12 +580,12 @@ function TaskDetailContent(given: TaskDetailCardsProps) {
             {...detailScrollProps("inset")}
             testID="detail-tab-short-scroll"
           >
-            {/* One child: the tab bar must stay at sticky index 1. */}
-            <View>
+            {/* One child: the tab bar must stay at sticky index 1. While typing both stand aside (kept as empty views). */}
+            {typing ? <View testID="detail-typing-header" /> : <View>
               <DetailHeader {...props} questionActionsInHeader={questionInHeader} actions={false} m={m} tokens={tokens} now={now} time={time} gutter={gutter} hideStatus />
               <InsightSummary card={card} tokens={tokens} m={m} language={props.language} shortScreen={props.shortScreen} />
-            </View>
-            {tabBar}
+            </View>}
+            {typing ? <View /> : tabBar}
             {(["info", "messages"] as const).map((id) => (
               <DetailTabPage
                 key={id}
@@ -629,8 +638,8 @@ function TaskDetailContent(given: TaskDetailCardsProps) {
             </TabPages>
           </>
         )}
-        {props.onReply && !card.subagent && !card.archived ? <ReplyBox key={card.id} draftKey={card.id} shortScreen={props.shortScreen} docked onReply={props.onReply} tokens={tokens} language={props.language} running={turnRunning(card)} /> : null}
-        {props.actions !== false && !questionInHeader ? (
+        {props.onReply && !card.subagent && !card.archived ? <ReplyBox key={card.id} draftKey={card.id} shortScreen={props.shortScreen} docked onReply={props.onReply} tokens={tokens} language={props.language} running={turnRunning(card)} onComposingChange={props.touch ? setComposing : undefined} /> : null}
+        {props.actions !== false && !questionInHeader && !typing ? (
           <SheetFoot card={tabletSheet ? undefined : { background: tokens.card.background, border: tokens.card.border, radius: DETAIL_CARD.radius }}>
             <View testID="detail-action-bar-frame" style={{ paddingBottom: tabletSheet && Platform.OS === "android" ? 6 : 10 }}><EdgeActionBar {...props} chrome={chrome} scrollHeader={scrollHeader} onClose={props.onSheetClose} sidebar horizontalInset={tabletSheet ? SHEET_SURFACE_PADDING : m === SHEET_CARD ? undefined : m.padH} smallTablet={tabletSheet && Platform.OS === "android"} /></View>
           </SheetFoot>
@@ -922,7 +931,7 @@ function pastedImages(event: { clipboardData?: { items?: ArrayLike<{ kind: strin
  * the agent's own tab. `docked` is the sidebar's: pinned under the messages.
  * This fork: exported for the Assistant's panel, which names it with `label`.
  */
-export function ReplyBox(props: { onReply(text: string, images: ReplyImage[]): Promise<void>; tokens: TaskTokens; language: TasksLanguage; running: boolean; docked?: boolean; /** The agent the draft is kept for. */ draftKey: string; /** A short screen: one line until used. */ shortScreen?: boolean; label?: string; placeholder?: string }) {
+export function ReplyBox(props: { onReply(text: string, images: ReplyImage[]): Promise<void>; tokens: TaskTokens; language: TasksLanguage; running: boolean; docked?: boolean; /** The agent the draft is kept for. */ draftKey: string; /** A short screen: one line until used. */ shortScreen?: boolean; label?: string; placeholder?: string; /** This fork: told when you start and stop writing (focused, or dictating), so a phone can make room for the chat. */ onComposingChange?(composing: boolean): void }) {
   const { tokens } = props;
   const zh = props.language === "zh";
   const toast = useToast();
@@ -1006,6 +1015,18 @@ export function ReplyBox(props: { onReply(text: string, images: ReplyImage[]): P
   // On a short screen the box is one line until you click into it or it holds a draft.
   // This fork: nor while dictating (pressing the button takes the focus), so the button stays.
   const slim = props.shortScreen === true && !focused && empty && dictation.state.phase === "idle";
+  // This fork: writing, for the phone's typing mode. Hiding the keyboard ends it too (Android's Back hides
+  // the keyboard but leaves the box focused), so the box lets go of the focus then.
+  const composing = focused || dictation.state.phase !== "idle";
+  const onComposingChange = useRef(props.onComposingChange);
+  onComposingChange.current = props.onComposingChange;
+  useEffect(() => { onComposingChange.current?.(composing); }, [composing]);
+  useEffect(() => () => onComposingChange.current?.(false), []);
+  useEffect(() => {
+    if (!focused || Platform.OS === "web" || typeof Keyboard?.addListener !== "function") return;
+    const hide = Keyboard.addListener("keyboardDidHide", () => (input.current as { blur?(): void } | null)?.blur?.());
+    return () => hide.remove();
+  }, [focused]);
   const tallest = props.shortScreen ? 120 : 200;
   // This fork: the dictate button sits over Send, so the input is as tall as the two together.
   const dictate = dictation.supported && !slim;
@@ -1013,7 +1034,7 @@ export function ReplyBox(props: { onReply(text: string, images: ReplyImage[]): P
   const dictationError = dictation.state.phase === "idle" ? dictation.state.error : undefined;
   return (
     <View testID="detail-reply" style={{ marginTop: props.docked ? 0 : 10, marginHorizontal: props.docked ? 10 : 6, marginBottom: props.docked ? (props.shortScreen ? 6 : 8) : 0, padding: props.shortScreen ? 6 : 8, gap: props.shortScreen ? 4 : 6, borderRadius: 12, borderWidth: focused ? 2 : 1.5, borderColor: focused ? tokens.accent : withAlpha(tokens.accent, 0.6), backgroundColor: tint }}>
-      {slim ? null : <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+      {slim || (props.shortScreen === true && focused) ? null : <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <Icon name="Reply" size={14} color={tokens.accentText} />
         <Text style={{ flex: 1, fontSize: F.sm, fontWeight: "700", color: tokens.accentText }}>{props.label ?? (zh ? "回复 agent" : "Reply to the agent")}</Text>
         <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{props.running ? (zh ? "加入当前轮次" : "joins the running turn") : Platform.OS === "web" ? (zh ? "Enter 发送 · 可粘贴图片" : "Enter sends · paste images") : ""}</Text>
