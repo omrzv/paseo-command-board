@@ -1,7 +1,8 @@
 import { SHEET_SURFACE_INSET, SHEET_SURFACE_PADDING } from "../../ui/tokens/sheet";
 import React, { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Icon, Modal, copyText, useToast } from "@getpaseo/plugin/client/ui";
+import { Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
+import { Modal } from "../modal";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { MENU, type MenuItem, type MenuSection } from "../../ui/menu/cascade-menu";
 import { MENU_FOCUS, menuKeyReducer, selectableItems } from "../../ui/menu/menu-model";
