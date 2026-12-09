@@ -299,6 +299,8 @@ export interface TaskDetailCardsProps extends TimeSource {
   initialTab?: "info" | "messages";
   initialScrollOffsets?: DetailScrollOffsets;
   onTabChange?(tab: "info" | "messages"): void;
+  /** This fork: typing mode began or ended (a touch screen's reply box in use), so a sheet can hide its own bars too. */
+  onTypingChange?(typing: boolean): void;
   /** Touch and short sidebars scroll the header, with sticky tabs and fixed actions. */
   scrollHeader?: boolean;
   /** False when the actions live elsewhere (the phone's bar under the sheet). */
@@ -388,6 +390,10 @@ function TaskDetailContent(given: TaskDetailCardsProps) {
     if (tab !== "messages") selectTab("messages");
     inlineScroll.jump();
   }, [typing]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onTypingChange = useRef(props.onTypingChange);
+  onTypingChange.current = props.onTypingChange;
+  useEffect(() => { onTypingChange.current?.(typing); }, [typing]);
+  useEffect(() => () => onTypingChange.current?.(false), []);
   // What layout and scrolling decide (pinned tabs, edges, a page's least height): only the parts that show it draw again.
   const [chrome] = useState(createDetailChrome);
   // Each fixed tab keeps its own scroller, so both edges follow the page on screen.
@@ -1034,7 +1040,7 @@ export function ReplyBox(props: { onReply(text: string, images: ReplyImage[]): P
   const dictationError = dictation.state.phase === "idle" ? dictation.state.error : undefined;
   return (
     <View testID="detail-reply" style={{ marginTop: props.docked ? 0 : 10, marginHorizontal: props.docked ? 10 : 6, marginBottom: props.docked ? (props.shortScreen ? 6 : 8) : 0, padding: props.shortScreen ? 6 : 8, gap: props.shortScreen ? 4 : 6, borderRadius: 12, borderWidth: focused ? 2 : 1.5, borderColor: focused ? tokens.accent : withAlpha(tokens.accent, 0.6), backgroundColor: tint }}>
-      {slim || (props.shortScreen === true && focused) ? null : <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+      {slim || ((props.shortScreen === true || props.onComposingChange !== undefined) && focused) ? null : <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <Icon name="Reply" size={14} color={tokens.accentText} />
         <Text style={{ flex: 1, fontSize: F.sm, fontWeight: "700", color: tokens.accentText }}>{props.label ?? (zh ? "回复 agent" : "Reply to the agent")}</Text>
         <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{props.running ? (zh ? "加入当前轮次" : "joins the running turn") : Platform.OS === "web" ? (zh ? "Enter 发送 · 可粘贴图片" : "Enter sends · paste images") : ""}</Text>

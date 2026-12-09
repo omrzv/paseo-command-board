@@ -8241,6 +8241,25 @@ describe("Tasks board, phone", () => {
     expect(StyleSheet.flatten(hostsById("sheet-card-frame")[0]!.props.style)).toMatchObject({ paddingHorizontal: 12, paddingTop: 8 });
   });
 
+  it.each(["ios", "android"])("on a %s phone, writing a reply hides the sheet's stepper, header and Done / Archive bar until you stop", async (os) => {
+    (globalThis as { __rnMockOS?: string }).__rnMockOS = os;
+    await act(async () => { renderer = TestRenderer.create(screen(true)); });
+    await act(async () => pressable("Running 2").props.onPress());
+    const running = cards().find((card) => card.props.card.id === "sample-running")!;
+    await act(async () => running.props.onSelect(running.props.card));
+    expect(hostsById("sheet-stepper")).toHaveLength(1);
+    expect(hostsById("detail-action-bar")).toHaveLength(1);
+    expect(hostsById("detail-header").length).toBeGreaterThan(0);
+    await act(async () => hostsById("detail-reply-input")[0]!.props.onFocus());
+    expect(hostsById("sheet-stepper")).toHaveLength(0);
+    expect(hostsById("detail-action-bar")).toHaveLength(0);
+    expect(hostsById("detail-header")).toHaveLength(0);
+    expect(hostsById("detail-conversation")).toHaveLength(1);
+    await act(async () => hostsById("detail-reply-input")[0]!.props.onBlur());
+    expect(hostsById("sheet-stepper")).toHaveLength(1);
+    expect(hostsById("detail-action-bar")).toHaveLength(1);
+  });
+
   it.each(["ios", "android", "web"])("shows message and info tabs with a pinned action bar in the %s phone sheet", async (os) => {
     (globalThis as { __rnMockOS?: string }).__rnMockOS = os;
     await act(async () => { renderer = TestRenderer.create(screen(true)); });
