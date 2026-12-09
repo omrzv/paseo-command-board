@@ -259,9 +259,70 @@ describe("the reply box's dictation", () => {
     expect(texts(host(renderer!.root, "detail-reply-dictate-error"))).toEqual(["No microphone found"]);
   });
 
-  it("has no dictate button on a phone", async () => {
+  it("has no dictate button on a phone app without the microphone module", async () => {
     await act(async () => { renderer = TestRenderer.create(<ReplyBox draftKey="dictation-test-3" onReply={() => Promise.resolve()} tokens={tokens} language="en" running={false} />); });
     expect(hosts(renderer!.root, "detail-reply-dictate")).toHaveLength(0);
+  });
+
+  it("records on a phone through the Paseo app's microphone module and gives the audio session back", async () => {
+    scope.__rnMockOS = "ios";
+    let listener: ((event: { data: Uint8Array }) => void) | null = null;
+    const subscription = { remove: vi.fn(() => { listener = null; }) };
+    const microphone = {
+      initialize: vi.fn(async () => true),
+      startDictation: vi.fn(() => true),
+      toggleRecording: vi.fn(() => false),
+      releaseAudioSession: vi.fn(),
+      tearDown: vi.fn(),
+      getMicrophonePermissionsAsync: vi.fn(async () => ({ granted: false })),
+      requestMicrophonePermissionsAsync: vi.fn(async () => ({ granted: true })),
+      addListener: vi.fn((_event: string, fn: (event: { data: Uint8Array }) => void) => { listener = fn; return subscription; }),
+    };
+    scope.expo = { modules: { ExpoTwoWayAudio: microphone } };
+    try {
+      rpc.transcribe.mockImplementation(() => Promise.resolve({ text: "hello there" }));
+      await act(async () => { renderer = TestRenderer.create(<ReplyBox draftKey="dictation-test-4" onReply={() => Promise.resolve()} tokens={tokens} language="en" running={false} />); });
+      await act(async () => host(renderer!.root, "detail-reply-dictate").props.onPress());
+      expect(microphone.requestMicrophonePermissionsAsync).toHaveBeenCalled();
+      expect(microphone.startDictation).toHaveBeenCalled();
+      // 16 kHz 16-bit PCM straight from the app: 0.1 s of half-scale.
+      const pcm = new Uint8Array(3200);
+      for (let i = 0; i < pcm.length; i += 2) { pcm[i] = 0x00; pcm[i + 1] = 0x40; }
+      listener!({ data: pcm });
+      await act(async () => host(renderer!.root, "detail-reply-dictate").props.onPress());
+      expect(microphone.toggleRecording).toHaveBeenCalledWith(false);
+      expect(subscription.remove).toHaveBeenCalled();
+      expect(microphone.releaseAudioSession).toHaveBeenCalled();
+      expect(microphone.tearDown).not.toHaveBeenCalled();
+      const sent = rpc.transcribe.mock.calls[0]![0];
+      expect(sent.sampleRate).toBe(16000);
+      expect(Buffer.from(sent.pcm16, "base64").equals(Buffer.from(pcm))).toBe(true);
+      expect(host(renderer!.root, "detail-reply-input").props.value).toBe("hello there");
+    } finally {
+      delete scope.expo;
+    }
+  });
+
+  it("reads Android's microphone data, which may come as signed bytes in a plain array", async () => {
+    const { decodePcm16 } = await import("../../client/tasks/cards/dictate-button");
+    // -2 (0xfffe) and 16384 (0x4000), as signed bytes.
+    expect(Array.from(decodePcm16([-2, -1, 0, 64]))).toEqual(Array.from(decodePcm16(new Uint8Array([0xfe, 0xff, 0x00, 0x40]))));
+    expect(decodePcm16([-2, -1])[0]).toBeCloseTo(-2 / 0x8000);
+  });
+
+  it("says so when the phone's microphone is refused", async () => {
+    scope.__rnMockOS = "android";
+    scope.expo = { modules: { ExpoTwoWayAudio: {
+      initialize: vi.fn(async () => true), toggleRecording: vi.fn(() => true), addListener: vi.fn(),
+      getMicrophonePermissionsAsync: async () => ({ granted: false }), requestMicrophonePermissionsAsync: async () => ({ granted: false }),
+    } } };
+    try {
+      await act(async () => { renderer = TestRenderer.create(<ReplyBox draftKey="dictation-test-5" onReply={() => Promise.resolve()} tokens={tokens} language="en" running={false} />); });
+      await act(async () => host(renderer!.root, "detail-reply-dictate").props.onPress());
+      expect(texts(host(renderer!.root, "detail-reply-dictate-error"))).toEqual(["Microphone access was denied"]);
+    } finally {
+      delete scope.expo;
+    }
   });
 });
 
