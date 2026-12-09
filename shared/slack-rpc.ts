@@ -2,7 +2,7 @@ import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 
 /** What a Slack message asks of the person, as the classifier read it. */
-export const slackKindSchema = z.enum(["review", "request", "question"]);
+export const slackKindSchema = z.enum(["review", "request", "question", "message"]);
 export type SlackKind = z.output<typeof slackKindSchema>;
 
 /**

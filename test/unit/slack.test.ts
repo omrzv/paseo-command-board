@@ -2,7 +2,7 @@ import { mkdtemp, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { SLACK_UNREACHABLE, createSlackInbox, parseClassification, plainSlackText, reviewLinks, slackApi } from "../../server/slack";
+import { SLACK_UNREACHABLE, createSlackInbox, groupBursts, parseClassification, plainSlackText, reviewLinks, slackApi } from "../../server/slack";
 
 describe("slack helpers", () => {
   it("turns Slack markup into plain text", () => {
@@ -62,7 +62,10 @@ describe("slack inbox", () => {
     expect(await inbox.connect("bad")).toMatchObject({ ok: false });
     expect(await inbox.connect("xoxp-123-456")).toEqual({ ok: true, error: null });
     await inbox.scan();
-    const items = await inbox.inbox();
+    const all = await inbox.inbox();
+    // "lunch?" asks nothing: it still shows, as a plain message.
+    expect(all.filter((item) => item.kind === "message").map((item) => item.text)).toEqual(["lunch?"]);
+    const items = all.filter((item) => item.kind !== "message");
     expect(items.map((item) => item.title)).toEqual(["Answer about rollout", "Review Dana's artifact"]);
     const review = items[1]!;
     expect(review).toMatchObject({ where: "@dana", from: "dana", kind: "review", replied: false, state: "open", direct: true });
@@ -98,7 +101,7 @@ describe("slack inbox", () => {
     await inbox.connect("xoxp-1");
     await inbox.scan();
     await inbox.scan();
-    const items = await inbox.inbox();
+    const items = (await inbox.inbox()).filter((item) => item.kind !== "message");
     expect(items).toHaveLength(2);
     const dm = items.find((item) => item.direct)!;
     const channel = items.find((item) => !item.direct)!;
@@ -107,7 +110,7 @@ describe("slack inbox", () => {
     // Always in the message's thread; broadcast also shows it in the DM or channel.
     expect(posted[0]).toEqual({ channel: "D1", text: "on it", thread_ts: dm.id.split(":")[1], reply_broadcast: true });
     expect(posted[1]).toEqual({ channel: "C1", text: "looks good", thread_ts: channel.id.split(":")[1] });
-    expect((await inbox.inbox()).every((item) => item.state === "done" && item.replied)).toBe(true);
+    expect((await inbox.inbox()).filter((item) => item.kind !== "message").every((item) => item.state === "done" && item.replied)).toBe(true);
   });
 
   it("answers a task's message after the inbox let it go, in the thread the task kept", async () => {
@@ -149,5 +152,24 @@ describe("slack api on a flaky network", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("slack bursts", () => {
+  const at = (sec: number) => (1_800_000_000 + sec).toFixed(6);
+  const msg = (user: string, sec: number, text: string, channelId = "D1") => ({ channelId, where: "@tom", user, text, ts: at(sec), direct: true, incoming: true });
+
+  it("folds one person's quick messages in one place into one, and keeps others apart", () => {
+    const out = groupBursts([
+      msg("U1", 0, "the monthly is today"),
+      msg("U1", 8, "oh you wrote yesterday"),
+      msg("U2", 9, "hi"),
+      msg("U1", 11, "so tomorrow is today"),
+      msg("U1", 11 + 10 * 60, "later, new topic"),
+      msg("U1", 12, "elsewhere", "D2"),
+    ]);
+    expect(out.map((m) => m.text)).toEqual(["the monthly is today\noh you wrote yesterday\nso tomorrow is today", "hi", "elsewhere", "later, new topic"]);
+    expect(out[0]).toMatchObject({ ts: at(0), lastTs: at(11) });
+    expect(out[0]!.ids).toHaveLength(3);
   });
 });
