@@ -182,7 +182,7 @@ export function TodoColumn(props: { theme: PluginTheme; width: number; visible: 
         />
       </View>
       {startedNote ? <Text testID="todo-started-note" numberOfLines={2} style={{ marginRight: 8, marginBottom: 6, fontSize: F.sm, color: tokens.success }}>{startedNote}</Text> : null}
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 6, paddingRight: 8, paddingBottom: 16 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets scrollEnabled={!drag.dragging} style={{ flex: 1 }} contentContainerStyle={{ gap: 6, paddingRight: 8, paddingBottom: 16 }}>
         {openTodos.length === 0 ? <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted, paddingVertical: 8 }}>Nothing to remember. Add anything above.</Text> : null}
         {withDropLines(openTodos, drag, "todos", tokens.accent, (todo) => (
           <TodoRow key={todo.id} todo={todo} tokens={tokens} open={open === todo.id} today={today} tomorrow={tomorrow} drag={drag} members={members} onGive={(memberId) => give(todo, memberId)}

@@ -25,6 +25,7 @@ function resolve<T>(value: T | ((state: { pressed: boolean; hovered: boolean }) 
 }
 
 export const View = host("View");
+export const KeyboardAvoidingView = host("KeyboardAvoidingView");
 export const Text = host("Text");
 // `Image.prefetch` as React Native has it; tests have no network, so nothing
 // loads unless a test stubs it.
@@ -182,6 +183,7 @@ export function useWindowDimensions() {
 
 export default {
   View,
+  KeyboardAvoidingView,
   Text,
   Image,
   ScrollView,

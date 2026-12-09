@@ -60,6 +60,7 @@ import { TodoColumn } from "./todo-column";
 import { KeysColumn } from "./keys-column";
 import { TeamColumn } from "./team-column";
 import { PhoneToday } from "./today-strip";
+import { useOverseerSelect } from "./overseer-button";
 import { findCard, type BoardController, type BoardLayoutHandlers } from "./use-board";
 import { NO_SELECTION, SIDEBAR, selectionReducer, type SelectionAction, type SidebarSelection } from "./sidebar-model";
 import type { DetailScrollOffsets } from "../cards/detail-cards";
@@ -344,6 +345,8 @@ export function PhoneBoard(props: {
         else tasks.resolveParent(agentId);
         return;
       }
+      // This fork: from the Slack, Mine, Team or Keys view, back to the lanes so the card shows.
+      setView("board");
       const switching = location.lane !== lane;
       if (switching) select(location.lane);
       setTimeout(
@@ -388,6 +391,8 @@ export function PhoneBoard(props: {
   const detailsIndex = detailsCard ? detailsList.findIndex((item) => item.id === detailsCard.id) : -1;
   const showDetails = useCallback((id: string) => setSheet({ kind: "details", selection: selectionReducer(NO_SELECTION, { type: "click", id }), scrollBack: [] }), []);
   const closeDetailsSheet = useCallback(() => setSheet(null), []);
+  // This fork: the Assistant's Eye, "Answer in the details" and Catch up's "Open chat" show its card here, as on the desktop.
+  useOverseerSelect(board.cardById, useCallback((card: TaskCard) => showDetails(card.id), [showDetails]));
   const navigateDetails = useCallback((action: DetailNavigation) => setSheet((current) => {
     if (current?.kind !== "details") return current;
     const selection = selectionReducer(current.selection, action);

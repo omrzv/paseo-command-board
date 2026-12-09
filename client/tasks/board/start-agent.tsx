@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Pressable, TextInput, View, type TextStyle } from "react-native";
+import { Pressable, TextInput, View, type TextStyle, Platform } from "react-native";
 import type { PaseoApi } from "@getpaseo/client";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
@@ -139,7 +139,7 @@ export function StartAgentDialog(props: {
 
   return (
     <Modal title={fromTask ? "Start an agent from this task" : "New workspace"} open onOpenChange={(open) => { if (!open) props.onClose(); }}>
-      <Modal.Content contentContainerStyle={{ padding: 16, gap: 14, minWidth: 520 }}>
+      <Modal.Content contentContainerStyle={{ padding: 16, gap: 14, ...(Platform.OS === "web" ? { minWidth: 520 } : { width: "100%" }) }}>
         <TasksTypography theme={props.theme}>
           <View style={{ gap: 14 }}>
             {loadError ? <Text style={{ fontSize: F.sm, color: tokens.danger }}>{loadError}</Text> : null}

@@ -172,7 +172,7 @@ export function TeamColumn(props: { theme: PluginTheme; visible: boolean; /** Th
     <View testID="team-column" style={props.fill ? FILL : { flex: 1, minHeight: 0, paddingLeft: 12, paddingTop: 2, borderTopWidth: 1, borderTopColor: tokens.card.border }}>
       {header}
       {error ? <Text style={{ fontSize: F.sm, color: tokens.danger, paddingRight: 8, paddingBottom: 4 }}>{error}</Text> : null}
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingRight: 8, paddingBottom: 16 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets scrollEnabled={!drag.dragging} style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingRight: 8, paddingBottom: 16 }}>
         {managing ? (
           <MembersEditor members={members} tokens={tokens}
             search={(query) => rpc.current.people({ query })}

@@ -333,7 +333,7 @@ export function PhoneToday(props: { theme: PluginTheme; visible: boolean }) {
       </Pressable>
       <Modal title="Today" open={open} onOpenChange={setOpen}>
         <Modal.Content>
-          <ScrollView contentContainerStyle={{ gap: 6, paddingBottom: 12 }}>
+          <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ gap: 6, paddingBottom: 12 }}>
             {picked ? (
               <>
                 <Pressable accessibilityRole="button" onPress={() => setPicked(null)}><Text style={{ fontSize: F.sm, color: tokens.accentText }}>‹ All meetings</Text></Pressable>

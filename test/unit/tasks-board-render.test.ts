@@ -8159,6 +8159,16 @@ describe("Tasks board, phone", () => {
     expect(openAgent).not.toHaveBeenCalled();
   });
 
+  it("opens the Assistant's card in the phone details sheet when the Assistant or Catch up asks to show it", async () => {
+    const { showOverseer } = await import("../../client/tasks/board/overseer-button");
+    act(() => { renderer = TestRenderer.create(screen(true)); });
+    const id = cards()[0]!.props.card.id as string;
+    expect(renderer!.root.findAll((node) => (node.type as unknown) === "Modal")).toHaveLength(0);
+    act(() => showOverseer(id));
+    const sheet = renderer!.root.find((node) => typeof node.type === "function" && node.type.name === "DetailsSheetContent");
+    expect(sheet.props.card?.id).toBe(id);
+  });
+
   it("closes the phone details sheet when its content leaves for translation settings", () => {
     act(() => { renderer = TestRenderer.create(screen(true)); });
     act(() => cards()[0]!.props.onSelect(cards()[0]!.props.card));

@@ -1,5 +1,4 @@
-import { NativeModules, Platform, TurboModuleRegistry } from "react-native";
-import { readDevicePreference, writeDevicePreference } from "../../web";
+import { deviceStore } from "../device-value";
 import type { ReplyImage } from "./detail-cards";
 
 /**
@@ -20,22 +19,8 @@ export interface DraftStorage {
   write(value: string): void | Promise<void>;
 }
 
-interface NativeStorage {
-  multiGet(keys: string[], done: (errors?: unknown[] | null, values?: [string, string | null][]) => void): void;
-  multiSet(values: [string, string][], done: (errors?: unknown[] | null) => void): void;
-}
-
 function deviceStorage(): DraftStorage {
-  if (Platform.OS === "web") return { read: () => readDevicePreference(STORAGE_KEY), write: (value) => writeDevicePreference(STORAGE_KEY, value) };
-  const native = () => {
-    const storage = (TurboModuleRegistry.get("RNCAsyncStorage") ?? NativeModules.RNCAsyncStorage) as NativeStorage | null;
-    if (!storage?.multiGet || !storage.multiSet) throw new Error("Device storage is unavailable");
-    return storage;
-  };
-  return {
-    read: () => new Promise((resolve, reject) => native().multiGet([STORAGE_KEY], (errors, values) => (errors?.length ? reject(new Error("read failed")) : resolve(values?.[0]?.[1] ?? null)))),
-    write: (value) => new Promise((resolve, reject) => native().multiSet([[STORAGE_KEY, value]], (errors) => (errors?.length ? reject(new Error("write failed")) : resolve()))),
-  };
+  return deviceStore(STORAGE_KEY);
 }
 
 export function createDraftStore(storage: () => DraftStorage, now: () => number = Date.now) {

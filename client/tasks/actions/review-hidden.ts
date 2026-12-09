@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { TaskCard } from "../model";
+import { readDeviceValue, writeDeviceValue } from "../device-value";
 
 /**
  * This fork: To review cards the person took out of view with × (not Done: the card keeps its state). Each is hidden
@@ -11,13 +12,22 @@ let hidden: Record<string, number> | null = null;
 const listeners = new Set<() => void>();
 let version = 0;
 
-function store(): Storage | null {
-  try { return typeof localStorage === "undefined" ? null : localStorage; } catch { return null; }
+function changed(): void {
+  version++;
+  for (const listener of [...listeners]) listener();
 }
 
+/** Starts empty and fills from the device's storage (on a phone it answers later); what was hidden meanwhile stays. */
 function read(): Record<string, number> {
   if (hidden) return hidden;
-  try { hidden = JSON.parse(store()?.getItem(KEY) ?? "{}") as Record<string, number>; } catch { hidden = {}; }
+  hidden = {};
+  void readDeviceValue(KEY).then((raw) => {
+    let saved: Record<string, number> = {};
+    try { saved = raw ? (JSON.parse(raw) as Record<string, number>) : {}; } catch { /* unreadable: start over */ }
+    if (!saved || typeof saved !== "object" || !Object.keys(saved).length) return;
+    hidden = { ...saved, ...hidden };
+    changed();
+  });
   return hidden;
 }
 
@@ -31,9 +41,8 @@ export function hideFromReview(card: TaskCard): void {
   const ids = Object.keys(next);
   for (const id of ids.slice(0, Math.max(0, ids.length - KEPT))) delete next[id];
   hidden = next;
-  try { store()?.setItem(KEY, JSON.stringify(next)); } catch { /* kept in memory */ }
-  version++;
-  for (const listener of [...listeners]) listener();
+  writeDeviceValue(KEY, JSON.stringify(next));
+  changed();
 }
 
 export function isHiddenFromReview(card: TaskCard, map: Record<string, number> = read()): boolean {

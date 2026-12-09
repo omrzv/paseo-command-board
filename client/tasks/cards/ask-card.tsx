@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Pressable, TextInput, View, type TextStyle } from "react-native";
+import { Platform, Pressable, TextInput, View, type TextStyle } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { askAnswerText, askComplete, type Ask, type AskKind, type AskPick } from "../../../shared/asks";
 import { withAlpha } from "../../components/theme-tokens";
@@ -15,6 +15,8 @@ import { HoverBox } from "../../components/hover-box";
 import { dismissAsk, useAskDismissed } from "../actions/ask-dismissals";
 import { tipProps } from "./card-hints";
 
+/** This fork: only the web hovers; on a phone the card's ask stays folded, so it shows what a tap needs. */
+const HOVERS = Platform.OS === "web";
 const LETTERS = "ABCDE";
 
 
@@ -166,13 +168,16 @@ export function AskCard(props: { ask: Ask; agentId: string; tokens: TaskTokens; 
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
             {options.map((option, index) => (
               <Pressable key={index} accessibilityRole="button" accessibilityLabel={option.label} testID="ask-compact-option" disabled={!send} onPress={() => pick(0, index)} hitSlop={2}
-                style={{ maxWidth: "100%", flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 7, height: 24, borderRadius: 6, borderWidth: 1,
+                style={{ maxWidth: "100%", flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 7, ...(HOVERS ? { height: 24 } : { minHeight: 28, paddingVertical: 3 }), borderRadius: 6, borderWidth: 1,
                   borderColor: ask.decisions[0]!.recommend === index ? withAlpha(color, 0.7) : tokens.card.border, backgroundColor: ask.decisions[0]!.recommend === index ? withAlpha(color, tokens.isDark ? 0.16 : 0.08) : "transparent" }}>
                 <Text style={{ fontSize: F.sm, fontWeight: "700", color }}>{LETTERS[index]}</Text>
-                <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: F.sm, color: tokens.foreground }}>{option.label}</Text>
+                <Text numberOfLines={HOVERS ? 1 : 2} style={{ flexShrink: 1, fontSize: F.sm, color: tokens.foreground }}>{option.label}</Text>
               </Pressable>
             ))}
           </View>
+        ) : !single && !HOVERS ? (
+          // A phone never hovers: a multi-question ask says where its questions are.
+          <Text testID="ask-compact-hint" style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{zh ? "打开详情来回答" : "Open the card to answer"}</Text>
         ) : null}
       </>)} />
     );

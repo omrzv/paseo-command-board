@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Platform, Pressable, ScrollView, View } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
+import { useCatchUpOpen } from "./catch-up";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useRpc } from "@getpaseo/plugin/client";
@@ -87,14 +88,19 @@ export function AssistantColumn(props: { board: BoardController; theme: PluginTh
 /** The phone's: a round button over every lane, and the panel over the whole board while open. */
 export function PhoneAssistant(props: { board: BoardController; theme: PluginTheme }) {
   const [open, setOpen] = useState(false);
+  // On Android the button's elevation would draw it over Catch up's deck (and its Back): it waits while the deck is open.
+  const catchingUp = useCatchUpOpen();
   return (
     <>
       {open ? (
         <View testID="assistant-sheet" style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 19, backgroundColor: props.theme.colors.surface0 }}>
-          <AssistantPanel board={props.board} theme={props.theme} touch onClose={() => setOpen(false)} />
+          {/* The reply box sits at the bottom: on iOS it rises with the keyboard instead of hiding under it. */}
+          <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} enabled={Platform.OS === "ios"} style={{ flex: 1 }}>
+            <AssistantPanel board={props.board} theme={props.theme} touch onClose={() => setOpen(false)} />
+          </KeyboardAvoidingView>
         </View>
       ) : null}
-      {open ? null : <AssistantFab theme={props.theme} open={false} onPress={() => setOpen(true)} style={{ left: 16, bottom: 24 }} />}
+      {open || catchingUp ? null : <AssistantFab theme={props.theme} open={false} onPress={() => setOpen(true)} style={{ left: 16, bottom: 24 }} />}
     </>
   );
 }
@@ -216,7 +222,7 @@ export function AssistantPanel(props: { board: BoardController; theme: PluginThe
             {feed ? <AgentConversation key={card.id} feed={feed} card={card} theme={theme} tokens={tokens} language={board.language} touch={props.touch} padH={12} testID="assistant-conversation" /> : null}
           </View>
           {card.permission || (card.ask && card.ask.kind !== "done") || shown.length ? (
-            <ScrollView testID="assistant-waiting" style={{ flexGrow: 0, maxHeight: "45%" }} contentContainerStyle={{ padding: 10, gap: 8 }}>
+            <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets testID="assistant-waiting" style={{ flexGrow: 0, maxHeight: "45%" }} contentContainerStyle={{ padding: 10, gap: 8 }}>
               {card.permission ? <PermissionRow card={card} board={board} tokens={tokens} /> : null}
               {card.ask && card.ask.kind !== "done" ? <AskCard ask={card.ask} agentId={card.id} tokens={tokens} language={board.language} padH={0} /> : null}
               {shown.map((draft) => <OutboxCard key={draft.id} draft={draft} tokens={tokens} act={act} onClear={clear} />)}
