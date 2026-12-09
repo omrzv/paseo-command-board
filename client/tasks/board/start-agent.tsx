@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, TextInput, View, type TextStyle, Platform } from "react-native";
+import { SheetTextInput } from "../../components/sheet-text-input";
 import type { PaseoApi } from "@getpaseo/client";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
@@ -149,7 +150,7 @@ export function StartAgentDialog(props: {
                   <Chips tokens={tokens} value={projectKey} onChange={setProjectKey} options={projects.map((entry) => ({ id: entry.key, label: entry.name, hint: entry.rootPath }))} />
                 </Field>
                 <Field label="New workspace" tokens={tokens}>
-                  <TextInput value={name} onChangeText={setName} placeholder="Workspace name" placeholderTextColor={tokens.foregroundMuted}
+                  <SheetTextInput value={name} onChangeText={setName} placeholder="Workspace name" placeholderTextColor={tokens.foregroundMuted}
                     style={[boxStyle(tokens), { height: 36 }, INPUT]} />
                   {project?.kind === "git" ? (
                     <Chips tokens={tokens} value={worktree ? "worktree" : "folder"} onChange={(value) => setWorktree(value === "worktree")}
@@ -173,10 +174,10 @@ export function StartAgentDialog(props: {
                   </Field>
                 ) : null}
                 <Field label={fromTask ? "First message (from the task)" : "First message (optional: leave empty to just open the workspace)"} tokens={tokens}>
-                  <TextInput value={message} onChangeText={setMessage} multiline placeholder={fromTask ? undefined : "What should the agent do?"} placeholderTextColor={tokens.foregroundMuted} style={[boxStyle(tokens), { minHeight: 120, maxHeight: 260, textAlignVertical: "top" }, INPUT]} />
+                  <SheetTextInput value={message} onChangeText={setMessage} multiline placeholder={fromTask ? undefined : "What should the agent do?"} placeholderTextColor={tokens.foregroundMuted} style={[boxStyle(tokens), { minHeight: 120, maxHeight: 260, textAlignVertical: "top" }, INPUT]} />
                 </Field>
                 {fromTask ? <Field label="More context" tokens={tokens}>
-                  <TextInput value={extra} onChangeText={setExtra} multiline placeholder="Anything else the agent should know or do…" placeholderTextColor={tokens.foregroundMuted}
+                  <SheetTextInput value={extra} onChangeText={setExtra} multiline placeholder="Anything else the agent should know or do…" placeholderTextColor={tokens.foregroundMuted}
                     style={[boxStyle(tokens), { minHeight: 70, textAlignVertical: "top" }, INPUT]} />
                 </Field> : null}
               </>

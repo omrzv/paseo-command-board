@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useAndroidBack } from "../phone/android-back";
+import { KeyboardRoom } from "../phone/keyboard-room";
 import { Platform, Pressable, ScrollView, View } from "react-native";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
@@ -170,14 +172,16 @@ export function CatchUp(props: { board: BoardController; theme: PluginTheme; com
   useEffect(() => {
     if (open) setIds((reviewCards ?? []).map((card) => card.id));
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Android's Back closes the deck, not the board.
+  useAndroidBack(open && props.board.visible, closeCatchUp);
   if (!open) return null;
   const tokens = taskTokens(props.theme);
   return (
-    <View testID="catch-up" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center", padding: props.compact ? 0 : 24 }}>
+    <KeyboardRoom testID="catch-up" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center", padding: props.compact ? 0 : 24 }}>
       <Pressable accessible={false} onPress={closeCatchUp} style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} />
       <View style={{ width: "100%", maxWidth: props.compact ? undefined : 760, maxHeight: "100%", flexShrink: 1, padding: props.compact ? 16 : 22, borderRadius: props.compact ? 0 : 16, borderWidth: props.compact ? 0 : 1, borderColor: tokens.card.border, backgroundColor: tokens.card.background, ...(props.compact ? { flex: 1 } : null) }}>
         <Deck key={ids.join(",")} board={props.board} theme={props.theme} compact={props.compact} ids={ids} />
       </View>
-    </View>
+    </KeyboardRoom>
   );
 }

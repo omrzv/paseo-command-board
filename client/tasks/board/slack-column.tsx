@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, TextInput, View, type TextStyle } from "react-native";
+import { Platform, Pressable, ScrollView, TextInput, View, type TextStyle } from "react-native";
 import { GrowingInput } from "../../components/growing-input";
 import { DictateInline } from "../cards/dictate-button";
 import type { PluginTheme } from "@getpaseo/plugin";
@@ -199,7 +199,7 @@ function SlackCard(props: { item: SlackItem; tokens: TaskTokens; onState(item: S
         <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{formatRelative(Date.now() - item.at, "en")}</Text>
       </View>
       {plain ? null : <Text numberOfLines={2} style={{ fontSize: F.base, fontWeight: "600", color: tokens.foreground, textDecorationLine: closed ? "line-through" : "none" }}>{item.title}</Text>}
-      <LinkedText text={item.text} linkColor={tokens.accentText} numberOfLines={expanded ? undefined : plain ? 4 : 3} selectable={expanded}
+      <LinkedText text={item.text} linkColor={tokens.accentText} numberOfLines={expanded ? undefined : plain ? 4 : 3} selectable={expanded && Platform.OS !== "android"}
         style={{ fontSize: expanded || plain ? F.base : F.sm, lineHeight: expanded ? Math.round(F.base * 1.45) : undefined, color: expanded || plain ? tokens.foreground : tokens.foregroundMuted }} />
       </Pressable>
       {item.links.length > 0 ? (
