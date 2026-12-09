@@ -40,7 +40,7 @@ function Button(props: { label: string; icon: string; tokens: TaskTokens; onPres
   );
 }
 
-export function OutboxCard(props: { draft: OutboxDraft; tokens: TaskTokens; act(draft: OutboxDraft, action: "send" | "opened" | "discard", text?: string): Promise<unknown> }) {
+export function OutboxCard(props: { draft: OutboxDraft; tokens: TaskTokens; act(draft: OutboxDraft, action: "send" | "opened" | "discard", text?: string): Promise<unknown>; onClear?(draft: OutboxDraft): void }) {
   const { draft, tokens } = props;
   const toast = useToast();
   const [editing, setEditing] = useState(false);
@@ -74,6 +74,12 @@ export function OutboxCard(props: { draft: OutboxDraft; tokens: TaskTokens; act(
           {draft.kind === "slack" ? `Slack to ${draft.slack?.label ?? "?"}${draft.slack?.threadTs ? " (in thread)" : ""}` : `Event: ${draft.event?.title ?? ""}`}
         </Text>
         <Text style={{ fontSize: F.sm, color: draft.state === "failed" ? tokens.danger : tokens.foregroundMuted }}>{status}</Text>
+        {!open && props.onClear ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Clear" testID="outbox-clear" onPress={() => props.onClear!(draft)} hitSlop={6}
+            style={{ width: 20, height: 20, borderRadius: 5, alignItems: "center", justifyContent: "center" }}>
+            <Icon name="X" size={13} color={tokens.foregroundMuted} />
+          </Pressable>
+        ) : null}
       </View>
       {draft.kind === "slack" ? (
         editing ? (
