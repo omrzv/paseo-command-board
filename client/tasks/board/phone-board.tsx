@@ -61,6 +61,8 @@ import { KeysColumn } from "./keys-column";
 import { TeamColumn } from "./team-column";
 import { PhoneToday } from "./today-strip";
 import { useOverseerSelect } from "./overseer-button";
+import { useAndroidBack } from "../phone/android-back";
+import { KeyboardRoom } from "../phone/keyboard-room";
 import { findCard, type BoardController, type BoardLayoutHandlers } from "./use-board";
 import { NO_SELECTION, SIDEBAR, selectionReducer, type SelectionAction, type SidebarSelection } from "./sidebar-model";
 import type { DetailScrollOffsets } from "../cards/detail-cards";
@@ -410,7 +412,16 @@ export function PhoneBoard(props: {
   }, [board.callbacks.onOpen]);
   const warning = taskTokens(theme).status.warning;
 
+  // This fork: Android's Back leaves a Slack / Mine / Team / Keys view, or the search, before it leaves the board.
+  const searching = searchOpen || board.params.query !== "";
+  useAndroidBack(board.visible && (view !== "board" || searching), () => {
+    if (view !== "board") { setView("board"); return; }
+    setSearchOpen(false);
+    if (board.params.query) board.setParams((params) => ({ ...params, query: "" }));
+  });
+
   return (
+    <KeyboardRoom style={{ flex: 1 }}>
     <View ref={rootRef} collapsable={false} style={{ flex: 1, backgroundColor: colors.surface0 }}>
       <ViewSwitch view={view} onChange={setView} theme={theme} />
       <PhoneToday theme={theme} visible={board.visible} />
@@ -668,6 +679,7 @@ export function PhoneBoard(props: {
         />
       </Modal>
     </View>
+    </KeyboardRoom>
   );
 }
 

@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useAndroidBack } from "../phone/android-back";
+import { KeyboardRoom } from "../phone/keyboard-room";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
 import { useCatchUpOpen } from "./catch-up";
 import type { PluginTheme } from "@getpaseo/plugin";
@@ -90,14 +92,18 @@ export function PhoneAssistant(props: { board: BoardController; theme: PluginThe
   const [open, setOpen] = useState(false);
   // On Android the button's elevation would draw it over Catch up's deck (and its Back): it waits while the deck is open.
   const catchingUp = useCatchUpOpen();
+  // Android's Back closes the Assistant, not the board.
+  useAndroidBack(open && props.board.visible, () => setOpen(false));
   return (
     <>
       {open ? (
         <View testID="assistant-sheet" style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 19, backgroundColor: props.theme.colors.surface0 }}>
-          {/* The reply box sits at the bottom: on iOS it rises with the keyboard instead of hiding under it. */}
-          <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} enabled={Platform.OS === "ios"} style={{ flex: 1 }}>
-            <AssistantPanel board={props.board} theme={props.theme} touch onClose={() => setOpen(false)} />
-          </KeyboardAvoidingView>
+          {/* The reply box sits at the bottom: it rises with the keyboard instead of hiding under it (iOS: KeyboardAvoidingView; Android: KeyboardRoom). */}
+          <KeyboardRoom style={{ flex: 1 }}>
+            <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} enabled={Platform.OS === "ios"} style={{ flex: 1 }}>
+              <AssistantPanel board={props.board} theme={props.theme} touch onClose={() => setOpen(false)} />
+            </KeyboardAvoidingView>
+          </KeyboardRoom>
         </View>
       ) : null}
       {open || catchingUp ? null : <AssistantFab theme={props.theme} open={false} onPress={() => setOpen(true)} style={{ left: 16, bottom: 24 }} />}

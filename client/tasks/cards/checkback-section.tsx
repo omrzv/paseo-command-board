@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useMemo, useState } from "react";
 import { Platform, Pressable, TextInput, View, type TextStyle } from "react-native";
+import { SheetTextInput } from "../../components/sheet-text-input";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { TaskText as Text, HOST_FONT as F } from "../typography";
 import { withAlpha } from "../../components/theme-tokens";
@@ -102,14 +103,14 @@ export function CheckbackSection(props: { card: TaskCard; tokens: TaskTokens; pa
             {chip("Pick a time", draft.preset === "pick", () => setDraft({ ...draft, preset: "pick" }), "detail-checkback-preset-pick")}
           </View>
           {draft.preset === "pick" ? (
-            <TextInput value={draft.typed} onChangeText={(typed) => setDraft({ ...draft, typed })} autoFocus placeholder="17:30, tomorrow 8:15, +45m, 2026-12-24 10:00"
+            <SheetTextInput value={draft.typed} onChangeText={(typed) => setDraft({ ...draft, typed })} autoFocus placeholder="17:30, tomorrow 8:15, +45m, 2026-12-24 10:00"
               placeholderTextColor={tokens.foregroundMuted} onSubmitEditing={() => void save()} testID="detail-checkback-time"
               style={[{ height: 28, paddingHorizontal: 8, borderRadius: 6, borderWidth: 1, borderColor: tokens.card.border, fontSize: F.sm, color: tokens.foreground }, INPUT]} />
           ) : null}
           {draft.kind === "message" ? (
-            <TextInput value={draft.message} onChangeText={(message) => setDraft({ ...draft, message })} multiline testID="detail-checkback-text"
+            <SheetTextInput value={draft.message} onChangeText={(message) => setDraft({ ...draft, message })} multiline testID="detail-checkback-text"
               placeholderTextColor={tokens.foregroundMuted} placeholder={DEFAULT_CHECKBACK_MESSAGE}
-              style={[{ minHeight: 48, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 6, borderWidth: 1, borderColor: tokens.card.border, fontSize: F.sm, color: tokens.foreground }, INPUT]} />
+              style={[{ minHeight: 48, textAlignVertical: "top", paddingHorizontal: 8, paddingVertical: 6, borderRadius: 6, borderWidth: 1, borderColor: tokens.card.border, fontSize: F.sm, color: tokens.foreground }, INPUT]} />
           ) : (
             <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>The card leaves To review now and comes back then.</Text>
           )}

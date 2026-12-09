@@ -1,5 +1,6 @@
 import React, { forwardRef, useState } from "react";
 import { Platform, TextInput, type StyleProp, type TextInputProps, type TextStyle } from "react-native";
+import { SheetTextInput } from "./sheet-text-input";
 
 /**
  * This fork: a text box that wraps to a new line and grows with what you type, up to `maxHeight`, then scrolls.
@@ -10,7 +11,7 @@ export const GrowingInput = forwardRef<TextInput, Omit<TextInputProps, "multilin
     const [content, setContent] = useState(minHeight);
     const height = Math.min(maxHeight, Math.max(minHeight, content));
     return (
-      <TextInput
+      <SheetTextInput
         ref={ref}
         {...rest}
         multiline
@@ -27,7 +28,7 @@ export const GrowingInput = forwardRef<TextInput, Omit<TextInputProps, "multilin
             onSubmit();
           }
         }}
-        style={[style, { minHeight, height, maxHeight }]}
+        style={[{ textAlignVertical: "top" }, style, { minHeight, height, maxHeight }]}
       />
     );
   },
