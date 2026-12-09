@@ -116,7 +116,7 @@ export function AssistantPanel(props: { board: BoardController; theme: PluginThe
   const [starting, setStarting] = useState(false);
   const feed = useConversationFeed(board.paseo, card);
   const reply = useAgentReply(board.paseo);
-  const { drafts, act } = useOutbox(true, OUTBOX_POLL_MS);
+  const { drafts, act, clear } = useOutbox(true, OUTBOX_POLL_MS);
 
   useEffect(() => {
     if (!id || confirmed.has(id)) return;
@@ -219,7 +219,7 @@ export function AssistantPanel(props: { board: BoardController; theme: PluginThe
             <ScrollView testID="assistant-waiting" style={{ flexGrow: 0, maxHeight: "45%" }} contentContainerStyle={{ padding: 10, gap: 8 }}>
               {card.permission ? <PermissionRow card={card} board={board} tokens={tokens} /> : null}
               {card.ask && card.ask.kind !== "done" ? <AskCard ask={card.ask} agentId={card.id} tokens={tokens} language={board.language} padH={0} /> : null}
-              {shown.map((draft) => <OutboxCard key={draft.id} draft={draft} tokens={tokens} act={act} />)}
+              {shown.map((draft) => <OutboxCard key={draft.id} draft={draft} tokens={tokens} act={act} onClear={clear} />)}
             </ScrollView>
           ) : null}
           <ReplyBox key={card.id} draftKey={`assistant:${card.id}`} docked onReply={(text: string, images: ReplyImage[]) => reply.reply(card, text, images)}
