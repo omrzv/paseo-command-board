@@ -43,6 +43,10 @@ const REPLY_LOOKBACK_MS = 7 * 24 * 60 * 60_000;
 const CHANNEL_ANSWER_MS = 6 * 60 * 60_000;
 /** Threads read per scan, for context and for replies in threads the person is part of. */
 const THREADS_READ = 30;
+/** Messages from one person in one place this close together are one burst: one item. */
+const BURST_GAP_MS = 5 * 60_000;
+/** DMs and mentions that ask nothing still show as messages, if this recent. */
+const MESSAGE_LOOKBACK_MS = 24 * 60 * 60_000;
 
 const REVIEW_LINK = /https?:\/\/(?:claude\.ai\/[^\s>|]+|[^\s>|]*github\.com\/[^\s>|]+\/pull\/\d+[^\s>|]*|docs\.google\.com\/[^\s>|]+|[^\s>|]*notion\.so\/[^\s>|]+|[^\s>|]*figma\.com\/[^\s>|]+|[^\s>|]*linear\.app\/[^\s>|]+)/g;
 
@@ -58,8 +62,14 @@ const CLASSIFY_PROMPT = [
   "Return [] when none are tasks.",
 ].join(" ");
 
+/** A message item's title: its first words. */
+function preview(text: string): string {
+  const line = text.replace(/\s+/g, " ").trim();
+  return line.length > 80 ? `${line.slice(0, 79)}…` : line;
+}
+
 /** Bumped when a scan bug may have skipped messages: the next scan reads the lookback again. */
-const SCAN_VERSION = 3;
+const SCAN_VERSION = 4;
 
 const fileSchema = z.object({
   version: z.number().default(1),
@@ -133,6 +143,41 @@ interface RawMessage {
   direct?: boolean;
   /** The thread so far, for a reply: its first message and the ones just before. */
   context?: string;
+  /** A DM or a mention (not a reply in a thread the person is part of): shown even when it asks nothing. */
+  incoming?: boolean;
+  /** The ids of the messages folded into this one (a burst), the first included. */
+  ids?: string[];
+  /** The last message of a burst. */
+  lastTs?: string;
+}
+
+/** The thread a message sits in, or none. */
+const threadKey = (message: RawMessage) => (message.threadTs && message.threadTs !== message.ts ? message.threadTs : "");
+
+/**
+ * Folds messages one person sent in one place within a few minutes of each
+ * other into one: "the monthly is today", "oh you wrote yesterday", "so it's tomorrow".
+ * Sorted oldest first in, oldest first out; the burst keeps its first message's id and its last one's time.
+ */
+export function groupBursts(messages: readonly RawMessage[]): RawMessage[] {
+  const out: RawMessage[] = [];
+  const open = new Map<string, RawMessage>();
+  for (const message of [...messages].sort((left, right) => Number(left.ts) - Number(right.ts))) {
+    const key = `${message.channelId}|${message.user}|${threadKey(message)}`;
+    const last = open.get(key);
+    const lastAt = last ? Number(last.lastTs ?? last.ts) * 1000 : 0;
+    if (last && Number(message.ts) * 1000 - lastAt <= BURST_GAP_MS) {
+      last.text = `${last.text}\n${message.text}`;
+      last.lastTs = message.ts;
+      last.incoming = last.incoming || message.incoming;
+      last.ids!.push(`${message.channelId}:${message.ts}`);
+      continue;
+    }
+    const first: RawMessage = { ...message, ids: [`${message.channelId}:${message.ts}`] };
+    open.set(key, first);
+    out.push(first);
+  }
+  return out;
 }
 
 /** Slack's markup as plain text: user and channel mentions named, links shown by their label or URL. */
@@ -292,7 +337,7 @@ export function createSlackInbox(options: {
       const where = channel.is_im
         ? `@${await userName(token, match.user)}`
         : channel.is_mpim ? "Group DM" : `#${channel.name ?? channel.id}`;
-      messages.push({ channelId: channel.id, where, user: match.user, text: match.text, ts: match.ts, threadTs: threadOf(match), permalink: match.permalink, direct: Boolean(channel.is_im || channel.is_mpim) });
+      messages.push({ channelId: channel.id, where, user: match.user, text: match.text, ts: match.ts, threadTs: threadOf(match), permalink: match.permalink, direct: Boolean(channel.is_im || channel.is_mpim), incoming: true });
     }
     return messages;
   }
@@ -418,17 +463,43 @@ export function createSlackInbox(options: {
       known.add(id);
       fresh.push(message);
     }
+    // An open item from the same person in the same place moments before: the new messages join it.
+    const bursts: RawMessage[] = [];
+    for (const burst of groupBursts(fresh)) {
+      const from = await userName(token, burst.user);
+      const into = current.items.find((item) => item.state === "open" && item.channelId === burst.channelId && item.from === from
+        && (item.threadTs ?? "") === threadKey(burst) && Number(burst.ts) * 1000 - item.at <= BURST_GAP_MS && Number(burst.ts) * 1000 >= item.at);
+      if (!into) { bursts.push(burst); continue; }
+      into.text = `${into.text}\n${plainSlackText(burst.text, names)}`.slice(0, FULL_TEXT);
+      into.at = Number(burst.lastTs ?? burst.ts) * 1000;
+      into.links = reviewLinks(into.text);
+      if (into.kind === "message") into.title = preview(into.text);
+    }
     let contexts = 0;
-    for (const message of fresh) {
+    for (const message of bursts) {
       if (contexts >= THREADS_READ || !message.threadTs || message.threadTs === message.ts) continue;
       contexts += 1;
       message.context = await threadContext(token, message, started);
     }
-    fresh.sort((left, right) => Number(left.ts) - Number(right.ts));
-
     const added: SlackItem[] = [];
-    for (let offset = 0; offset < fresh.length; offset += CLASSIFY_BATCH) {
-      const batch = fresh.slice(offset, offset + CLASSIFY_BATCH);
+    const toItem = (message: RawMessage, text: string, from: string, kind: SlackItem["kind"], title: string): SlackItem => ({
+      id: `${message.channelId}:${message.ts}`,
+      channelId: message.channelId,
+      where: message.where,
+      from,
+      text: text.slice(0, FULL_TEXT),
+      permalink: message.permalink ?? permalink(current.teamUrl, message.channelId, message.ts, message.threadTs),
+      at: Number(message.lastTs ?? message.ts) * 1000,
+      kind,
+      title,
+      links: reviewLinks(text),
+      state: "open",
+      replied: false,
+      ...(message.threadTs && message.threadTs !== message.ts ? { threadTs: message.threadTs } : {}),
+      direct: message.direct,
+    });
+    for (let offset = 0; offset < bursts.length; offset += CLASSIFY_BATCH) {
+      const batch = bursts.slice(offset, offset + CLASSIFY_BATCH);
       const texts = await Promise.all(batch.map(async (message) => {
         const from = await userName(token, message.user);
         for (const id of message.text.matchAll(/<@([A-Z0-9]+)/g)) await userName(token, id[1]!);
@@ -436,27 +507,19 @@ export function createSlackInbox(options: {
       }));
       const prompt = `Messages:\n${JSON.stringify(batch.map((message, i) => ({ i, where: message.where, from: texts[i]!.from, text: texts[i]!.text.slice(0, 1500), ...(message.context ? { context: message.context } : {}) })))}`;
       const tasks = parseClassification(await classify(prompt));
+      const asked = new Set<number>();
       for (const task of tasks) {
         const message = batch[task.i];
-        if (!message) continue;
+        if (!message || asked.has(task.i)) continue;
+        asked.add(task.i);
         const text = texts[task.i]!.text;
-        added.push({
-          id: `${message.channelId}:${message.ts}`,
-          channelId: message.channelId,
-          where: message.where,
-          from: texts[task.i]!.from,
-          text: text.slice(0, FULL_TEXT),
-          permalink: message.permalink ?? permalink(current.teamUrl, message.channelId, message.ts, message.threadTs),
-          at: Number(message.ts) * 1000,
-          kind: reviewLinks(text).length > 0 && task.kind !== "question" ? "review" : task.kind,
-          title: task.title,
-          links: reviewLinks(text),
-          state: "open",
-          replied: false,
-          ...(message.threadTs && message.threadTs !== message.ts ? { threadTs: message.threadTs } : {}),
-          direct: message.direct,
-        });
+        added.push(toItem(message, text, texts[task.i]!.from, reviewLinks(text).length > 0 && task.kind !== "question" ? "review" : task.kind, task.title));
       }
+      // DMs and mentions that ask nothing still show, under the asks, until answered or Done.
+      batch.forEach((message, i) => {
+        if (asked.has(i) || !message.incoming || Number(message.lastTs ?? message.ts) * 1000 < started - MESSAGE_LOOKBACK_MS) return;
+        added.push(toItem(message, texts[i]!.text, texts[i]!.from, "message", preview(texts[i]!.text)));
+      });
     }
 
     current.seen = [...current.seen, ...fresh.map((message) => `${message.channelId}:${message.ts}`)].slice(-SEEN_KEPT);
