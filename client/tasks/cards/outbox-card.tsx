@@ -7,6 +7,7 @@ import { openLink } from "../../components/open-link";
 import { selectionColorProps } from "../../components/text-selection";
 import { TaskText as Text, HOST_FONT as F } from "../typography";
 import type { TaskTokens } from "./tokens";
+import { DictateInline } from "./dictate-button";
 
 /**
  * This fork: one of the Assistant's drafts (`server/assistant-outbox.ts`), on
@@ -98,6 +99,7 @@ export function OutboxCard(props: { draft: OutboxDraft; tokens: TaskTokens; act(
       {draft.kind === "slack" && open ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
           <Button label={draft.state === "failed" ? "Try again" : "Send"} icon="Send" primary color={SLACK} tokens={tokens} disabled={busy || (editing && !text.trim())} onPress={() => run("send", `Sent to ${draft.slack?.label ?? "Slack"}`)} testID="outbox-send" />
+          {editing ? <DictateInline value={text} onChange={setText} tokens={tokens} zh={false} height={30} disabled={busy} /> : null}
           <Button label={editing ? "Cancel edit" : "Edit"} icon={editing ? "X" : "Pencil"} tokens={tokens} disabled={busy} onPress={() => { setText(draft.slack?.text ?? ""); setEditing(!editing); }} testID="outbox-edit-toggle" />
           <Button label="Discard" icon="Trash2" tokens={tokens} disabled={busy} onPress={() => run("discard")} testID="outbox-discard" />
         </View>
