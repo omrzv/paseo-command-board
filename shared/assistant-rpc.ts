@@ -15,6 +15,12 @@ import { z } from "zod";
 export const OUTBOX_STATES = ["pending", "sent", "opened", "discarded", "failed"] as const;
 export type OutboxState = (typeof OUTBOX_STATES)[number];
 
+/** A file to attach: where it is, its name, and its size (bytes) when drafted. */
+function outboxFileSchema() {
+  return z.object({ path: z.string(), name: z.string(), size: z.number() });
+}
+export type OutboxFile = z.output<ReturnType<typeof outboxFileSchema>>;
+
 export const outboxSlackSchema = z.object({
   /** The conversation id the message goes to. */
   channel: z.string(),
@@ -22,6 +28,8 @@ export const outboxSlackSchema = z.object({
   label: z.string(),
   text: z.string(),
   threadTs: z.string().nullable(),
+  /** Files on the person's computer, uploaded with the message only when they press Send. */
+  files: z.array(outboxFileSchema()).default([]),
 });
 
 export const outboxEventSchema = z.object({

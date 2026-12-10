@@ -14,7 +14,7 @@ vi.mock("@getpaseo/plugin/client", async (importOriginal) => ({ ...await importO
 
 import { AssistantColumn } from "../../client/tasks/board/assistant-panel";
 import { resetAssistantOpenForTest, setAssistantOpen } from "../../client/tasks/board/assistant-state";
-import { OutboxCard } from "../../client/tasks/cards/outbox-card";
+import { fileSize, OutboxCard } from "../../client/tasks/cards/outbox-card";
 import { openLink } from "../../client/components/open-link";
 import { taskTokens } from "../../client/tasks/cards/tokens";
 import type { OutboxDraft } from "../../shared/assistant-rpc";
@@ -51,7 +51,7 @@ describe("the Assistant column", () => {
 
 describe("an outbox card", () => {
   const tokens = taskTokens(theme);
-  const slack: OutboxDraft = { id: "d1", nonce: "n1", agentId: "a", kind: "slack", state: "pending", createdAt: 1, slack: { channel: "C1", label: "#eng", text: "Deploying now", threadTs: null }, event: null, doneAt: null, error: null, permalink: null };
+  const slack: OutboxDraft = { id: "d1", nonce: "n1", agentId: "a", kind: "slack", state: "pending", createdAt: 1, slack: { channel: "C1", label: "#eng", text: "Deploying now", threadTs: null, files: [] }, event: null, doneAt: null, error: null, permalink: null };
 
   it("sends a Slack draft only on Send, with the person's edit", async () => {
     const act$ = vi.fn(async () => null);
@@ -64,6 +64,19 @@ describe("an outbox card", () => {
     await act(async () => { byTestId("outbox-send")[0]!.props.onPress(); });
     expect(act$).toHaveBeenCalledWith(slack, "send", "Deploying in 5");
     expect(toast.show).toHaveBeenCalledWith("Sent to #eng");
+  });
+
+  it("shows a draft's attachments: name, size and where it is, uploaded only on Send", () => {
+    const withFile: OutboxDraft = { ...slack, slack: { ...slack.slack!, files: [{ path: "/Users/me/Desktop/vendors.xlsx", name: "vendors.xlsx", size: 48_300 }] } };
+    act(() => { renderer = TestRenderer.create(<OutboxCard draft={withFile} tokens={tokens} act={vi.fn(async () => null)} />); });
+    expect(byTestId("outbox-file").length).toBeGreaterThan(0);
+    const text = textOf(renderer!.root);
+    expect(text).toContain("vendors.xlsx");
+    expect(text).toContain("47 KB");
+    expect(text).toContain("/Users/me/Desktop/vendors.xlsx");
+    expect(text).toContain("Uploaded with the message when you press Send.");
+    expect(fileSize(512)).toBe("512 B");
+    expect(fileSize(3.2 * 1024 * 1024)).toBe("3.2 MB");
   });
 
   it("opens an event in Google Calendar and notes it", async () => {
