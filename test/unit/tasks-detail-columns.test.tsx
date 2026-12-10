@@ -395,6 +395,26 @@ describe("details columns", () => {
     expect(count("detail-action-bar-frame")).toBe(1);
   });
 
+  it("on a phone, a long reply stops growing with about three lines of chat still in view, then scrolls inside", async () => {
+    const base = props(false);
+    await act(async () => { renderer = TestRenderer.create(<TaskDetailCards {...base} columns={false} tabs scrollHeader touch shortScreen onReply={() => Promise.resolve()} />); });
+    const input = () => host(renderer!.root, "detail-reply-input");
+    const inputHeight = () => StyleSheet.flatten(input().props.style).height as number;
+    const layout = (id: string, height: number) => host(renderer!.root, id).props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 360, height } } });
+    await act(async () => input().props.onFocus());
+    await act(async () => input().props.onChangeText("A long reply. ".repeat(40)));
+    await act(async () => layout("detail-cards", 200));
+    await act(async () => layout("detail-reply", inputHeight() + 20));
+    await act(async () => input().props.onContentSizeChange({ nativeEvent: { contentSize: { width: 300, height: 400 } } }));
+    // 200 for the card, 84 kept for the chat, 20 + 6 (margin) around the input.
+    expect(inputHeight()).toBe(200 - 84 - 26);
+    // Not typing: the usual cap.
+    await act(async () => input().props.onBlur());
+    expect(inputHeight()).toBe(120);
+    await act(async () => input().props.onChangeText(""));
+    delete (globalThis as Record<string, unknown>).__betterPaseoReplyDrafts;
+  });
+
   it("reads compactly on a short screen: two-line summary with More, a one-line reply box", async () => {
     const base = props(false);
     const card = { ...base.card, insight: { agentTitle: base.card.title, summary: "A long summary. ".repeat(20), generatedAt: 1 } };
