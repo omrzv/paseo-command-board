@@ -385,6 +385,8 @@ function TaskDetailContent(given: TaskDetailCardsProps) {
   // action bar (Done, Archive…) step aside, so the conversation fills what the keyboard leaves.
   const [composing, setComposing] = useState(false);
   const typing = composing && props.touch === true && props.tabs === true;
+  // This fork: the card's height on a phone, so a long reply stops growing with a few lines of chat still above it.
+  const [frame, setFrame] = useState<number | null>(null);
   useEffect(() => {
     if (!typing) return;
     if (tab !== "messages") selectTab("messages");
@@ -547,7 +549,7 @@ function TaskDetailContent(given: TaskDetailCardsProps) {
     // The phone sheet's card stands further in: its indicator takes that whole margin, clear of the card's edge.
     const parked = outsideIndicator(props.sheetToggle != null || props.indicatorOutside === true, props.indicatorOutside ? SHEET_DETAIL_CARD_INSET : undefined);
     return (
-      <View testID={props.testID ?? "detail-cards"} style={[tabletSheet ? { backgroundColor: tokens.card.background } : detailCardFrame(tokens), { flex: 1, minHeight: 0 }]}>
+      <View testID={props.testID ?? "detail-cards"} onLayout={props.touch ? (event) => setFrame(Math.floor(event.nativeEvent.layout.height)) : undefined} style={[tabletSheet ? { backgroundColor: tokens.card.background } : detailCardFrame(tokens), { flex: 1, minHeight: 0 }]}>
         {props.scrollHeader ? (
           <>
           {typing ? null : <DetailStatusRow {...props} m={m} tokens={tokens} now={now} time={time} fixed />}
@@ -644,7 +646,7 @@ function TaskDetailContent(given: TaskDetailCardsProps) {
             </TabPages>
           </>
         )}
-        {props.onReply && !card.subagent && !card.archived ? <ReplyBox key={card.id} draftKey={card.id} shortScreen={props.shortScreen} docked onReply={props.onReply} tokens={tokens} language={props.language} running={turnRunning(card)} onComposingChange={props.touch ? setComposing : undefined} /> : null}
+        {props.onReply && !card.subagent && !card.archived ? <ReplyBox key={card.id} draftKey={card.id} shortScreen={props.shortScreen} docked onReply={props.onReply} tokens={tokens} language={props.language} running={turnRunning(card)} onComposingChange={props.touch ? setComposing : undefined} fitWithin={typing && frame !== null ? frame - KEEP_CHAT_IN_VIEW : undefined} /> : null}
         {props.actions !== false && !questionInHeader && !typing ? (
           <SheetFoot card={tabletSheet ? undefined : { background: tokens.card.background, border: tokens.card.border, radius: DETAIL_CARD.radius }}>
             <View testID="detail-action-bar-frame" style={{ paddingBottom: tabletSheet && Platform.OS === "android" ? 6 : 10 }}><EdgeActionBar {...props} chrome={chrome} scrollHeader={scrollHeader} onClose={props.onSheetClose} sidebar horizontalInset={tabletSheet ? SHEET_SURFACE_PADDING : m === SHEET_CARD ? undefined : m.padH} smallTablet={tabletSheet && Platform.OS === "android"} /></View>
@@ -937,7 +939,7 @@ function pastedImages(event: { clipboardData?: { items?: ArrayLike<{ kind: strin
  * the agent's own tab. `docked` is the sidebar's: pinned under the messages.
  * This fork: exported for the Assistant's panel, which names it with `label`.
  */
-export function ReplyBox(props: { onReply(text: string, images: ReplyImage[]): Promise<void>; tokens: TaskTokens; language: TasksLanguage; running: boolean; docked?: boolean; /** The agent the draft is kept for. */ draftKey: string; /** A short screen: one line until used. */ shortScreen?: boolean; label?: string; placeholder?: string; /** This fork: told when you start and stop writing (focused, or dictating), so a phone can make room for the chat. */ onComposingChange?(composing: boolean): void }) {
+export function ReplyBox(props: { onReply(text: string, images: ReplyImage[]): Promise<void>; tokens: TaskTokens; language: TasksLanguage; running: boolean; docked?: boolean; /** The agent the draft is kept for. */ draftKey: string; /** A short screen: one line until used. */ shortScreen?: boolean; label?: string; placeholder?: string; /** This fork: told when you start and stop writing (focused, or dictating), so a phone can make room for the chat. */ onComposingChange?(composing: boolean): void; /** This fork: the most height the whole box may take (a phone's typing mode keeps a few lines of chat in view): past it, the text scrolls inside. */ fitWithin?: number }) {
   const { tokens } = props;
   const zh = props.language === "zh";
   const toast = useToast();
@@ -1033,13 +1035,21 @@ export function ReplyBox(props: { onReply(text: string, images: ReplyImage[]): P
     const hide = Keyboard.addListener("keyboardDidHide", () => (input.current as { blur?(): void } | null)?.blur?.());
     return () => hide.remove();
   }, [focused]);
-  const tallest = props.shortScreen ? 120 : 200;
   // This fork: the dictate button sits over Send, so the input is as tall as the two together.
   const dictate = dictation.supported && !slim;
   const inputFloor = dictate ? DICTATE_HEIGHT + 4 + 40 : 44;
+  // This fork: with `fitWithin`, the input stops growing where the whole box (label, images, padding and margins:
+  // what it measures around the input) would pass it.
+  const [around, setAround] = useState<number | null>(null);
+  const shownInput = useRef(0);
+  const marginTop = props.docked ? 0 : 10;
+  const marginBottom = props.docked ? (props.shortScreen ? 6 : 8) : 0;
+  const tallest = Math.min(props.shortScreen ? 120 : 200, props.fitWithin !== undefined && around !== null ? Math.max(inputFloor, Math.floor(props.fitWithin - around)) : Infinity);
+  const inputHeight = slim ? 36 : Math.max(inputFloor, Math.min(height, tallest));
+  shownInput.current = inputHeight;
   const dictationError = dictation.state.phase === "idle" ? dictation.state.error : undefined;
   return (
-    <View testID="detail-reply" style={{ marginTop: props.docked ? 0 : 10, marginHorizontal: props.docked ? 10 : 6, marginBottom: props.docked ? (props.shortScreen ? 6 : 8) : 0, padding: props.shortScreen ? 6 : 8, gap: props.shortScreen ? 4 : 6, borderRadius: 12, borderWidth: focused ? 2 : 1.5, borderColor: focused ? tokens.accent : withAlpha(tokens.accent, 0.6), backgroundColor: tint }}>
+    <View testID="detail-reply" onLayout={props.fitWithin === undefined ? undefined : (event) => setAround(Math.ceil(event.nativeEvent.layout.height) + marginTop + marginBottom - shownInput.current)} style={{ marginTop, marginHorizontal: props.docked ? 10 : 6, marginBottom, padding: props.shortScreen ? 6 : 8, gap: props.shortScreen ? 4 : 6, borderRadius: 12, borderWidth: focused ? 2 : 1.5, borderColor: focused ? tokens.accent : withAlpha(tokens.accent, 0.6), backgroundColor: tint }}>
       {slim || ((props.shortScreen === true || props.onComposingChange !== undefined) && focused) ? null : <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <Icon name="Reply" size={14} color={tokens.accentText} />
         <Text style={{ flex: 1, fontSize: F.sm, fontWeight: "700", color: tokens.accentText }}>{props.label ?? (zh ? "回复 agent" : "Reply to the agent")}</Text>
@@ -1079,7 +1089,7 @@ export function ReplyBox(props: { onReply(text: string, images: ReplyImage[]): P
               send();
             }
           } : undefined}
-          style={{ flex: 1, minHeight: slim ? 36 : inputFloor, height: slim ? 36 : Math.max(inputFloor, Math.min(height, tallest)), paddingHorizontal: 10, paddingVertical: slim ? 8 : 10, borderRadius: 8, backgroundColor: tokens.card.background, fontSize: F.base, color: tokens.foreground, outlineStyle: "none", textAlignVertical: slim ? "center" : "top" } as unknown as TextStyle}
+          style={{ flex: 1, minHeight: slim ? 36 : inputFloor, height: inputHeight, paddingHorizontal: 10, paddingVertical: slim ? 8 : 10, borderRadius: 8, backgroundColor: tokens.card.background, fontSize: F.base, color: tokens.foreground, outlineStyle: "none", textAlignVertical: slim ? "center" : "top" } as unknown as TextStyle}
         />
         <View style={{ gap: 4 }}>
         {dictate ? <DictateButton dictation={dictation} tokens={tokens} zh={zh} height={DICTATE_HEIGHT} disabled={sending} /> : null}
@@ -1103,6 +1113,9 @@ export function ReplyBox(props: { onReply(text: string, images: ReplyImage[]): P
     </View>
   );
 }
+
+/** This fork: how much chat a phone keeps in view over a long reply: about three lines. */
+export const KEEP_CHAT_IN_VIEW = 84;
 
 /** This fork: the dictate button's height, over the 40-point Send. */
 const DICTATE_HEIGHT = 28;
