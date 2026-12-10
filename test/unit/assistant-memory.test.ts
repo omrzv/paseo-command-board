@@ -162,6 +162,7 @@ describe("CONNECTIONS.md", () => {
   it("says when chat:write is missing or Slack is not connected", async () => {
     const base = { calendar: { connected: false }, keys: [], tools: [], mcpServers: [] };
     expect(renderConnections({ ...base, slack: { connected: true, team: "Acme", user: "alex", chatWrite: false } }, "2026-12-08")).toContain("chat:write: missing");
+    expect(renderConnections({ ...base, slack: { connected: true, team: "Acme", user: "alex", chatWrite: true, filesWrite: false } }, "2026-12-08")).toContain("files:write: missing");
     expect(renderConnections({ ...base, slack: { connected: false, team: null, user: null, chatWrite: null } }, "2026-12-08")).toContain("Slack\n- Not connected");
     expect(await mcpServersFor(join(dir, "nowhere"), join(dir, "nobody"))).toEqual([]);
   });

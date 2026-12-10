@@ -97,7 +97,7 @@ const SLACK_TIMEOUT_MS = 20_000;
 const SLACK_TRIES = 3;
 
 /** Methods that change something: never sent twice, since a timed-out request may still have landed. */
-const writesToSlack = (method: string) => /^(chat|reactions|conversations\.(mark|open|join))\b/.test(method);
+const writesToSlack = (method: string) => /^(chat|reactions|conversations\.(mark|open|join)|files\.completeUploadExternal)\b/.test(method);
 
 /** True when the request never got a reply from Slack: a slow or dropped network, not a Slack error. */
 export function isNetworkError(error: unknown): boolean {

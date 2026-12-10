@@ -2,7 +2,11 @@ import type { AgentToolContext, AgentToolDefinition, AgentToolResult } from "@ge
 import { z } from "zod";
 import type { Meeting } from "../shared/calendar-rpc";
 import type { Overseer } from "./overseer";
-import type { AssistantSlack } from "./assistant-slack";
+import { stat } from "node:fs/promises";
+import { homedir } from "node:os";
+import { basename, isAbsolute, join, resolve as resolvePath } from "node:path";
+import type { OutboxFile } from "../shared/assistant-rpc";
+import { MAX_FILE_BYTES, type AssistantSlack } from "./assistant-slack";
 import { forAgent, type Outbox } from "./assistant-outbox";
 import { clockMinutes, eventDraft, freeSlots, localIso } from "./assistant-calendar";
 import type { createCalendar } from "./calendar";
@@ -32,6 +36,26 @@ const ok = (value: unknown): AgentToolResult => ({ text: typeof value === "strin
 const fail = (message: string): AgentToolResult => ({ isError: true, text: message });
 const clip = (text: string, size: number) => (text.length > size ? `${text.slice(0, size - 1)}…` : text);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Files to attach to a draft: each path (absolute, or from ~) must be a file
+ * of at most `MAX_FILE_BYTES`. Only noted here; read and uploaded when the
+ * person presses Send.
+ */
+export async function draftFiles(paths: readonly string[], home = homedir()): Promise<OutboxFile[]> {
+  const files: OutboxFile[] = [];
+  for (const given of paths) {
+    const expanded = given === "~" ? home : given.startsWith("~/") ? join(home, given.slice(2)) : given;
+    if (!isAbsolute(expanded)) throw new Error(`Give the file's full path (or one from ~): ${given}`);
+    const path = resolvePath(expanded);
+    const info = await stat(path).catch(() => null);
+    if (!info) throw new Error(`No such file: ${given}`);
+    if (!info.isFile()) throw new Error(`Not a file: ${given}`);
+    if (info.size > MAX_FILE_BYTES) throw new Error(`${given} is over ${MAX_FILE_BYTES / 1024 / 1024} MB.`);
+    if (!files.some((file) => file.path === path)) files.push({ path, name: basename(path), size: info.size });
+  }
+  return files;
+}
 
 function meetingRow(meeting: Meeting) {
   return {
@@ -69,16 +93,20 @@ export function assistantTools(deps: AssistantToolDeps): AgentToolDefinition[] {
         "Draft a Slack message from the person (their own account) to a person, a channel or a thread. It is NOT sent:",
         "the board shows them the draft with Send, Edit and Discard, and only their Send posts it. Draft only what they asked for,",
         "in their voice, then tell them it is waiting for their Send. Don't draft the same message twice; board_outbox shows what happened to it.",
+        "To attach files from their computer, give `files` (full paths, or from ~): the draft shows them, and they are uploaded with the message only on Send.",
       ].join(" "),
       input: z.object({
         to: z.string().trim().min(1).max(200).describe("A person's name or @handle, a #channel, or a Slack conversation or user id."),
         text: z.string().trim().min(1).max(8_000).describe("The message, as the person would write it (Slack markdown)."),
         thread_ts: z.string().trim().regex(/^\d+\.\d+$/).optional().describe("Reply in this thread (its first message's ts)."),
+        files: z.union([z.string().trim().min(1).max(1_000), z.array(z.string().trim().min(1).max(1_000)).max(10)]).optional()
+          .describe("A file to attach, or a list (up to 10): full paths on the person's computer, or from ~. Uploaded only when they press Send."),
       }),
       async run(input, context) {
+        const files = await draftFiles(input.files === undefined ? [] : typeof input.files === "string" ? [input.files] : input.files);
         const target = await deps.slack.resolve(input.to);
-        const draft = await deps.outbox.add({ agentId: context.agent.id, kind: "slack", slack: { channel: target.channel, label: target.label, text: input.text, threadTs: input.thread_ts ?? null } });
-        return ok({ drafted: true, sent: false, draft_id: draft.id, to: target.label, note: "Waiting for their Send on the board. Nothing was posted. Say so in one line." });
+        const draft = await deps.outbox.add({ agentId: context.agent.id, kind: "slack", slack: { channel: target.channel, label: target.label, text: input.text, threadTs: input.thread_ts ?? null, files } });
+        return ok({ drafted: true, sent: false, draft_id: draft.id, to: target.label, ...(files.length ? { attached: files.map((file) => file.name) } : {}), note: `Waiting for their Send on the board. Nothing was posted${files.length ? " or uploaded" : ""}. Say so in one line.` });
       },
     }),
     guarded({
@@ -196,7 +224,7 @@ export function assistantTools(deps: AssistantToolDeps): AgentToolDefinition[] {
           kind: draft.kind,
           state: draft.state,
           created_at: localIso(draft.createdAt),
-          ...(draft.slack ? { to: draft.slack.label, text: clip(draft.slack.text, 300) } : {}),
+          ...(draft.slack ? { to: draft.slack.label, text: clip(draft.slack.text, 300), ...(draft.slack.files.length ? { files: draft.slack.files.map((file) => file.name) } : {}) } : {}),
           ...(draft.event ? { event: { title: draft.event.title, start: draft.event.start, end: draft.event.end } } : {}),
           ...(draft.error ? { error: draft.error } : {}),
           ...(draft.permalink ? { link: draft.permalink } : {}),

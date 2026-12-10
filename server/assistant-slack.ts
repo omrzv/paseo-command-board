@@ -1,4 +1,5 @@
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
+import type { OutboxFile } from "../shared/assistant-rpc";
 import { plainSlackText, slackApi, slackPath, type SlackCall } from "./slack";
 
 /**
@@ -15,6 +16,8 @@ const TEXT_CHARS = 1_500;
 /** The user scope each Slack method needs, for a clear message when the token lacks it. */
 const SCOPES: Record<string, string> = {
   "chat.postMessage": "chat:write",
+  "files.getUploadURLExternal": "files:write",
+  "files.completeUploadExternal": "files:write",
   "users.list": "users:read",
   "users.info": "users:read",
   "conversations.list": "channels:read (and groups:read, im:read, mpim:read)",
@@ -96,8 +99,15 @@ export async function readSlackToken(path = slackPath()): Promise<{ token: strin
   }
 }
 
-export function createAssistantSlack(options: { call?: SlackCall; credentials?: () => ReturnType<typeof readSlackToken>; now?: () => number } = {}) {
+/** Uploads are read into memory: kept to a sane size. */
+export const MAX_FILE_BYTES = 200 * 1024 * 1024;
+
+type Upload = (url: string, bytes: Uint8Array) => Promise<{ ok: boolean; status: number }>;
+const uploadBytes: Upload = (url, bytes) => fetch(url, { method: "POST", body: new Blob([bytes as Uint8Array<ArrayBuffer>]), signal: AbortSignal.timeout(5 * 60_000) });
+
+export function createAssistantSlack(options: { call?: SlackCall; credentials?: () => ReturnType<typeof readSlackToken>; now?: () => number; upload?: Upload } = {}) {
   const call = options.call ?? slackApi;
+  const upload = options.upload ?? uploadBytes;
   const credentials = options.credentials ?? (() => readSlackToken());
   const now = options.now ?? Date.now;
   let users: { at: number; list: SlackUser[] } | null = null;
@@ -218,6 +228,37 @@ export function createAssistantSlack(options: { call?: SlackCall; credentials?: 
     throw new Error(`No Slack person or channel matches "${text}".`);
   }
 
+  /** A DM given as a person's id: uploads need the conversation id. */
+  async function conversationId(channel: string): Promise<string> {
+    if (!/^[UW][A-Z0-9]{6,}$/.test(channel)) return channel;
+    const opened = await api("conversations.open", { users: channel });
+    const id = (opened.channel as { id?: string } | undefined)?.id;
+    if (!id) throw new Error("Slack didn't open the DM for the upload.");
+    return id;
+  }
+
+  async function postFiles(channel: string, text: string, threadTs: string | null, files: readonly OutboxFile[]) {
+    const target = await conversationId(channel);
+    const uploaded: Array<{ id: string; title: string }> = [];
+    for (const file of files) {
+      const info = await stat(file.path).catch(() => null);
+      if (!info?.isFile()) throw new Error(`The attachment ${file.name} is gone: ${file.path}`);
+      if (info.size > MAX_FILE_BYTES) throw new Error(`The attachment ${file.name} is over ${MAX_FILE_BYTES / 1024 / 1024} MB.`);
+      const bytes = await readFile(file.path);
+      const ticket = await api("files.getUploadURLExternal", { filename: file.name, length: bytes.length });
+      const url = String(ticket.upload_url ?? "");
+      const id = String(ticket.file_id ?? "");
+      if (!url || !id) throw new Error("Slack gave no upload address.");
+      const response = await upload(url, bytes);
+      if (!response.ok) throw new Error(`Slack refused the upload of ${file.name} (${response.status}).`);
+      uploaded.push({ id, title: file.name });
+    }
+    await api("files.completeUploadExternal", { files: JSON.stringify(uploaded), channel_id: target, ...(text ? { initial_comment: text } : {}), ...(threadTs ? { thread_ts: threadTs } : {}) });
+    const base = (await credentials()).teamUrl;
+    const permalink = base ? `${base.replace(/\/?$/, "/")}archives/${target}${threadTs ? `/p${threadTs.replace(".", "")}` : ""}` : null;
+    return { ts: "", channel: target, permalink };
+  }
+
   type Message = { user?: string; username?: string; bot_id?: string; text?: string; ts: string; thread_ts?: string; reply_count?: number };
 
   return {
@@ -258,8 +299,13 @@ export function createAssistantSlack(options: { call?: SlackCall; credentials?: 
         })),
       };
     },
-    /** Posts as the person. Only the outbox calls this, after they pressed Send. */
-    async post(channel: string, text: string, threadTs: string | null): Promise<{ ts: string; channel: string; permalink: string | null }> {
+    /**
+     * Posts as the person. Only the outbox calls this, after they pressed Send.
+     * With files, each is uploaded (Slack's external upload) and shared in one
+     * message whose text is `text`; until that last step nothing shows in Slack.
+     */
+    async post(channel: string, text: string, threadTs: string | null, files: readonly OutboxFile[] = []): Promise<{ ts: string; channel: string; permalink: string | null }> {
+      if (files.length) return postFiles(channel, text, threadTs, files);
       const result = await api("chat.postMessage", { channel, text, ...(threadTs ? { thread_ts: threadTs } : {}) });
       const ts = String(result.ts ?? "");
       const posted = String(result.channel ?? channel);

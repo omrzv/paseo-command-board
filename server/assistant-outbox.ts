@@ -23,7 +23,8 @@ export function outboxPath(): string {
   return join(pluginDataDir(), "assistant-outbox.json");
 }
 
-type NewDraft = Pick<OutboxDraft, "agentId"> & ({ kind: "slack"; slack: NonNullable<OutboxDraft["slack"]> } | { kind: "event"; event: NonNullable<OutboxDraft["event"]> });
+type SlackDraft = NonNullable<OutboxDraft["slack"]>;
+type NewDraft = Pick<OutboxDraft, "agentId"> & ({ kind: "slack"; slack: Omit<SlackDraft, "files"> & Partial<Pick<SlackDraft, "files">> } | { kind: "event"; event: NonNullable<OutboxDraft["event"]> });
 
 /** A draft as the agent sees it: everything but the nonce. */
 export type AgentDraft = Omit<OutboxDraft, "nonce">;
@@ -85,7 +86,7 @@ export function createOutbox(options: { path?: string; now?: () => number; slack
         kind: input.kind,
         state: "pending",
         createdAt: now(),
-        slack: input.kind === "slack" ? input.slack : null,
+        slack: input.kind === "slack" ? { ...input.slack, files: input.slack.files ?? [] } : null,
         event: input.kind === "event" ? input.event : null,
         doneAt: null,
         error: null,
@@ -127,7 +128,7 @@ export function createOutbox(options: { path?: string; now?: () => number; slack
       const text = input.text?.trim() ? input.text.trim() : draft.slack.text;
       busy.add(draft.id);
       try {
-        const posted = await options.slack.post(draft.slack.channel, text, draft.slack.threadTs);
+        const posted = await options.slack.post(draft.slack.channel, text, draft.slack.threadTs, draft.slack.files);
         return { ok: true, error: null, draft: await settle(draft, "sent", { permalink: posted.permalink, slack: { ...draft.slack, text } }) };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
