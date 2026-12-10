@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentToolDefinition, PluginServerContext } from "@getpaseo/plugin/server";
@@ -9,7 +9,7 @@ vi.mock("react-native", () => import("./helpers/rn-mock"));
 import { createOutbox, forAgent } from "../../server/assistant-outbox";
 import { createAssistantSlack, matchPeople, slackErrorText } from "../../server/assistant-slack";
 import { eventDraft, freeSlots, googleStamp, localIso, parseTime } from "../../server/assistant-calendar";
-import { assistantTools } from "../../server/assistant-tools";
+import { assistantTools, draftFiles } from "../../server/assistant-tools";
 import { ASSISTANT_TOOL_NAMES, assistantAllowedTools, isAssistantTool, registerAssistantPermissions } from "../../server/assistant-permissions";
 import { overseerTools } from "../../server/overseer-tools";
 import { createAskStore, needsYouTool } from "../../server/asks";
@@ -37,7 +37,7 @@ function tool(tools: AgentToolDefinition[], name: string) {
 }
 
 /** A Slack workspace with two Danas, one Ben, #eng and a DM with Ben. */
-function fakeSlack(overrides: Record<string, (params: Record<string, string | number | boolean>) => Record<string, unknown>> = {}) {
+function fakeSlack(overrides: Record<string, (params: Record<string, string | number | boolean>) => Record<string, unknown>> = {}, upload?: (url: string, bytes: Uint8Array) => Promise<{ ok: boolean; status: number }>) {
   const calls: Array<{ method: string; params: Record<string, string | number | boolean> }> = [];
   const call: SlackCall = async (method, _token, params) => {
     calls.push({ method, params });
@@ -58,7 +58,7 @@ function fakeSlack(overrides: Record<string, (params: Record<string, string | nu
     if (method === "conversations.history") return { messages: [{ user: "U0000003", text: "second", ts: "2.0" }, { user: "U0000001", text: "first", ts: "1.0" }] };
     throw new Error(`Slack ${method}: unknown_method`);
   };
-  const slack = createAssistantSlack({ call, credentials: async () => ({ token: "xoxp-test", teamUrl: "https://example.slack.com/", userId: "U0000009" }) });
+  const slack = createAssistantSlack({ call, upload, credentials: async () => ({ token: "xoxp-test", teamUrl: "https://example.slack.com/", userId: "U0000009" }) });
   return { slack, calls };
 }
 
@@ -107,6 +107,31 @@ describe("the Assistant's Slack", () => {
     expect(read.messages.map((message) => message.text)).toEqual(["first", "second"]);
   });
 
+  it("sends files with the message: each uploaded, then shared in one message with its text", async () => {
+    const file = join(dir, "vendors.xlsx");
+    await writeFile(file, "xlsx-bytes");
+    const uploads: Array<{ url: string; size: number }> = [];
+    const { slack, calls } = fakeSlack({
+      "files.getUploadURLExternal": (params) => ({ upload_url: `https://files.slack.com/upload/${String(params.filename)}`, file_id: "F0000001" }),
+      "files.completeUploadExternal": () => ({ files: [{ id: "F0000001" }] }),
+    }, async (url, bytes) => { uploads.push({ url, size: bytes.length }); return { ok: true, status: 200 }; });
+    const sent = await slack.post("U0000003", "Here's the list", null, [{ path: file, name: "vendors.xlsx", size: 10 }]);
+    expect(uploads).toEqual([{ url: "https://files.slack.com/upload/vendors.xlsx", size: 10 }]);
+    expect(calls.map((call) => call.method)).toEqual(["conversations.open", "files.getUploadURLExternal", "files.completeUploadExternal"]);
+    expect(calls.at(-1)!.params).toEqual({ files: JSON.stringify([{ id: "F0000001", title: "vendors.xlsx" }]), channel_id: "D-U0000003", initial_comment: "Here's the list" });
+    expect(sent.permalink).toBe("https://example.slack.com/archives/D-U0000003");
+    expect(calls.some((call) => call.method === "chat.postMessage")).toBe(false);
+  });
+
+  it("posts nothing when an attachment is gone, and names files:write when Slack refuses the upload", async () => {
+    const { slack, calls } = fakeSlack({ "files.getUploadURLExternal": () => { throw new Error("Slack files.getUploadURLExternal: missing_scope"); } });
+    await expect(slack.post("C0000001", "hi", null, [{ path: join(dir, "nope.xlsx"), name: "nope.xlsx", size: 1 }])).rejects.toThrow(/is gone/);
+    const file = join(dir, "a.txt");
+    await writeFile(file, "a");
+    await expect(slack.post("C0000001", "hi", null, [{ path: file, name: "a.txt", size: 1 }])).rejects.toThrow(/lacks the files:write user scope/);
+    expect(calls.some((call) => call.method === "files.completeUploadExternal" || call.method === "chat.postMessage")).toBe(false);
+  });
+
   it("posts with a permalink to the team", async () => {
     const { slack, calls } = fakeSlack();
     expect(await slack.post("C0000001", "hello", "1764000000.000001")).toEqual({ ts: "1765000000.000100", channel: "C0000001", permalink: "https://example.slack.com/archives/C0000001/p1765000000000100?thread_ts=1764000000.000001&cid=C0000001" });
@@ -126,7 +151,7 @@ describe("the outbox", () => {
     expect(post).not.toHaveBeenCalled();
     const sent = await outbox.act({ id: draft.id, nonce: draft.nonce, action: "send", text: "Deploying in 5" });
     expect(sent).toMatchObject({ ok: true, draft: { state: "sent", permalink: "https://example.slack.com/p", slack: { text: "Deploying in 5" } } });
-    expect(post).toHaveBeenCalledWith("C0000001", "Deploying in 5", null);
+    expect(post).toHaveBeenCalledWith("C0000001", "Deploying in 5", null, []);
     expect(await outbox.act({ id: draft.id, nonce: draft.nonce, action: "send" })).toMatchObject({ ok: false, error: "It was already sent." });
     expect(post).toHaveBeenCalledTimes(1);
     // Read back by a restarted server.
@@ -219,9 +244,24 @@ describe("the Assistant's tools", () => {
     const listed = await tool(tools, "board_outbox").execute({}, context(ME));
     expect(listed.text).not.toContain(draft!.nonce);
     expect(JSON.parse(listed.text!).drafts[0]).toMatchObject({ id: draft!.id, state: "pending", to: "DM with Ben Ari (@ben)" });
+    // Files are only noted: checked to exist, shown on the board, uploaded on Send.
+    const file = join(dir, "report.xlsx");
+    await writeFile(file, "12345");
+    const attached = JSON.parse((await tool(tools, "board_slack_send").execute({ to: "Ben", text: "The list", files: "~/report.xlsx".replace("~", dir) }, context(ME))).text!);
+    expect(attached).toMatchObject({ drafted: true, sent: false, attached: ["report.xlsx"] });
+    expect((await outbox.list())[0]!.slack!.files).toEqual([{ path: file, name: "report.xlsx", size: 5 }]);
+    expect(post).not.toHaveBeenCalled();
+    expect(await tool(tools, "board_slack_send").execute({ to: "Ben", text: "x", files: [join(dir, "missing.xlsx")] }, context(ME))).toMatchObject({ isError: true, text: expect.stringContaining("No such file") });
+    expect(await tool(tools, "board_slack_send").execute({ to: "Ben", text: "x", files: "relative.xlsx" }, context(ME))).toMatchObject({ isError: true, text: expect.stringContaining("full path") });
     // An ambiguous name drafts nothing.
     expect(await tool(tools, "board_slack_send").execute({ to: "dana", text: "hi" }, context(ME))).toMatchObject({ isError: true });
-    expect(await outbox.list()).toHaveLength(1);
+    expect(await outbox.list()).toHaveLength(2);
+  });
+
+  it("read attachment paths from ~, once each, and refuse folders", async () => {
+    await writeFile(join(dir, "a.xlsx"), "abc");
+    expect(await draftFiles(["~/a.xlsx", join(dir, "a.xlsx")], dir)).toEqual([{ path: join(dir, "a.xlsx"), name: "a.xlsx", size: 3 }]);
+    await expect(draftFiles(["~"], dir)).rejects.toThrow(/Not a file/);
   });
 
   it("draft an event as a Google Calendar link, and read the day with its free time", async () => {
@@ -284,7 +324,7 @@ describe("the Assistant's permissions", () => {
 });
 
 describe("the Assistant panel's model", () => {
-  const draft = (id: string, state: OutboxDraft["state"]): OutboxDraft => ({ id, nonce: "n", agentId: ME, kind: "slack", state, createdAt: 1, slack: { channel: "C", label: "#x", text: "t", threadTs: null }, event: null, doneAt: null, error: null, permalink: null });
+  const draft = (id: string, state: OutboxDraft["state"]): OutboxDraft => ({ id, nonce: "n", agentId: ME, kind: "slack", state, createdAt: 1, slack: { channel: "C", label: "#x", text: "t", threadTs: null, files: [] }, event: null, doneAt: null, error: null, permalink: null });
 
   it("lists what waits first, then the latest settled, and counts what waits", () => {
     const drafts = [draft("a", "sent"), draft("b", "pending"), draft("c", "discarded"), draft("d", "failed"), draft("e", "opened"), draft("f", "sent"), draft("g", "sent")];

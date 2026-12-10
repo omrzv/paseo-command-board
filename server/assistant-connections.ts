@@ -15,7 +15,7 @@ import { slackPath } from "./slack";
  */
 
 export interface ConnectionsInput {
-  slack: { connected: boolean; team: string | null; user: string | null; chatWrite: boolean | null };
+  slack: { connected: boolean; team: string | null; user: string | null; chatWrite: boolean | null; filesWrite?: boolean | null };
   calendar: { connected: boolean };
   keys: Array<{ name: string; envVar: string; service: string; note: string; works: boolean | null }>;
   tools: Array<{ name: string; description: string }>;
@@ -78,6 +78,8 @@ export function renderConnections(input: ConnectionsInput, today: string): strin
       : input.slack.chatWrite === false
         ? "- chat:write: missing. Drafts can't be sent until the person adds the chat:write user scope and reconnects."
         : "- chat:write: unknown (Slack didn't say). Drafts still wait for the person's Send.");
+    if (input.slack.filesWrite === true) lines.push("- files:write: yes. Drafts can carry files (board_slack_send `files`), uploaded on Send.");
+    else if (input.slack.filesWrite === false) lines.push("- files:write: missing. A draft with files fails on Send until the person adds the files:write user scope and reconnects.");
   }
   lines.push("", "## Calendar");
   lines.push(input.calendar.connected
@@ -145,22 +147,22 @@ export function createConnectionsGatherer(options: {
 }) {
   const now = options.now ?? Date.now;
   const fetcher = options.fetcher ?? (fetch as unknown as ScopeFetch);
-  let scopes: { token: string; at: number; chatWrite: boolean | null } | null = null;
+  let scopes: { token: string; at: number; granted: string[] | null } | null = null;
   const SCOPES_MS = 6 * 60 * 60_000;
 
-  const chatWrite = async (token: string): Promise<boolean | null> => {
+  const granted = async (token: string): Promise<string[] | null> => {
     const id = createHash("sha256").update(token).digest("hex");
-    if (scopes?.token === id && now() - scopes.at < SCOPES_MS) return scopes.chatWrite;
-    let result: boolean | null = null;
+    if (scopes?.token === id && now() - scopes.at < SCOPES_MS) return scopes.granted;
+    let result: string[] | null = null;
     try {
       const response = await fetcher("https://slack.com/api/auth.test", { method: "POST", headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8_000) });
       const header = response.headers.get("x-oauth-scopes");
       const body = (await response.json().catch(() => null)) as { ok?: boolean } | null;
-      if (header !== null && body?.ok === true) result = header.split(",").map((scope) => scope.trim()).includes("chat:write");
+      if (header !== null && body?.ok === true) result = header.split(",").map((scope) => scope.trim());
     } catch {
       result = null;
     }
-    scopes = { token: id, at: now(), chatWrite: result };
+    scopes = { token: id, at: now(), granted: result };
     return result;
   };
 
@@ -174,7 +176,10 @@ export function createConnectionsGatherer(options: {
         connected: token !== null,
         team: typeof slackFile?.team === "string" ? slackFile.team : null,
         user: typeof slackFile?.user === "string" ? slackFile.user : null,
-        chatWrite: token ? await chatWrite(token) : null,
+        ...(await (async () => {
+          const list = token ? await granted(token) : null;
+          return { chatWrite: list ? list.includes("chat:write") : null, filesWrite: list ? list.includes("files:write") : null };
+        })()),
       },
       calendar: { connected: keys.some((key) => key.envVar === CALENDAR_ENV) },
       keys: keys.map((key) => ({ name: key.name, envVar: key.envVar, service: key.service, note: key.note, works: key.test ? key.test.ok : null })),

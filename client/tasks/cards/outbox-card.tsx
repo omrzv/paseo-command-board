@@ -19,6 +19,14 @@ import { DictateInline } from "./dictate-button";
 
 const SLACK = "#7c3085";
 
+/** A file's size as people read it: 512 B, 14 KB, 3.2 MB. */
+export function fileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  const mb = bytes / 1024 / 1024;
+  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
+}
+
 export function eventWhen(start: string, end: string, locale?: string): string {
   const from = new Date(start);
   const to = new Date(end);
@@ -95,6 +103,21 @@ export function OutboxCard(props: { draft: OutboxDraft; tokens: TaskTokens; act(
           <Text style={{ fontSize: F.sm, color: tokens.foreground }}>{eventWhen(draft.event.start, draft.event.end)}</Text>
           {draft.event.location ? <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{draft.event.location}</Text> : null}
           {draft.event.description ? <Text numberOfLines={3} style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{draft.event.description}</Text> : null}
+        </View>
+      ) : null}
+      {draft.kind === "slack" && draft.slack?.files.length ? (
+        <View testID="outbox-files" style={{ gap: 4 }}>
+          {draft.slack.files.map((file) => (
+            <View key={file.path} testID="outbox-file" style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 7, borderWidth: 1, borderColor: tokens.card.border, backgroundColor: tokens.card.background }}>
+              <Icon name="Paperclip" size={13} color={tokens.foregroundMuted} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text numberOfLines={1} style={{ fontSize: F.sm, fontWeight: "600", color: tokens.foreground }}>{file.name}</Text>
+                <Text numberOfLines={1} ellipsizeMode="middle" style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{file.path}</Text>
+              </View>
+              <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{fileSize(file.size)}</Text>
+            </View>
+          ))}
+          {open ? <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>Uploaded with the message when you press Send.</Text> : null}
         </View>
       ) : null}
       {draft.error ? <Text style={{ fontSize: F.sm, color: tokens.danger }}>{draft.error}</Text> : null}
