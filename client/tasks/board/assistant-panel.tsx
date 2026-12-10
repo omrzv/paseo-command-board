@@ -13,7 +13,7 @@ import { useConversationFeed } from "../data/use-conversation";
 import { useAgentReply } from "../actions/agent-reply";
 import { AgentConversation } from "../cards/conversation";
 import { AskCard } from "../cards/ask-card";
-import { ReplyBox, type ReplyImage } from "../cards/detail-cards";
+import { KEEP_CHAT_IN_VIEW, ReplyBox, type ReplyImage } from "../cards/detail-cards";
 import { OutboxCard } from "../cards/outbox-card";
 import { taskTokens, type TaskTokens } from "../cards/tokens";
 import { tipProps } from "../cards/card-hints";
@@ -153,6 +153,8 @@ export function AssistantPanel(props: { board: BoardController; theme: PluginThe
   // This fork: on a phone, while you write, the banners and the drafts / asks step aside for the chat.
   const [composing, setComposing] = useState(false);
   const typing = composing && props.touch;
+  // This fork: the panel's height on a phone, so a long message stops growing with a few lines of chat still above it.
+  const [frame, setFrame] = useState<number | null>(null);
   useEffect(() => {
     let live = true;
     const check = () => void health({}).then((result) => { if (live) setToolsState(result); }, () => undefined);
@@ -206,7 +208,7 @@ export function AssistantPanel(props: { board: BoardController; theme: PluginThe
           )}
         </View>
       ) : (
-        <>
+        <View style={{ flex: 1, minHeight: 0 }} onLayout={props.touch ? (event) => setFrame(Math.floor(event.nativeEvent.layout.height)) : undefined}>
           {!typing && (toolsState.paseoTools === false || toolsState.needsRestart) ? (
             <View testID="assistant-tools-off" style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: tokens.dangerSoft }}>
               <Icon name="TriangleAlert" size={13} color={tokens.warning} />
@@ -238,8 +240,8 @@ export function AssistantPanel(props: { board: BoardController; theme: PluginThe
             </ScrollView>
           ) : null}
           <ReplyBox key={card.id} draftKey={`assistant:${card.id}`} docked onReply={(text: string, images: ReplyImage[]) => reply.reply(card, text, images)}
-            tokens={tokens} language={board.language} running={running} label="Message your Assistant" placeholder="Ask, or tell it what to do…" onComposingChange={props.touch ? setComposing : undefined} />
-        </>
+            tokens={tokens} language={board.language} running={running} label="Message your Assistant" placeholder="Ask, or tell it what to do…" onComposingChange={props.touch ? setComposing : undefined} fitWithin={typing && frame !== null ? frame - KEEP_CHAT_IN_VIEW : undefined} />
+        </View>
       )}
     </View>
   );
