@@ -26,14 +26,14 @@ describe("fill the system terminal", () => {
     expect(openTerminalRpc.input.safeParse({ source: "git", latest: "a".repeat(40) }).success).toBe(true);
     expect(openTerminalRpc.input.safeParse({ source: "git", latest: "a".repeat(40) + "\n" }).success).toBe(false);
     expect(openTerminalRpc.input.safeParse({ source: "git", latest: "$(touch injected)" }).success).toBe(false);
-    expect(updateCommand()).toBe("paseo plugin update better-paseo");
+    expect(updateCommand()).toBe("paseo plugin update control-room");
   });
 
   it("reports automation errors and unsupported host platforms", async () => {
     execFile.mockImplementation((_command, _args, _options, callback) => callback(new Error("permission denied")));
-    await expect(openSystemTerminal("paseo plugin update better-paseo", "darwin")).resolves.toEqual({ status: "failed" });
+    await expect(openSystemTerminal("paseo plugin update control-room", "darwin")).resolves.toEqual({ status: "failed" });
     execFile.mockClear();
-    await expect(openSystemTerminal("paseo plugin update better-paseo", "linux")).resolves.toEqual({ status: "unsupported" });
+    await expect(openSystemTerminal("paseo plugin update control-room", "linux")).resolves.toEqual({ status: "unsupported" });
     expect(execFile).not.toHaveBeenCalled();
   });
 });

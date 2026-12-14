@@ -1,4 +1,4 @@
-# Paseo Command Board (fork of Better Paseo)
+# Paseo Control Room (fork of Better Paseo)
 
 A personal fork of [RoundRedDot/better-paseo](https://github.com/RoundRedDot/better-paseo) that
 turns its Tasks board into one place to manage work. `upstream` points at Better Paseo; new code

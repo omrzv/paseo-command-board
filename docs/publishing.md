@@ -18,17 +18,11 @@ Categories). Reviewers read the code and do not run it (getpaseo/plugins REVIEW.
 
 ## Has to change before listing
 
-1. **Plugin id and name.** Upstream is listed as `roundreddot/better-paseo` with id `better-paseo`, and it is
-   the most-installed plugin. Two plugins with one id cannot be installed side by side, and their data dirs
-   would collide. Changing the id means updating:
-   - `paseo-plugin.json` `id`/`name`/`description`
-   - `package.json` `name`
-   - `server/plugin-data.ts`
-   - the `DATA` paths in `bin/*.mjs`
-   - `OVERVIEW.md`
-   - about 97 other strings (DOM style ids and storage keys; these can stay)
-
-   Plus a one-time copy of `plugin-data/better-paseo` into the new directory, for your own data.
+1. **Plugin id and name.** Done: **Control Room**, id `control-room` (registry `omrzv/control-room`), in
+   `paseo-plugin.json`, `package.json` and the docs. Data stays in `plugin-data/better-paseo` when that
+   exists (installs from before the rename), else `plugin-data/control-room` (`server/plugin-data.ts`,
+   `bin/*.mjs`). DOM style ids, storage keys and helper labels keep `better-paseo`: renaming them would
+   reset saved state. Check the registry has no `control-room` before submitting.
 2. **Update check.** `server/update-check.ts` only recognises RoundRedDot's remote and reads RoundRedDot's
    `better-paseo-assets/versions.json`. Point it at your own versions file, or turn it off.
 3. **Media.** Done: five screenshots of a demo host with sample data in `docs/media/`, listed in
@@ -46,7 +40,7 @@ Categories). Reviewers read the code and do not run it (getpaseo/plugins REVIEW.
    - **Team agent prompt:** it uses the path `~/paseo-command-board/bin/team.mjs`.
    - **macOS only:** Keys (Keychain) and Dictation (loads Paseo.app's runtime). Document this or hide
      these features elsewhere.
-6. **Source and history.** The fork repo is public, and older commits on `command-board` carried personal
+6. **Source and history.** The fork repo is public, and older commits on `control-room` carried personal
    fixture strings: a Slack team, a user name, a calendar address and a workspace name. A rewrite of the
    fork's commits with those replaced is prepared locally. Pushing it needs a force-push. GitHub can keep
    old commits reachable by SHA until it garbage-collects them; deleting and recreating the repo, or asking

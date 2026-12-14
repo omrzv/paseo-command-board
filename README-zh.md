@@ -1,4 +1,4 @@
-# Paseo Command Board
+# Paseo Control Room
 
 本插件的说明目前只有英文版：[README.md](README.md)。
 
