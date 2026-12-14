@@ -4,6 +4,7 @@ import { type Checkback, type CheckbackKind, checkbacksAddRpc, checkbacksCancelR
 import { overseerOpenRpc, overseerStatusRpc } from "../../../shared/overseer-rpc";
 import { specialistsListRpc } from "../../../shared/standing-rpc";
 import { channelLinksListRpc } from "../../../shared/channel-links-rpc";
+import { agentNamesListRpc } from "../../../shared/names-rpc";
 
 /**
  * This fork: the board's copy of the server's pending check-backs and the
@@ -16,10 +17,10 @@ const POLL_MS = 30_000;
 const EMPTY: readonly Checkback[] = [];
 
 /** `specialists`: agent id → the standing specialist's name (`server/specialists.ts`), for the card's mark. */
-type Snapshot = { byAgent: ReadonlyMap<string, readonly Checkback[]>; overseerId: string | null; specialists: ReadonlyMap<string, string>; /** agent id → its linked Slack channels (`server/channel-links.ts`). */ channels: ReadonlyMap<string, readonly string[]> };
+type Snapshot = { byAgent: ReadonlyMap<string, readonly Checkback[]>; overseerId: string | null; specialists: ReadonlyMap<string, string>; /** agent id → its linked Slack channels (`server/channel-links.ts`). */ channels: ReadonlyMap<string, readonly string[]>; /** agent id → its fixed board name (`server/agent-names.ts`). */ names: ReadonlyMap<string, string> };
 
 let client: Pick<PluginClientContext, "rpc"> | null = null;
-let snapshot: Snapshot = { byAgent: new Map(), overseerId: null, specialists: new Map(), channels: new Map() };
+let snapshot: Snapshot = { byAgent: new Map(), overseerId: null, specialists: new Map(), channels: new Map(), names: new Map() };
 const listeners = new Set<() => void>();
 let reading: Promise<void> | null = null;
 
@@ -67,17 +68,19 @@ export function refreshCheckbacks(): Promise<void> {
   if (!rpc) return Promise.resolve();
   reading ??= (async () => {
     try {
-      const [list, overseer, specialists, links] = await Promise.all([
+      const [list, overseer, specialists, links, names] = await Promise.all([
         rpc(checkbacksListRpc, {}).then((result) => result.checkbacks, () => null),
         rpc(overseerStatusRpc, {}).then((result) => result.agentId, () => undefined),
         rpc(specialistsListRpc, {}).then((result) => result.specialists, () => null),
         rpc(channelLinksListRpc, {}).then((result) => result.links, () => null),
+        rpc(agentNamesListRpc, {}).then((result) => result.names, () => null),
       ]);
       publish({
         byAgent: list ? groupCheckbacks(list) : snapshot.byAgent,
         overseerId: overseer === undefined ? snapshot.overseerId : overseer,
         specialists: Array.isArray(specialists) ? new Map(specialists.flatMap((entry) => (entry.agentId ? [[entry.agentId, entry.name] as const] : []))) : snapshot.specialists,
         channels: Array.isArray(links) ? channelsByAgent(links, specialists ?? []) : snapshot.channels,
+        names: names ? new Map(Object.entries(names).map(([id, entry]) => [id, entry.name])) : snapshot.names,
       });
     } finally {
       reading = null;
@@ -103,6 +106,16 @@ export function useAgentCheckbacks(agentId: string): readonly Checkback[] {
 
 export function useOverseerId(): string | null {
   return useSyncExternalStore(subscribe, () => snapshot.overseerId, () => null);
+}
+
+/** The board's fixed name for this agent now, for search. */
+export function agentNameOf(agentId: string): string | undefined {
+  return snapshot.names.get(agentId);
+}
+
+/** The board's fixed name for this agent, else undefined. */
+export function useAgentName(agentId: string): string | undefined {
+  return useSyncExternalStore(subscribe, () => snapshot.names.get(agentId), () => undefined);
 }
 
 /** Each agent's linked channels: direct links, and a specialist's links on its current agent. */
@@ -158,5 +171,5 @@ export function resetCheckbacksForTest(): void {
   poll(false);
   client = null;
   reading = null;
-  snapshot = { byAgent: new Map(), overseerId: null, specialists: new Map(), channels: new Map() };
+  snapshot = { byAgent: new Map(), overseerId: null, specialists: new Map(), channels: new Map(), names: new Map() };
 }

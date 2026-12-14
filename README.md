@@ -73,6 +73,9 @@ side. One narrow rail beside it holds its fold (`«`) and the folded Artifacts, 
   "what's inside", read from the content itself: text, Office files, PDFs and images. Search it by topic,
   person, client or file name in the **Artifacts** panel (**Files** on the phone). The Assistant can search
   it too ("the pricing deck Dana sent in March").
+- **Fixed names.** Each card's title is a short name that stays put (2–4 words: the project, feature or
+  algorithm), so you can find agents at a glance; the agent's own title, which keeps changing, is the line
+  under it. A new agent is named once by the summary model; **Rename** (card menu) sets your own.
 - **My tasks.** Your own to-dos, with due days and drag to reorder.
 - **Team.** Your team members' tasks, status updates and suggested tasks that wait for your approval.
 - **Today.** Your meetings and free stretches, from your Google Calendar's private iCal address.

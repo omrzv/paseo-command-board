@@ -1,3 +1,4 @@
+import { agentNameOf } from "./checkbacks";
 import { shortenHome } from "../../paths/format-path";
 import type { TaskCard } from "../model";
 
@@ -23,7 +24,8 @@ export function taskSearchText(card: TaskCard): string {
 
 /** `query` is already trimmed and lower-cased, as in `filterLanes`. */
 export function matchesTaskSearch(card: TaskCard, query: string, firstMessage?: string, home?: string): boolean {
-  const text = `${taskSearchText(card)} ${shortenHome(card.location.cwd, home).toLowerCase()}`;
+  // This fork: the board's fixed name finds the agent too.
+  const text = `${taskSearchText(card)} ${shortenHome(card.location.cwd, home).toLowerCase()} ${(agentNameOf(card.id) ?? "").toLowerCase()}`;
   const message = firstMessage?.toLowerCase() ?? "";
   return query.split(/\s+/).filter(Boolean).every((word) => text.includes(word) || message.includes(word));
 }

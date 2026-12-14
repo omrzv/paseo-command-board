@@ -35,7 +35,8 @@ import { writePerfDump } from "./server/perf-dump";
 import { registerTasksServer } from "./server/tasks/register";
 import { registerTimelineTranslation } from "./server/translation/service";
 import { registerTurnUsageServer } from "./server/turn-usage";
-import { registerInsightsServer } from "./server/insights";
+import { createInsightStore, insightsPath, registerInsightsServer } from "./server/insights";
+import { createAgentNames, registerAgentNames } from "./server/agent-names";
 import { createAskStore, needsYouTool, registerAsksServer } from "./server/asks";
 import { createSlackInbox, registerSlackServer } from "./server/slack";
 // This fork: the artifact bank (files and links people sent you, with what is inside).
@@ -277,7 +278,15 @@ export default function contribute(server: PluginServerContext) {
   const askStore = createAskStore();
   registerAsksServer(server, askStore);
   // The Assistant gets no guessed asks; `overseer` is created below, before any request arrives.
-  registerInsightsServer(server, undefined, askStore, async () => (await overseer.state()).agentId);
+  // This fork: fixed board names; the summary model names an unnamed agent once.
+  const agentNames = createAgentNames();
+  registerAgentNames(server, agentNames);
+  registerInsightsServer(
+    server,
+    createInsightStore(insightsPath(), (prompt) => runClaude(prompt, join(pluginDataDir(), "insight-helper")), Date.now, (agentId, name) => agentNames.setIfMissing(agentId, name)),
+    askStore,
+    async () => (await overseer.state()).agentId,
+  );
   const slackInbox = createSlackInbox();
   registerSlackServer(server, slackInbox);
   const titleLookup = createLinkTitleLookup();

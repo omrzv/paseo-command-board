@@ -126,7 +126,7 @@ describe("task title editor", () => {
     expect(save().props.disabled).toBe(false);
     expect(tree.root.find((node) => typeof node.type === "string" && node.props.testID === "task-rename-auto-title").props.disabled).toBe(true);
     await act(async () => save().props.onPress());
-    expect(rpc.rename).toHaveBeenCalledWith({ agentId: "agent-a", title: "New title" });
+    expect(rpc.rename).toHaveBeenCalledWith({ agentId: "agent-a", name: "New title" });
   });
   it("does not restart the reveal when the final result trims streamed whitespace", async () => {
     rpc.generate.mockResolvedValueOnce({ state: "running", text: "New title\n" })
@@ -232,7 +232,7 @@ describe("task title editor", () => {
     expect(rpc.rename).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
     await act(async () => save().props.onPress());
-    expect(rpc.rename).toHaveBeenCalledExactlyOnceWith({ agentId: "agent-a", title: "Final title" });
+    expect(rpc.rename).toHaveBeenCalledExactlyOnceWith({ agentId: "agent-a", name: "Final title" });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -307,7 +307,7 @@ describe("task title editor", () => {
     expect(rpc.rename).not.toHaveBeenCalled();
     await act(async () => input().props.onChangeText("Edited generated title"));
     await act(async () => save().props.onPress());
-    expect(rpc.rename).toHaveBeenCalledExactlyOnceWith({ agentId: "agent-a", title: "Edited generated title" });
+    expect(rpc.rename).toHaveBeenCalledExactlyOnceWith({ agentId: "agent-a", name: "Edited generated title" });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -330,7 +330,7 @@ describe("task title editor", () => {
     expect(rpc.rename).not.toHaveBeenCalled();
     await act(async () => input().props.onChangeText("  Updated 中文  "));
     await act(async () => save().props.onPress());
-    expect(rpc.rename).toHaveBeenCalledExactlyOnceWith({ agentId: "agent-a", title: "Updated 中文" });
+    expect(rpc.rename).toHaveBeenCalledExactlyOnceWith({ agentId: "agent-a", name: "Updated 中文" });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 

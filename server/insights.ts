@@ -34,6 +34,7 @@ const SYSTEM_PROMPT = [
   '"ask": one line, at most 120 characters, saying what they have to do or decide (for done: what was finished);',
   '"options": for a decision, 2 to 5 short labels for the choices the agent offered, in its order, else [];',
   '"recommend": the index of the option the agent recommends, or null.',
+  'Add a fourth field, "name": a fixed 2 to 4 word name for the agent\'s general task, as a person would label a folder: the project, feature, algorithm or tool (for example "Checkout tax rounding", "CI arm64 runners", "Lodash advisory triage"). Title case, no quotes, no punctuation, not a sentence.',
 ].join(" ");
 
 const MODEL = "haiku";
@@ -55,6 +56,8 @@ const replySchema = z.object({
   summary: z.string().trim().min(1).max(800),
   /** This fork: a malformed one is dropped, the title and summary kept. */
   needs: needsSchema.nullable().catch(null).optional(),
+  /** This fork: the agent's fixed board name, kept only the first time (`server/agent-names.ts`). */
+  name: z.string().trim().min(1).max(80).optional().catch(undefined),
 });
 
 const fileSchema = z.object({ insights: z.array(agentInsightSchema) });
@@ -70,7 +73,7 @@ export function insightPrompt(messages: ReadonlyArray<{ role: "user_message" | "
 }
 
 /** The model's reply as an insight's fields: the JSON object, also when wrapped in a fence or prose. */
-export function parseInsightReply(text: string): { title: string; summary: string; needs?: AgentInsight["needs"] } | null {
+export function parseInsightReply(text: string): { title: string; summary: string; needs?: AgentInsight["needs"]; name?: string } | null {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
   if (start < 0 || end <= start) return null;
@@ -80,7 +83,7 @@ export function parseInsightReply(text: string): { title: string; summary: strin
     const needs = parsed.data.needs;
     // Options only make a decision; without two, it is a question to answer in words.
     const fixed = needs ? { ...needs, options: needs.kind === "decision" && needs.options.length >= 2 ? needs.options : [] } : null;
-    return { title: parsed.data.title.replace(/[."'\s]+$/u, "").replace(/^["']+/u, ""), summary: parsed.data.summary, ...(fixed ? { needs: fixed } : {}) };
+    return { title: parsed.data.title.replace(/[."'\s]+$/u, "").replace(/^["']+/u, ""), summary: parsed.data.summary, ...(fixed ? { needs: fixed } : {}), ...(parsed.data.name ? { name: parsed.data.name } : {}) };
   } catch {
     return null;
   }
@@ -134,7 +137,7 @@ export async function runClaude(prompt: string, directory: string, systemPrompt:
 
 type Runner = (prompt: string) => Promise<string>;
 
-export function createInsightStore(path: string, run: Runner, now: () => number = Date.now) {
+export function createInsightStore(path: string, run: Runner, now: () => number = Date.now, /** This fork: hears the model's name for the agent. */ onName?: (agentId: string, name: string) => Promise<unknown>) {
   const insights = new Map<string, AgentInsight>();
   let loaded: Promise<void> | null = null;
   let writes: Promise<unknown> = Promise.resolve();
@@ -206,7 +209,9 @@ export function createInsightStore(path: string, run: Runner, now: () => number 
       }
       const fields = parseInsightReply(reply);
       if (!fields) throw new Error("The summary model did not return the expected JSON.");
-      const insight: AgentInsight = { agentId, ...fields, generatedAt: now() };
+      const { name, ...insightFields } = fields;
+      if (name && onName) await onName(agentId, name).catch(() => undefined);
+      const insight: AgentInsight = { agentId, ...insightFields, generatedAt: now() };
       await load();
       insights.delete(agentId);
       insights.set(agentId, insight);

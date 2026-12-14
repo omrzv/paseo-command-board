@@ -3,6 +3,7 @@ import React, { memo, useMemo, useEffect, useLayoutEffect, useRef, useState, typ
 import { Animated, Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent, type StyleProp, type TextStyle, type ViewProps, type ViewStyle } from "react-native";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
+import { useAgentName } from "../data/checkbacks";
 import { TaskText as Text, HOST_LINE, HOST_FONT as F, laneTitle, TASK_MONO, useTasksFontScale, taskControlHeight } from "../typography";
 import { densityOf, labelLimitCount, type CardSettings } from "../../../shared/tasks-settings";
 import { useHover } from "../../ui/use-hover";
@@ -610,6 +611,8 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
   const titleUpdate = useTitleUpdateState(props.titleUpdates, card.id);
   // The title streams in under the sweep, then holds until the rename reaches the card.
   const streamedTitle = titleUpdate.state === "running" ? titleUpdate.text?.replace(/\s+/g, " ").trim() : undefined;
+  // This fork: the board's fixed name for the agent, when it has one.
+  const boardName = useAgentName(card.id);
   const shownTitle = useRevealedTitle(streamedTitle || (titleUpdate.state === "done" ? titleUpdate.title : card.title),
     Boolean(streamedTitle) || titleUpdate.state === "done", props.animated !== false);
   const updatingTitle = titleUpdate.state === "running" || titleUpdate.state === "done" && shownTitle !== titleUpdate.title;
@@ -1043,6 +1046,20 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
         )}
       </View>
       {card.subagent ? <SubagentLabel language={language} tokens={tokens} testID="task-card-session-label" /> : null}
+      {/* This fork: a fixed board name is the title; the agent's own (AI) title is the line under it. */}
+      {boardName ? (
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text numberOfLines={props.titleLines === null ? undefined : props.titleLines ?? 2} ellipsizeMode="tail" testID="task-card-title"
+            style={[text(m.titleSize, m.titleLine, tokens.foreground, "600"), WEB ? ({ overflowWrap: "anywhere" } as TextStyle) : null]}>
+            {mark(boardName)}
+          </Text>
+          <Text numberOfLines={1} ellipsizeMode="tail" testID="task-card-subtitle"
+            style={[text(m.metaSize, m.metaLine, tokens.foregroundMuted, "400"), WEB ? ({ overflowWrap: "anywhere" } as TextStyle) : null]}>
+            {mark(shownTitle)}
+          </Text>
+        </View>
+      ) : (
+      <>
       {updatingTitle ? <TitleLoading title={shownTitle} titleLines={props.titleLines} mutedColor={tokens.foregroundMuted}
         // A band of light: towards the card's fill on a light theme, keeping the glyphs
         // readable under it, and the text color on a dark one.
@@ -1065,6 +1082,8 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
       >
         {mark(shownTitle)}
       </Text>}
+      </>
+      )}
       {/* This fork: the Overseer's tag and a clock while a check-back is scheduled. */}
       {card.subagent ? null : <CardBoardMarks agentId={card.id} tokens={tokens} />}
       {hasMeta ? null : ringFor(m.titleLine)}

@@ -14,6 +14,7 @@ import type { TaskCard } from "../model";
 import type { CardFilterKind, CardFilterState } from "../board/filter-options";
 import { cardStrings } from "./strings";
 import { TaskRenameDialog } from "./rename-dialog";
+import { useAgentName } from "../data/checkbacks";
 import { taskOperationIssue } from "../availability";
 import { taskIssueText } from "./availability-tag";
 import type { TaskOperation } from "../../../shared/task-availability";
@@ -206,10 +207,11 @@ export function CardContextMenu(props: {
     // Once, on mount, as the key was pressed once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const boardName = useAgentName(props.card.id);
   if (shortcut && shortcut.kind === "none") return null;
   if (shortcut && shortcut.kind === "select" && !editing) return null;
   if (editing) {
-    return <TaskRenameDialog agentId={props.card.id} title={props.card.title} strings={props.strings} theme={props.theme} onClose={props.onClose}
+    return <TaskRenameDialog agentId={props.card.id} title={props.card.title} boardName={boardName} strings={props.strings} theme={props.theme} onClose={props.onClose}
       blockedReason={taskOperationIssue(props.card, "rename") ? taskIssueText(taskOperationIssue(props.card, "rename")!, props.strings === cardStrings("en") ? "en" : "zh") : undefined}
       autoTitleBlockedReason={taskOperationIssue(props.card, "autoTitle") ? taskIssueText(taskOperationIssue(props.card, "autoTitle")!, props.strings === cardStrings("en") ? "en" : "zh") : undefined}
       canAutoTitle={Boolean(props.actions.autoTitle)} autoTitlePending={props.actions.autoTitlePending} />;
