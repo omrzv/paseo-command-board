@@ -27,6 +27,7 @@ vi.mock("../../client/tasks/board/todo-column", async () => {
   return { TodoColumn: (props: { onCounts?(open: number, urgent: number): void; onHideAll?(): void }) => { useEffect(() => props.onCounts?.(5, 1), []); return React.createElement("TodoStub", { onHideAll: props.onHideAll }); } };
 });
 vi.mock("../../client/tasks/board/keys-column", () => ({ KeysColumn: () => null }));
+vi.mock("../../client/tasks/board/standing-column", () => ({ StandingColumn: () => null }));
 vi.mock("../../client/tasks/board/team-column", () => ({ TeamColumn: () => null }));
 vi.mock("../../client/tasks/board/today-strip", () => ({ TodayStrip: () => null, PhoneToday: () => null }));
 vi.mock("../../client/tasks/cards/card-hints", () => ({ BoardTips: () => null, tipProps: () => ({}) }));

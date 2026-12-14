@@ -9,6 +9,7 @@ import { StatusIcon, taskTokens, type CardCallbacks } from "../cards";
 import { SlackColumn } from "./slack-column";
 import { TodoColumn } from "./todo-column";
 import { KeysColumn } from "./keys-column";
+import { StandingColumn } from "./standing-column";
 import { TeamColumn } from "./team-column";
 import { sideColumnWidth } from "./side-columns";
 import { TodayStrip } from "./today-strip";
@@ -865,6 +866,7 @@ export function DesktopBoard(props: {
         </View>
       </View>
       <KeysColumn theme={theme} width={keysWidth} visible={board.visible} />
+      <StandingColumn theme={theme} width={keysWidth} visible={board.visible} onOpenAgent={callbacks.onOpen} />
       <View
         testID="tasks-board-area"
         style={{ flex: 1, minHeight: 0, flexDirection: "row", overflow: "hidden" }}
