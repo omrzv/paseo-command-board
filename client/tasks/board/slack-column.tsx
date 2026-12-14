@@ -158,7 +158,7 @@ export function SlackColumn(props: { theme: PluginTheme; width: number; visible:
           {status.error ? <Text style={{ fontSize: F.sm, color: tokens.danger }}>{status.error}</Text> : null}
           {open.length === 0 && messages.length === 0 ? (
             <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted, paddingVertical: 12 }}>
-              {status.lastScanAt ? `Nothing waiting on you. Scanned ${formatRelative(Date.now() - status.lastScanAt, "en")} ago.` : "Scanning your DMs and mentions…"}
+              {status.lastScanAt ? `Nothing waiting on you. Scanned ${formatRelative(Date.now() - status.lastScanAt, "en")}.` : "Scanning your DMs and mentions…"}
             </Text>
           ) : null}
           {open.map((item) => <SlackCard key={item.id} item={item} tokens={tokens} onState={change} onMakeTask={makeTask} onSentToAgent={sentToAgent} />)}

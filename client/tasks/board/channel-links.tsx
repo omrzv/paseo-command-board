@@ -5,23 +5,13 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { withAlpha } from "../../components/theme-tokens";
 import { TaskText as Text, HOST_FONT as F } from "../typography";
 import type { TaskTokens } from "../cards/tokens";
-import { formatRelative } from "../cards/format";
+import { linkLine } from "./channel-link-line";
 import { forwardTargets, useSlackForward } from "./slack-forward";
 import { refreshCheckbacks } from "../data/checkbacks";
 import { type ChannelLink, type ChannelLinkTarget, type SlackChannel, channelLinksAddRpc, channelLinksChangeRpc, channelLinksListRpc, slackChannelsRpc } from "../../../shared/channel-links-rpc";
 import { specialistsListRpc, type Specialist } from "../../../shared/standing-rpc";
 
 const INPUT = { outlineStyle: "none" } as unknown as TextStyle;
-
-/** "forwarded 12 · last 5 min ago · 2 waiting for the agent", or the link's problem. */
-export function linkLine(link: ChannelLink, now: number): string {
-  if (link.error) return link.error;
-  if (!link.enabled) return "paused";
-  const parts = [link.forwarded ? `forwarded ${link.forwarded}` : "nothing new yet"];
-  if (link.lastForwardedAt) parts.push(`last ${formatRelative(now - link.lastForwardedAt, "en")} ago`);
-  if (link.pending) parts.push(`${link.pending} waiting for the agent`);
-  return parts.join(" · ");
-}
 
 /**
  * The Slack column's "Channels → agents": each link, Pause/Resume and Remove,
@@ -66,7 +56,7 @@ export function ChannelLinksSection(props: { tokens: TaskTokens; tint: string })
         <View key={link.id} testID={`channel-link-${link.id}`} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: link.error ? tokens.danger : link.enabled ? tokens.success : tokens.foregroundMuted }} />
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text numberOfLines={1} style={{ fontSize: F.sm, color: tokens.foreground }}>
+            <Text numberOfLines={2} style={{ fontSize: F.sm, color: tokens.foreground }}>
               <Text style={{ fontWeight: "600" }}>#{link.channelName}</Text> → {link.target.title}{link.target.kind === "specialist" ? " (specialist)" : ""}
             </Text>
             <Text numberOfLines={2} style={{ fontSize: F.sm - 1, color: link.error ? tokens.danger : tokens.foregroundMuted }}>{linkLine(link, now)}</Text>

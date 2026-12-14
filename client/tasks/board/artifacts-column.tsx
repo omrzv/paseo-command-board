@@ -24,7 +24,7 @@ export const KIND_CHIPS: Array<{ kind: ArtifactKind | null; label: string }> = [
 ];
 
 export const KIND_ICON: Record<ArtifactKind, string> = {
-  doc: "FileText", deck: "Presentation", sheet: "Sheet", pdf: "FileType", image: "Image", design: "Figma", code: "Github",
+  doc: "FileText", deck: "Presentation", sheet: "Sheet", pdf: "FileType", image: "Image", design: "PenTool", code: "Code",
   claude: "Sparkles", video: "Video", file: "File", link: "Link",
 };
 
@@ -132,7 +132,7 @@ export function ArtifactsColumn(props: { theme: PluginTheme; width: number; visi
 function ArtifactRow(props: { item: ArtifactView; tokens: TaskTokens; open: boolean; onToggle(): void; onHide(): void }) {
   const { item, tokens } = props;
   const when = formatRelative(Date.now() - item.sharedAt, "en");
-  const byline = [item.from, item.where, `${when} ago`, item.shares > 1 ? `shared ${item.shares}×` : null].filter(Boolean).join(" · ");
+  const byline = [item.from, item.where, when, item.shares > 1 ? `shared ${item.shares}×` : null].filter(Boolean).join(" · ");
   return (
     <View testID={`artifact-${item.id}`} style={{ borderRadius: 9, borderWidth: 1, borderColor: props.open ? withAlpha(tokens.accent, 0.6) : tokens.card.border, backgroundColor: tokens.card.background, paddingHorizontal: 8, paddingVertical: 6, gap: 5 }}>
       <Pressable accessibilityRole="button" accessibilityLabel={props.open ? `Close ${item.title}` : `Open ${item.title}`} onPress={props.onToggle} style={{ flexDirection: "row", gap: 7 }}>

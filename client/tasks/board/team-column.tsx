@@ -323,7 +323,7 @@ function TaskRow(props: {
         </View>
         {last && !props.open ? (
           <Text numberOfLines={1} style={{ fontSize: F.sm - 1, color: tokens.foregroundMuted, paddingLeft: 2 }}>
-            {`${last.by === "slack" ? "On Slack" : last.by === "agent" ? "Agent" : "You"} · ${formatRelative(Date.now() - last.at, "en")} ago: ${last.text}`}
+            {`${last.by === "slack" ? "On Slack" : last.by === "agent" ? "Agent" : "You"} · ${formatRelative(Date.now() - last.at, "en")}: ${last.text}`}
           </Text>
         ) : null}
       </Pressable>
@@ -348,7 +348,7 @@ function TaskRow(props: {
             <View style={{ gap: 3 }}>
               {task.updates.slice(-6).map((entry, index) => (
                 <Text key={index} style={{ fontSize: F.sm - 1, color: entry.by === "me" ? tokens.foregroundMuted : tokens.foreground }}>
-                  <Text style={{ fontSize: F.sm - 1, fontWeight: "600", color: entry.by === "slack" ? "#7c3085" : tokens.foregroundMuted }}>{`${entry.by === "slack" ? "Slack" : entry.by === "agent" ? "Agent" : "You"} · ${formatRelative(Date.now() - entry.at, "en")} ago  `}</Text>
+                  <Text style={{ fontSize: F.sm - 1, fontWeight: "600", color: entry.by === "slack" ? "#7c3085" : tokens.foregroundMuted }}>{`${entry.by === "slack" ? "Slack" : entry.by === "agent" ? "Agent" : "You"} · ${formatRelative(Date.now() - entry.at, "en")}  `}</Text>
                   {entry.text}
                 </Text>
               ))}
