@@ -210,7 +210,7 @@ function KeyRow(props: {
           {entry.note ? <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{entry.note}</Text> : null}
           {entry.test ? (
             <Text style={{ fontSize: F.sm, color: entry.test.ok ? tokens.success : tokens.danger }}>
-              {`${entry.test.detail} · ${formatRelative(Date.now() - entry.test.at, "en")} ago`}
+              {`${entry.test.detail} · ${formatRelative(Date.now() - entry.test.at, "en")}`}
             </Text>
           ) : null}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
