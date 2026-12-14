@@ -75,6 +75,9 @@ so settings and turn history carry over.
 - **The Assistant runs in Always Ask** (`server/assistant-permissions.ts`): created in Claude's "default" mode with
   only its own `mcp__paseo__board_*` tools in `allowedTools` (and allowed through `agent.permission.before` as a
   fallback); shell, edits and other tools ask you. One started before keeps the mode it had (the panel says so).
+- **Artifact bank** (`server/artifacts.ts`, `client/tasks/board/artifacts-column.tsx`): files and links people sent
+  you on Slack (and ones agents add with `board_artifact_add`), a local copy, and what is inside, searchable on the
+  board and with `board_artifacts_search`.
 - **Standing work** (`docs/standing-work.md`): named **specialists** (long-lived agents with their own
   instructions, memory and routines, a Specialist mark on their cards, handed jobs by the Assistant),
   **routines** on a timer or a loopback-only webhook (to a specialist or a Paseo schedule), and **/learn**
