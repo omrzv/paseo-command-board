@@ -5,6 +5,24 @@
   "private": true,
   "description": "Paseo plugin: every agent on one board across your phone, pad, and desktop, with a clearer, faster chat timeline",
   "license": "MIT",
+  "author": "omrzv",
+  "contributors": [
+    "ABorakati (Better Paseo, upstream)"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/omrzv/paseo-command-board.git"
+  },
+  "homepage": "https://github.com/omrzv/paseo-command-board#readme",
+  "bugs": {
+    "url": "https://github.com/omrzv/paseo-command-board/issues"
+  },
+  "keywords": [
+    "paseo",
+    "paseo-plugin",
+    "agents",
+    "task-board"
+  ],
   "packageManager": "npm@11.16.0",
   "scripts": {
     "typecheck": "tsc --noEmit",
