@@ -232,7 +232,7 @@ export function createRoutineRunner(deps: {
   let listenError: string | null = null;
 
   const fire = async (routine: Routine, by: "timer" | "webhook" | "manual", events: WebhookEvent[] = []): Promise<{ ok: boolean; note: string }> => {
-    if (busy.has(routine.id)) return { ok: false, note: "Already running; this one was folded into it." };
+    if (busy.has(routine.id)) return { ok: false, note: "Skipped: its previous run is still being handed over." };
     busy.add(routine.id);
     try {
       const result = await deps.run(routine, routineMessage(routine, by, events)).catch((error: unknown) => ({ ok: false, note: error instanceof Error ? error.message : String(error) }));
