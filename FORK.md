@@ -75,6 +75,11 @@ so settings and turn history carry over.
 - **The Assistant runs in Always Ask** (`server/assistant-permissions.ts`): created in Claude's "default" mode with
   only its own `mcp__paseo__board_*` tools in `allowedTools` (and allowed through `agent.permission.before` as a
   fallback); shell, edits and other tools ask you. One started before keeps the mode it had (the panel says so).
+- **Standing work** (`docs/standing-work.md`): named **specialists** (long-lived agents with their own
+  instructions, memory and routines, a Specialist mark on their cards, handed jobs by the Assistant),
+  **routines** on a timer or a loopback-only webhook (to a specialist or a Paseo schedule), and **/learn**
+  skills that agents propose and only you approve (`server/specialists.ts`, `server/routines.ts`,
+  `server/skills.ts`, `client/tasks/board/standing-column.tsx`, `bin/board.mjs`).
 - **The Assistant remembers you** (`server/assistant-memory.ts`, `server/assistant-connections.ts`): its home
   (`plugin-data/better-paseo/overseer/`) holds `SOUL.md` (tone, how you like things done, your rules), `MEMORY.md`
   (dated facts: people, projects, recurring tasks, decisions, dates) and `CONNECTIONS.md` (Slack and whether its token
