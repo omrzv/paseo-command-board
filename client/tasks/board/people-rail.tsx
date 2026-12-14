@@ -46,15 +46,15 @@ export function writePeopleHidden(hidden: boolean): void {
  * Slack, My tasks and Team folded into one thin strip, with what is waiting in
  * each; one press brings all three back.
  */
-export function PeopleRail(props: { theme: PluginTheme; slackOpen: number; todosOpen: number; todosUrgent: number; onShow(): void }) {
+export function PeopleRail(props: { theme: PluginTheme; slackOpen: number; todosOpen: number; todosUrgent: number; onShow(): void; /** This fork: inside the board's side rail, with no edge of its own. */ docked?: boolean }) {
   const tokens = taskTokens(props.theme);
   const count = (value: number, color: string) => (value > 0 ? <Text style={{ fontSize: F.sm, fontWeight: "700", color }}>{value}</Text> : null);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel="Show Slack, My tasks and Team" onPress={props.onShow} testID="people-rail"
-      style={{ width: RAIL_WIDTH, alignItems: "center", paddingTop: 10, gap: 8, borderRightWidth: 1, borderRightColor: tokens.card.border }}>
+      style={props.docked ? { width: RAIL_WIDTH, alignItems: "center", paddingTop: 10, paddingBottom: 8, gap: 8 } : { width: RAIL_WIDTH, alignItems: "center", paddingTop: 10, gap: 8, borderRightWidth: 1, borderRightColor: tokens.card.border }}>
       <Icon name="ChevronsRight" size={16} color={tokens.foregroundMuted} />
       <View style={{ alignItems: "center", gap: 3 }}>
-        <Icon name="Slack" size={18} color={SLACK_COLOR} />
+        <Icon name="MessageSquareText" size={18} color={SLACK_COLOR} />
         {count(props.slackOpen, tokens.status.warning)}
       </View>
       <View style={{ alignItems: "center", gap: 3 }}>
@@ -67,9 +67,8 @@ export function PeopleRail(props: { theme: PluginTheme; slackOpen: number; todos
 }
 
 /**
- * This fork: the fold for the whole left side (Slack, My tasks, Team), a strip
- * down its right edge rather than a button inside one column's header. It
- * mirrors the rail that brings the side back.
+ * This fork: the fold for the whole left side (Slack, My tasks, Team), at the
+ * top of the board's side rail rather than inside one column's header.
  */
 export function PeopleHideStrip(props: { theme: PluginTheme; onHide(): void }) {
   const tokens = taskTokens(props.theme);
@@ -77,9 +76,9 @@ export function PeopleHideStrip(props: { theme: PluginTheme; onHide(): void }) {
     <Pressable accessibilityRole="button" accessibilityLabel="Hide Slack, My tasks and Team" onPress={props.onHide} testID="people-hide" {...tipProps("Hide Slack, My tasks and Team")}
       style={(state) => {
         const hovered = (state as { hovered?: boolean }).hovered === true;
-        return { width: 18, alignItems: "center", paddingTop: 12, borderRightWidth: 1, borderRightColor: tokens.card.border, backgroundColor: hovered || state.pressed ? withAlpha(tokens.foreground, 0.06) : "transparent" };
+        return { width: 30, height: 30, marginBottom: 4, borderRadius: 7, alignItems: "center", justifyContent: "center", backgroundColor: hovered || state.pressed ? withAlpha(tokens.foreground, 0.08) : "transparent" };
       }}>
-      <Icon name="ChevronsLeft" size={14} color={tokens.foregroundMuted} />
+      <Icon name="ChevronsLeft" size={16} color={tokens.foregroundMuted} />
     </Pressable>
   );
 }

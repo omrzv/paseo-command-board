@@ -230,6 +230,10 @@ export function DesktopBoard(props: {
   const [todoCounts, setTodoCounts] = useState({ open: 0, urgent: 0 });
   const onTodoCounts = useCallback((open: number, urgent: number) => setTodoCounts((was) => (was.open === open && was.urgent === urgent ? was : { open, urgent })), []);
   const hidePeople = useCallback(() => setPeopleHidden(true), [setPeopleHidden]);
+  // This fork: the side panels fold into the side rail; they start folded.
+  const [artifactsFolded, setArtifactsFolded] = useState(true);
+  const [keysFolded, setKeysFolded] = useState(true);
+  const [standingFolded, setStandingFolded] = useState(true);
   const waitingEmpty = todosShown && tasks.ready && !lanes.needs_input.loading && lanes.needs_input.cards.length === 0;
   const autoFolded = useRef(false);
   useEffect(() => {
@@ -855,7 +859,6 @@ export function DesktopBoard(props: {
       <TodayStrip theme={theme} visible={board.visible} />
       <View style={{ flex: 1, minHeight: 0, flexDirection: "row" }}>
       {/* You on top (Slack, My tasks), your team below; the team folds to a bar. */}
-      {peopleHidden ? <PeopleRail theme={theme} slackOpen={slackOpen} todosOpen={todoCounts.open} todosUrgent={todoCounts.urgent} onShow={() => setPeopleHidden(false)} /> : null}
       {/* Hidden, the columns stay mounted: their counts keep the rail current. */}
       <View testID="board-people-block" style={{ minHeight: 0, flexDirection: "column", width: teamFolded ? undefined : slackWidth + todoWidth, borderRightWidth: teamFolded ? 0 : 1, borderRightColor: taskTokens(theme).card.border, ...(peopleHidden ? { display: "none" as const } : null) }}>
         {/* This fork: you on top get two thirds, the team the bottom third. */}
@@ -867,12 +870,21 @@ export function DesktopBoard(props: {
           <TeamColumn theme={theme} visible={board.visible} folded={teamFolded} onFold={setTeamFolded} />
         </View>
       </View>
-      {/* This fork: the left side's own fold, a strip down its right edge (the rail brings it back). */}
-      {peopleHidden ? null : <PeopleHideStrip theme={theme} onHide={hidePeople} />}
-      {/* This fork: the artifact bank, beside the people who send the artifacts. */}
-      <ArtifactsColumn theme={theme} width={Math.max(keysWidth, 280)} visible={board.visible} />
-      <KeysColumn theme={theme} width={keysWidth} visible={board.visible} />
-      <StandingColumn theme={theme} width={keysWidth} visible={board.visible} onOpenAgent={callbacks.onOpen} />
+      {/* This fork: one narrow rail for everything folded: the left side's fold (or, folded, its counts)
+          and the side panels' icons, stacked rather than a column each. */}
+      <View testID="board-side-rail" style={{ width: 40, alignItems: "center", paddingTop: 6, borderRightWidth: 1, borderRightColor: taskTokens(theme).card.border }}>
+        {peopleHidden
+          ? <PeopleRail theme={theme} docked slackOpen={slackOpen} todosOpen={todoCounts.open} todosUrgent={todoCounts.urgent} onShow={() => setPeopleHidden(false)} />
+          : <PeopleHideStrip theme={theme} onHide={hidePeople} />}
+        {artifactsFolded || keysFolded || standingFolded ? <View style={{ width: 22, height: 1, marginVertical: 4, backgroundColor: taskTokens(theme).card.border }} /> : null}
+        {artifactsFolded ? <ArtifactsColumn theme={theme} width={Math.max(keysWidth, 280)} visible={board.visible} collapsed onCollapsedChange={setArtifactsFolded} /> : null}
+        {keysFolded ? <KeysColumn theme={theme} width={keysWidth} visible={board.visible} collapsed onCollapsedChange={setKeysFolded} /> : null}
+        {standingFolded ? <StandingColumn theme={theme} width={keysWidth} visible={board.visible} onOpenAgent={callbacks.onOpen} collapsed onCollapsedChange={setStandingFolded} /> : null}
+      </View>
+      {/* Open side panels: the artifact bank, keys and specialists, beside the lanes. */}
+      {artifactsFolded ? null : <ArtifactsColumn theme={theme} width={Math.max(keysWidth, 280)} visible={board.visible} collapsed={false} onCollapsedChange={setArtifactsFolded} />}
+      {keysFolded ? null : <KeysColumn theme={theme} width={keysWidth} visible={board.visible} collapsed={false} onCollapsedChange={setKeysFolded} />}
+      {standingFolded ? null : <StandingColumn theme={theme} width={keysWidth} visible={board.visible} onOpenAgent={callbacks.onOpen} collapsed={false} onCollapsedChange={setStandingFolded} />}
       <View
         testID="tasks-board-area"
         style={{ flex: 1, minHeight: 0, flexDirection: "row", overflow: "hidden" }}

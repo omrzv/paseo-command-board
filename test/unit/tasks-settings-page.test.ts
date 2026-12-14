@@ -177,14 +177,14 @@ it("records, cancels, clears and restores the device shortcut without saving hos
     const api = makeSettings();
     r = panel();
     const current = () => textOf(byTestID(r!, "tasks-open-shortcut")[0]!);
-    expect(current()).toBe("Command + Shift + E");
+    expect(current()).toBe("Command + G");
     act(() => button(r!, "Change shortcut").props.onPress());
     expect(textOf(r.root)).toContain("Escape cancels.");
     await act(async () => { press("ShiftLeft", { shiftKey: true }); press("KeyJ"); });
-    expect(current()).toBe("Command + Shift + E");
+    expect(current()).toBe("Command + G");
     act(() => { press("Escape"); });
     expect(button(r, "Change shortcut")).toBeTruthy();
-    expect(current()).toBe("Command + Shift + E");
+    expect(current()).toBe("Command + G");
     act(() => button(r!, "Change shortcut").props.onPress());
     await act(async () => { press("KeyJ", { metaKey: true, altKey: true }); });
     expect(current()).toBe("Command + Option + J");
@@ -192,7 +192,7 @@ it("records, cancels, clears and restores the device shortcut without saving hos
     await act(async () => button(r!, "Clear shortcut").props.onPress());
     expect(current()).toBe("Not assigned");
     await act(async () => button(r!, "Restore default shortcut").props.onPress());
-    expect(current()).toBe("Command + Shift + E");
+    expect(current()).toBe("Command + G");
     expect(api.save).not.toHaveBeenCalled();
     act(() => button(r!, "Change shortcut").props.onPress());
     act(() => { target.dispatchEvent(new Event("blur")); });
@@ -201,7 +201,7 @@ it("records, cancels, clears and restores the device shortcut without saving hos
     act(() => r!.unmount());
     r = undefined;
     press("KeyJ", { metaKey: true });
-    expect(deviceTasksStore().snapshot().values?.openShortcut).toBe("Mod+Shift+KeyE");
+    expect(deviceTasksStore().snapshot().values?.openShortcut).toBe("Mod+KeyG");
   } finally {
     act(() => r?.unmount());
     vi.unstubAllGlobals();

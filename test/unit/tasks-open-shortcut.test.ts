@@ -13,7 +13,7 @@ let listeners: Set<(event: KeyboardEvent) => void>;
 
 function press(overrides: Partial<KeyboardEvent> = {}) {
   const event = {
-    code: "KeyE", key: "E", ctrlKey: false, metaKey: true, shiftKey: true, altKey: false,
+    code: "KeyG", key: "G", ctrlKey: false, metaKey: true, shiftKey: false, altKey: false,
     repeat: false, isComposing: false, defaultPrevented: false,
     preventDefault(this: { defaultPrevented: boolean }) { this.defaultPrevented = true; },
     stopImmediatePropagation: vi.fn(), ...overrides,
@@ -145,8 +145,8 @@ describe("shortcut codec", () => {
     expect(shortcutFromEvent(event, true)).toBe("Mod+Alt+KeyJ");
     expect(shortcutFromEvent({ ...event, metaKey: false, altKey: false, shiftKey: true }, true)).toBeNull();
     expect(shortcutFromEvent({ ...event, code: "MetaLeft" }, true)).toBeNull();
-    expect(shortcutLabel(DEFAULT_OPEN_TASKS_SHORTCUT, true)).toBe("Command + Shift + E");
-    expect(shortcutLabel(DEFAULT_OPEN_TASKS_SHORTCUT, false)).toBe("Ctrl + Shift + E");
+    expect(shortcutLabel(DEFAULT_OPEN_TASKS_SHORTCUT, true)).toBe("Command + G");
+    expect(shortcutLabel(DEFAULT_OPEN_TASKS_SHORTCUT, false)).toBe("Ctrl + G");
   });
   it.each(["", "KeyY", "Shift+KeyY", "Mod+Mod+KeyY", "Mod+KeyUnknown", 4, {}])("rejects invalid stored shortcuts: %s", (value) => {
     expect(validTasksShortcut(value)).toBe(false);
@@ -164,5 +164,15 @@ describe("shortcut codec", () => {
     current = cleared.value;
     press();
     expect(open).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("board toggle (this fork)", () => {
+  it("knows the board's screen by its route", async () => {
+    const { onBoardScreen } = await import("../../client/tasks/open-shortcut");
+    expect(onBoardScreen("/h/srv_1/plugin/control-room/screen/tasks")).toBe(true);
+    expect(onBoardScreen("/h/srv_1/plugin/better-paseo/surface/tasks")).toBe(true);
+    expect(onBoardScreen("/h/srv_1/workspace/abc/agent/def")).toBe(false);
+    expect(onBoardScreen("/h/srv_1/plugin/control-room/screen/tasks-settings")).toBe(false);
   });
 });

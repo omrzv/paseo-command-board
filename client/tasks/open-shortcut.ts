@@ -45,6 +45,11 @@ export function selectTasksShortcut(open: () => void): void {
  * `store` answers the device store when a key is pressed: a plugin update can replace it while
  * this listener lives (`device-preferences.ts`), and the shortcut follows the current one.
  */
+/** The board's screen is the page now: its route is `/…/plugin/<id>/…/tasks`. */
+export function onBoardScreen(path: string = typeof window === "undefined" ? "" : window.location?.pathname ?? ""): boolean {
+  return /\/plugin\/[^/]+\/(?:surface|screen)\/tasks(?:\/|$)/.test(path);
+}
+
 export function bindTasksShortcut(store: () => DeviceTasksStore, open: () => void): () => void {
   if (Platform.OS !== "web" || typeof window === "undefined") return () => {};
   const own = { open };
@@ -63,7 +68,10 @@ export function bindTasksShortcut(store: () => DeviceTasksStore, open: () => voi
     const shortcut = store().current()?.openShortcut;
     if (!shortcut || shortcutFromEvent(event, isShortcutMac()) !== shortcut) return;
     consume(event);
-    if (!event.repeat) own.open();
+    if (event.repeat) return;
+    // This fork: a toggle, as Cmd+B is for the sidebar: on the board, it goes back to where you were.
+    if (onBoardScreen() && (window.history?.length ?? 0) > 1) window.history.back();
+    else own.open();
   };
   target.addEventListener("keydown", onKey, true);
   return () => {

@@ -28,7 +28,7 @@ const EMPTY_FORM: Form = { name: "", envVar: "", service: "", note: "", value: "
  * live in the macOS Keychain; the daemon sends one only when Show or Copy is
  * pressed, and a shown value hides itself after 30 s.
  */
-export function KeysColumn(props: { theme: PluginTheme; width: number; visible: boolean; /** The phone: the whole screen, never collapsed. */ fill?: boolean }) {
+export function KeysColumn(props: { /** This fork: folded state from the board, which stacks folded panels in one rail. */ collapsed?: boolean; onCollapsedChange?(collapsed: boolean): void; theme: PluginTheme; width: number; visible: boolean; /** The phone: the whole screen, never collapsed. */ fill?: boolean }) {
   const tokens = taskTokens(props.theme);
   const listNow = useRpc(keysListRpc);
   const saveNow = useRpc(keysSaveRpc);
@@ -42,7 +42,10 @@ export function KeysColumn(props: { theme: PluginTheme; width: number; visible: 
 
   const [keys, setKeys] = useState<KeyEntry[] | null>(null);
   const [available, setAvailable] = useState(true);
-  const [collapsed, setCollapsed] = useState(true);
+  const [ownCollapsed, setOwnCollapsed] = useState(true);
+  const collapsed = props.collapsed ?? ownCollapsed;
+  const setCollapsed = props.onCollapsedChange ?? setOwnCollapsed;
+  const docked = props.collapsed !== undefined;
   const [open, setOpen] = useState<string | null>(null);
   const [form, setForm] = useState<Form | null>(null);
   const [filter, setFilter] = useState("");
@@ -103,7 +106,7 @@ export function KeysColumn(props: { theme: PluginTheme; width: number; visible: 
   if (collapsed && !props.fill) {
     return (
       <Pressable accessibilityRole="button" accessibilityLabel="Show keys" onPress={() => setCollapsed(false)} testID="keys-column-collapsed"
-        style={{ width: COLLAPSED_WIDTH, alignItems: "center", paddingTop: 12, gap: 8, borderRightWidth: 1, borderRightColor: tokens.card.border }}>
+        style={docked ? { width: COLLAPSED_WIDTH, alignItems: "center", paddingVertical: 6, gap: 4 } : { width: COLLAPSED_WIDTH, alignItems: "center", paddingTop: 12, gap: 8, borderRightWidth: 1, borderRightColor: tokens.card.border }}>
         <Icon name="KeyRound" size={18} color={tokens.foregroundMuted} />
         {failing > 0 ? <Text style={{ fontSize: F.sm, fontWeight: "700", color: tokens.danger }}>{failing}</Text> : null}
       </Pressable>

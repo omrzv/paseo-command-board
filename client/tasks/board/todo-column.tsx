@@ -301,7 +301,7 @@ function TodoRow(props: {
           ) : null}
           {todo.source ? (
             <Pressable accessibilityRole="link" onPress={() => openLink(todo.source!.permalink)} style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-              <Icon name="Slack" size={12} color="#7c3085" />
+              <Icon name="MessageSquareText" size={12} color="#7c3085" />
               <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted, textDecorationLine: "underline" }}>{`From ${todo.source.from} in ${todo.source.where}`}</Text>
             </Pressable>
           ) : null}
@@ -321,7 +321,7 @@ function TodoRow(props: {
             {todo.source ? (
               <Pressable accessibilityRole="button" testID="todo-slack-reply" accessibilityState={{ expanded: replying }} onPress={() => { setReplying((was) => !was); setSent(false); }}
                 style={{ height: 28, paddingHorizontal: 10, borderRadius: 7, flexDirection: "row", alignItems: "center", gap: 5, borderWidth: 1, borderColor: SLACK_TINT, backgroundColor: replying ? withAlpha(SLACK_TINT, 0.14) : "transparent" }}>
-                <Icon name="Slack" size={13} color={SLACK_TINT} />
+                <Icon name="MessageSquareText" size={13} color={SLACK_TINT} />
                 <Text style={{ fontSize: F.sm, fontWeight: "600", color: tokens.foreground }}>Reply in Slack</Text>
               </Pressable>
             ) : null}
