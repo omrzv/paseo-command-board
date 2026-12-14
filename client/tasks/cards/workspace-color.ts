@@ -1,7 +1,7 @@
 import type { TaskLocation } from "../model";
 
 /**
- * Each workspace's own colour, so "alice", "alice › AI" and "alice › Fam"
+ * Each workspace's own colour, so "alice", "alice › AI" and "alice › Home"
  * read apart at a glance. The hue comes from a hash of the workspace (its id,
  * else its title, else the project), spread by the golden angle so
  * neighbouring hashes land far apart on the wheel. Saturation and lightness
