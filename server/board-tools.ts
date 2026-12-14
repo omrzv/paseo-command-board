@@ -4,6 +4,7 @@ import { CHECKBACK_MESSAGE_MAX } from "../shared/checkbacks-rpc";
 import { OVERSEER_LABEL } from "../shared/overseer-rpc";
 import { TITLE_HELPER_LABEL } from "../shared/title-generation";
 import { scheduleCheckbackTool, type CheckbackStore, type PaseoKeeper } from "./checkbacks";
+import { SPECIALIST_LABEL } from "../shared/standing-rpc";
 
 /**
  * This fork: the board's agent tools, attached when a session opens (Paseo
@@ -44,11 +45,25 @@ export function checkBackLaterTool(store: CheckbackStore): AgentToolDefinition {
   };
 }
 
+export type ToolSetKind = "agent" | "overseer" | "specialist";
+
+/** Which set this session gets: none, an agent's, the Overseer's, or a standing specialist's. */
+export function toolSetKind(request: Pick<PluginSessionOpenRequest, "purpose" | "labels"> & { background?: boolean }): ToolSetKind | null {
+  if (request.purpose !== "interactive" || request.background === true) return null;
+  const labels = request.labels ?? {};
+  if (labels[OVERSEER_LABEL] === "1") return "overseer";
+  if (labels[SPECIALIST_LABEL]) return "specialist";
+  if (labels[PARENT_LABEL] || labels[TITLE_HELPER_LABEL]) return null;
+  return "agent";
+}
+
 /** Which tools this session gets: none, the check-back tool, or the Overseer's. */
-export function toolsFor(request: Pick<PluginSessionOpenRequest, "purpose" | "labels"> & { background?: boolean }, sets: { agent: AgentToolDefinition[]; overseer: AgentToolDefinition[] }): AgentToolDefinition[] {
+export function toolsFor(request: Pick<PluginSessionOpenRequest, "purpose" | "labels"> & { background?: boolean }, sets: { agent: AgentToolDefinition[]; overseer: AgentToolDefinition[]; specialist?: AgentToolDefinition[] }): AgentToolDefinition[] {
   if (request.purpose !== "interactive" || request.background === true) return [];
   const labels = request.labels ?? {};
   if (labels[OVERSEER_LABEL] === "1") return sets.overseer;
+  // Standing specialists: the agent's tools plus their own (`server/specialists.ts`).
+  if (labels[SPECIALIST_LABEL]) return [...sets.agent, ...(sets.specialist ?? [])];
   // Subagents are reached through their parent; the board's helpers need nothing.
   if (labels[PARENT_LABEL] || labels[TITLE_HELPER_LABEL]) return [];
   return sets.agent;
@@ -69,11 +84,20 @@ type Hooks = Pick<PluginServerContext, "before"> & Partial<Pick<PluginServerCont
  * the legacy `agent.session_open` (a host whose request has no `tools` gets
  * none). Returns the hook's removal.
  */
-export function registerBoardTools(server: Hooks, deps: { checkbacks: CheckbackStore; keeper?: PaseoKeeper; overseerTools: AgentToolDefinition[] }): () => void {
-  const sets = { agent: [checkBackLaterTool(deps.checkbacks)], overseer: deps.overseerTools };
-  const attach = (request: PluginSessionOpenRequest, context: PluginHookContext | undefined) => {
+export function registerBoardTools(server: Hooks, deps: {
+  checkbacks: CheckbackStore;
+  keeper?: PaseoKeeper;
+  overseerTools: AgentToolDefinition[];
+  specialistTools?: AgentToolDefinition[];
+  /** Tools built at each session open (the approved skills change): added to the set this session gets. */
+  extra?: (kind: ToolSetKind) => Promise<AgentToolDefinition[]>;
+}): () => void {
+  const sets = { agent: [checkBackLaterTool(deps.checkbacks)], overseer: deps.overseerTools, specialist: deps.specialistTools ?? [] };
+  const attach = async (request: PluginSessionOpenRequest, context: PluginHookContext | undefined) => {
     deps.keeper?.seen(context?.paseo);
-    return withTools(request, toolsFor(request, sets));
+    const kind = toolSetKind(request);
+    const extra = kind && deps.extra ? await deps.extra(kind).catch(() => []) : [];
+    return withTools(request, [...toolsFor(request, sets), ...extra]);
   };
   if (typeof server.addHook === "function") {
     return server.addHook("agent.open.before", async ({ request }, context) => attach(request, context));

@@ -59,6 +59,11 @@ import { createAssistantSlack } from "./server/assistant-slack";
 import { createOutbox, registerOutboxServer } from "./server/assistant-outbox";
 import { assistantTools } from "./server/assistant-tools";
 import { registerAssistantPermissions } from "./server/assistant-permissions";
+// Standing work: /learn skills, specialists, routines with webhooks.
+import { createSkillLibrary } from "./server/skills";
+import { assistantSpecialistTools, createSpecialists } from "./server/specialists";
+import { createRoutineStore } from "./server/routines";
+import { registerStanding } from "./server/standing";
 import { launches } from "./server/open-path";
 import { createProjectRootsCache, findBesideCwd, type ProjectRootsProvider } from "./server/beside-path";
 import { EditorUnavailableError, installedEditors } from "./server/editor-target";
@@ -304,13 +309,16 @@ export default function contribute(server: PluginServerContext) {
   const outbox = createOutbox({ slack: assistantSlack });
   registerOutboxServer(server, outbox);
   registerAssistantPermissions(server, (agentId) => overseer.isOverseer(agentId));
+  const specialists = createSpecialists();
+  const standing = registerStanding(server, { keeper, skills: createSkillLibrary(), specialists, routines: createRoutineStore(), todos: todoStore });
   assistantSet = [
     ...overseerTools({ overseer, checkbacks, reviews, reads }),
     needsYouTool(askStore),
     ...assistantTools({ overseer, outbox, slack: assistantSlack, calendar, todos: todoStore }),
     memoryTool({ overseer, memory }),
+    ...assistantSpecialistTools(specialists),
   ];
-  registerBoardTools(server, { checkbacks, keeper, overseerTools: assistantSet });
+  registerBoardTools(server, { checkbacks, keeper, overseerTools: assistantSet, specialistTools: standing.specialistTools, extra: standing.extraTools });
 
   server.handle(homeDirectoryRpc, () => ({ home: homedir() }));
   server.handle(installedEditorsRpc, async () => ({ apps: await installedEditors() }));
@@ -495,5 +503,5 @@ export default function contribute(server: PluginServerContext) {
 
   // The highlighter and its cache sit at module scope on purpose, shared by
   // every contribution, so a single teardown must not dispose them.
-  return () => { stopAutomaticUpdateCheck(); stopTasksServer(); stopCheckbacks(); stopMemory(); };
+  return () => { stopAutomaticUpdateCheck(); stopTasksServer(); stopCheckbacks(); stopMemory(); standing.stop(); };
 }
