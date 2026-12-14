@@ -129,7 +129,7 @@ export function SlackColumn(props: { theme: PluginTheme; width: number; visible:
     return (
       <Pressable accessibilityRole="button" accessibilityLabel="Show Slack inbox" onPress={() => setCollapsed(false)} testID="slack-column-collapsed"
         style={{ width: COLLAPSED_WIDTH, alignItems: "center", paddingTop: 12, gap: 8, borderRightWidth: 1, borderRightColor: tokens.card.border }}>
-        <Icon name="Slack" size={18} color={SLACK_COLOR} />
+        <Icon name="MessageSquareText" size={18} color={SLACK_COLOR} />
         {open.length > 0 ? <Text style={{ fontSize: F.sm, fontWeight: "700", color: tokens.status.warning }}>{open.length}</Text> : null}
       </Pressable>
     );
@@ -138,7 +138,7 @@ export function SlackColumn(props: { theme: PluginTheme; width: number; visible:
   return (
     <View testID="slack-column" style={props.fill ? FILL : { width: props.width, paddingLeft: 12, paddingTop: 4, borderRightWidth: 1, borderRightColor: tokens.card.border }}>
       <View style={{ height: 36, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 8 }}>
-        <Icon name="Slack" size={16} color={SLACK_COLOR} />
+        <Icon name="MessageSquareText" size={16} color={SLACK_COLOR} />
         <Text style={{ fontSize: F.base, fontWeight: "600", color: tokens.foreground }}>Slack</Text>
         <Text style={{ fontSize: F.base, color: tokens.foregroundMuted }}>{status.connected ? open.length : ""}</Text>
         <View style={{ flex: 1 }} />

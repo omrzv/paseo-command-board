@@ -92,7 +92,7 @@ export function ManagerCard(props: { manager: Manager | null; agenda: AgendaItem
         <>
           {asks.slice(0, 3).map((item) => (
             <Pressable key={item.id} accessibilityRole="link" onPress={() => openLink(item.permalink)} style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 2 }}>
-              <Icon name="Slack" size={11} color="#7c3085" />
+              <Icon name="MessageSquareText" size={11} color="#7c3085" />
               <Text numberOfLines={1} style={{ flex: 1, fontSize: F.sm, color: tokens.foreground }}>{item.title}</Text>
             </Pressable>
           ))}

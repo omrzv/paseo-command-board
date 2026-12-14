@@ -1,5 +1,5 @@
 import { LANE_WIDTHS, SIDEBAR_COUNTS, type SidebarCount, type TasksSettings } from "../../shared/tasks-settings";
-import { DEFAULT_OPEN_TASKS_SHORTCUT, OLD_DEFAULT_OPEN_TASKS_SHORTCUT, validTasksShortcut } from "./shortcut-model";
+import { DEFAULT_OPEN_TASKS_SHORTCUT, OLD_DEFAULT_OPEN_TASKS_SHORTCUTS, validTasksShortcut } from "./shortcut-model";
 
 export const DEVICE_BOARD_FIELDS = ["hideSubtasks", "showArchived", "showEmptyGroups", "laneWidth"] as const;
 export const CARD_TITLE_LINE_COUNTS = ["1", "2", "3", "4", "all"] as const;
@@ -53,7 +53,7 @@ function decode(raw: string): DeviceBoardPreferences {
     showEmptyGroups: value.showEmptyGroups,
     laneWidth: value.laneWidth!,
     titleLines: value.titleLines ?? DEFAULT_CARD_TITLE_LINES,
-    openShortcut: value.openShortcut === undefined || value.openShortcut === OLD_DEFAULT_OPEN_TASKS_SHORTCUT ? DEFAULT_OPEN_TASKS_SHORTCUT : value.openShortcut,
+    openShortcut: value.openShortcut === undefined || OLD_DEFAULT_OPEN_TASKS_SHORTCUTS.includes(value.openShortcut ?? "") ? DEFAULT_OPEN_TASKS_SHORTCUT : value.openShortcut,
     ...(value.sidebarCount !== undefined && value.sidebarCount !== null ? { sidebarCount: value.sidebarCount } : null),
   };
 }

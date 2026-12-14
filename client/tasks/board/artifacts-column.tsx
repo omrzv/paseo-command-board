@@ -45,7 +45,7 @@ export function bankLine(status: ArtifactStatus | null): string {
  * Search by words (title, what is inside, who, where, tags), filter by kind,
  * open the artifact or the message it came in.
  */
-export function ArtifactsColumn(props: { theme: PluginTheme; width: number; visible: boolean; fill?: boolean }) {
+export function ArtifactsColumn(props: { /** This fork: folded state from the board, which stacks folded panels in one rail. */ collapsed?: boolean; onCollapsedChange?(collapsed: boolean): void; theme: PluginTheme; width: number; visible: boolean; fill?: boolean }) {
   const tokens = taskTokens(props.theme);
   const searchNow = useRpc(artifactsSearchRpc);
   const scanNow = useRpc(artifactsScanRpc);
@@ -53,7 +53,10 @@ export function ArtifactsColumn(props: { theme: PluginTheme; width: number; visi
   const rpc = useRef({ searchNow, scanNow, hideNow });
   rpc.current = { searchNow, scanNow, hideNow };
 
-  const [collapsed, setCollapsed] = useState(true);
+  const [ownCollapsed, setOwnCollapsed] = useState(true);
+  const collapsed = props.collapsed ?? ownCollapsed;
+  const setCollapsed = props.onCollapsedChange ?? setOwnCollapsed;
+  const docked = props.collapsed !== undefined;
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<ArtifactKind | null>(null);
   const [items, setItems] = useState<ArtifactView[] | null>(null);
@@ -88,7 +91,7 @@ export function ArtifactsColumn(props: { theme: PluginTheme; width: number; visi
   if (!shown) {
     return (
       <Pressable accessibilityRole="button" accessibilityLabel="Show the artifact bank" onPress={() => setCollapsed(false)} testID="artifacts-column-collapsed"
-        style={{ width: COLLAPSED_WIDTH, alignItems: "center", paddingTop: 12, gap: 8, borderRightWidth: 1, borderRightColor: tokens.card.border }}>
+        style={docked ? { width: COLLAPSED_WIDTH, alignItems: "center", paddingVertical: 6, gap: 4 } : { width: COLLAPSED_WIDTH, alignItems: "center", paddingTop: 12, gap: 8, borderRightWidth: 1, borderRightColor: tokens.card.border }}>
         <Icon name="Library" size={18} color={tokens.foregroundMuted} />
       </Pressable>
     );

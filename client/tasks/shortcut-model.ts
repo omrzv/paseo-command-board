@@ -1,7 +1,7 @@
-/** This fork: Cmd/Ctrl+Shift+E, all under the left hand. */
-export const DEFAULT_OPEN_TASKS_SHORTCUT = "Mod+Shift+KeyE";
-/** The default before, read as "never changed", so it moves to the new default. */
-export const OLD_DEFAULT_OPEN_TASKS_SHORTCUT = "Mod+Shift+KeyY";
+/** This fork: Cmd/Ctrl+G ("go to the board"), one key under the left hand and free in Paseo. */
+export const DEFAULT_OPEN_TASKS_SHORTCUT = "Mod+KeyG";
+/** Earlier defaults, read as "never changed", so they move to the new default. */
+export const OLD_DEFAULT_OPEN_TASKS_SHORTCUTS: readonly string[] = ["Mod+Shift+KeyY", "Mod+Shift+KeyE"];
 const KEY = /^(Key[A-Z]|Digit[0-9]|F(?:[1-9]|1[0-2])|Arrow(?:Up|Down|Left|Right)|Home|End|PageUp|PageDown|Space|Enter|Backspace|Delete|Backquote|BracketLeft|BracketRight|Comma|Period|Slash|Semicolon|Quote|Backslash|Minus|Equal)$/;
 
 type ShortcutInput = Pick<KeyboardEvent, "code" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">;

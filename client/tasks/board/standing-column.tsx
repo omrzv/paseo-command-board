@@ -33,7 +33,7 @@ export function skillsWaiting(skills: readonly SkillView[]): number {
  * skills agents proposed with /learn (Approve, Reject, Retire). The fold shows
  * how many skills wait for review. Definitions are added with `bin/board.mjs`.
  */
-export function StandingColumn(props: { theme: PluginTheme; width: number; visible: boolean; fill?: boolean; onOpenAgent?(agentId: string): void }) {
+export function StandingColumn(props: { /** This fork: folded state from the board, which stacks folded panels in one rail. */ collapsed?: boolean; onCollapsedChange?(collapsed: boolean): void; theme: PluginTheme; width: number; visible: boolean; fill?: boolean; onOpenAgent?(agentId: string): void }) {
   const tokens = taskTokens(props.theme);
   const listSpecialists = useRpc(specialistsListRpc);
   const listRoutines = useRpc(routinesListRpc);
@@ -50,7 +50,10 @@ export function StandingColumn(props: { theme: PluginTheme; width: number; visib
   const [routines, setRoutines] = useState<RoutineView[]>([]);
   const [listener, setListener] = useState<{ listening: string | null; error: string | null }>({ listening: null, error: null });
   const [skills, setSkills] = useState<SkillView[]>([]);
-  const [collapsed, setCollapsed] = useState(true);
+  const [ownCollapsed, setOwnCollapsed] = useState(true);
+  const collapsed = props.collapsed ?? ownCollapsed;
+  const setCollapsed = props.onCollapsedChange ?? setOwnCollapsed;
+  const docked = props.collapsed !== undefined;
   const [openSkill, setOpenSkill] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
@@ -78,7 +81,7 @@ export function StandingColumn(props: { theme: PluginTheme; width: number; visib
   if (collapsed && !props.fill) {
     return (
       <Pressable accessibilityRole="button" accessibilityLabel={`Show specialists${waiting ? `, ${waiting} skills to review` : ""}`} onPress={() => setCollapsed(false)} testID="standing-column-collapsed"
-        style={{ width: COLLAPSED_WIDTH, alignItems: "center", paddingTop: 12, gap: 8, borderRightWidth: 1, borderRightColor: tokens.card.border }}>
+        style={docked ? { width: COLLAPSED_WIDTH, alignItems: "center", paddingVertical: 6, gap: 4 } : { width: COLLAPSED_WIDTH, alignItems: "center", paddingTop: 12, gap: 8, borderRightWidth: 1, borderRightColor: tokens.card.border }}>
         <Icon name="Bot" size={18} color={tokens.foregroundMuted} />
         {waiting > 0 ? <Text style={{ fontSize: F.sm, fontWeight: "700", color: tokens.accentText }}>{waiting}</Text> : null}
       </Pressable>

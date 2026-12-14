@@ -402,7 +402,7 @@ function SuggestionRow(props: { suggestion: Suggestion; tokens: TaskTokens; assi
   return (
     <View testID={`team-suggestion-${suggestion.id}`} style={{ padding: 8, gap: 5, borderRadius: 9, borderWidth: 1, borderColor: withAlpha("#7c3085", 0.6), backgroundColor: withAlpha("#7c3085", 0.08) }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-        <Icon name="Slack" size={12} color="#7c3085" />
+        <Icon name="MessageSquareText" size={12} color="#7c3085" />
         <Text style={{ fontSize: F.sm - 1, color: tokens.foregroundMuted }}>{`Suggested from Slack${suggestion.from ? ` · ${suggestion.from}` : ""}${props.assignee ? ` · for ${props.assignee}` : ""}`}</Text>
       </View>
       <Text style={{ fontSize: F.sm, fontWeight: "600", color: tokens.foreground }}>{suggestion.title}</Text>
