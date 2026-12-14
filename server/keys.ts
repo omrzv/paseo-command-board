@@ -172,7 +172,7 @@ export function createKeyStore(options: { path?: string; secrets?: SecretStore; 
     return key;
   };
 
-  // Agents look keys up by env var name: `security find-generic-password -s paseo-keys -l NEWSAPI -w`.
+  // Agents use keys by env var name only: `bin/keys.mjs run NEWSAPI -- <command>` (value injected, output redacted).
   const meta = (envVar: string, name: string) => ({ label: envVar, comment: `${name.trim()} (Paseo key)` });
 
   const save = async (input: { id?: string; name: string; envVar: string; service?: string; note?: string; value?: string }): Promise<KeyEntry> => {
