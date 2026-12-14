@@ -4,7 +4,7 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { TaskText as Text, HOST_FONT as F, HOST_LINE, useTasksFontScale } from "../typography";
 import { withAlpha } from "../../components/theme-tokens";
 import { checkbackTip } from "../../../shared/checkback-time";
-import { useAgentCheckbacks, useOverseerId } from "../data/checkbacks";
+import { useAgentCheckbacks, useOverseerId, useSpecialistName } from "../data/checkbacks";
 import type { TaskTokens } from "./tokens";
 import { tipProps } from "./card-hints";
 
@@ -18,7 +18,8 @@ export function CardBoardMarks(props: { agentId: string; tokens: TaskTokens }) {
   const overseerId = useOverseerId();
   const scale = useTasksFontScale();
   const overseer = overseerId === props.agentId;
-  if (!overseer && checkbacks.length === 0) return null;
+  const specialist = useSpecialistName(props.agentId);
+  if (!overseer && !specialist && checkbacks.length === 0) return null;
   const { tokens } = props;
   const height = Math.round(HOST_LINE.sm * scale);
   return (
@@ -28,6 +29,13 @@ export function CardBoardMarks(props: { agentId: string; tokens: TaskTokens }) {
           style={{ flexDirection: "row", alignItems: "center", gap: 3, height, paddingHorizontal: 5, borderRadius: 4, backgroundColor: withAlpha(tokens.accent, tokens.isDark ? 0.24 : 0.14) }}>
           <Icon name="Sparkles" size={11} color={tokens.accentText} />
           <Text numberOfLines={1} style={{ fontSize: F.sm, lineHeight: HOST_LINE.sm, fontWeight: "600", color: tokens.accentText }}>Assistant</Text>
+        </View>
+      ) : null}
+      {specialist ? (
+        <View {...tipProps(`Standing specialist: ${specialist}`)} testID="task-card-specialist"
+          style={{ flexDirection: "row", alignItems: "center", gap: 3, height, paddingHorizontal: 5, borderRadius: 4, backgroundColor: withAlpha(tokens.accent, tokens.isDark ? 0.16 : 0.09) }}>
+          <Icon name="Bot" size={11} color={tokens.accentText} />
+          <Text numberOfLines={1} style={{ fontSize: F.sm, lineHeight: HOST_LINE.sm, fontWeight: "600", color: tokens.accentText }}>Specialist</Text>
         </View>
       ) : null}
       {checkbacks.length ? (

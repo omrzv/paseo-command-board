@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { type Checkback, type CheckbackKind, checkbacksAddRpc, checkbacksCancelRpc, checkbacksListRpc } from "../../../shared/checkbacks-rpc";
 import { overseerOpenRpc, overseerStatusRpc } from "../../../shared/overseer-rpc";
+import { specialistsListRpc } from "../../../shared/standing-rpc";
 
 /**
  * This fork: the board's copy of the server's pending check-backs and the
@@ -13,10 +14,11 @@ import { overseerOpenRpc, overseerStatusRpc } from "../../../shared/overseer-rpc
 const POLL_MS = 30_000;
 const EMPTY: readonly Checkback[] = [];
 
-type Snapshot = { byAgent: ReadonlyMap<string, readonly Checkback[]>; overseerId: string | null };
+/** `specialists`: agent id → the standing specialist's name (`server/specialists.ts`), for the card's mark. */
+type Snapshot = { byAgent: ReadonlyMap<string, readonly Checkback[]>; overseerId: string | null; specialists: ReadonlyMap<string, string> };
 
 let client: Pick<PluginClientContext, "rpc"> | null = null;
-let snapshot: Snapshot = { byAgent: new Map(), overseerId: null };
+let snapshot: Snapshot = { byAgent: new Map(), overseerId: null, specialists: new Map() };
 const listeners = new Set<() => void>();
 let reading: Promise<void> | null = null;
 
@@ -64,13 +66,15 @@ export function refreshCheckbacks(): Promise<void> {
   if (!rpc) return Promise.resolve();
   reading ??= (async () => {
     try {
-      const [list, overseer] = await Promise.all([
+      const [list, overseer, specialists] = await Promise.all([
         rpc(checkbacksListRpc, {}).then((result) => result.checkbacks, () => null),
         rpc(overseerStatusRpc, {}).then((result) => result.agentId, () => undefined),
+        rpc(specialistsListRpc, {}).then((result) => result.specialists, () => null),
       ]);
       publish({
         byAgent: list ? groupCheckbacks(list) : snapshot.byAgent,
         overseerId: overseer === undefined ? snapshot.overseerId : overseer,
+        specialists: Array.isArray(specialists) ? new Map(specialists.flatMap((entry) => (entry.agentId ? [[entry.agentId, entry.name] as const] : []))) : snapshot.specialists,
       });
     } finally {
       reading = null;
@@ -96,6 +100,11 @@ export function useAgentCheckbacks(agentId: string): readonly Checkback[] {
 
 export function useOverseerId(): string | null {
   return useSyncExternalStore(subscribe, () => snapshot.overseerId, () => null);
+}
+
+/** The standing specialist this agent is, by name, else null. */
+export function useSpecialistName(agentId: string): string | null {
+  return useSyncExternalStore(subscribe, () => snapshot.specialists.get(agentId) ?? null, () => null);
 }
 
 function requireClient() {
@@ -127,5 +136,5 @@ export function resetCheckbacksForTest(): void {
   poll(false);
   client = null;
   reading = null;
-  snapshot = { byAgent: new Map(), overseerId: null };
+  snapshot = { byAgent: new Map(), overseerId: null, specialists: new Map() };
 }
