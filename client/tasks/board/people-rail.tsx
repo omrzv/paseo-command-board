@@ -4,6 +4,8 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { TaskText as Text, HOST_FONT as F } from "../typography";
 import { taskTokens } from "../cards/tokens";
+import { tipProps } from "../cards/card-hints";
+import { withAlpha } from "../../components/theme-tokens";
 
 const SLACK_COLOR = "#7c3085";
 const RAIL_WIDTH = 40;
@@ -60,6 +62,24 @@ export function PeopleRail(props: { theme: PluginTheme; slackOpen: number; todos
         {count(props.todosOpen, props.todosUrgent > 0 ? tokens.status.warning : tokens.foregroundMuted)}
       </View>
       <Icon name="Users" size={18} color={tokens.accentText} />
+    </Pressable>
+  );
+}
+
+/**
+ * This fork: the fold for the whole left side (Slack, My tasks, Team), a strip
+ * down its right edge rather than a button inside one column's header. It
+ * mirrors the rail that brings the side back.
+ */
+export function PeopleHideStrip(props: { theme: PluginTheme; onHide(): void }) {
+  const tokens = taskTokens(props.theme);
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="Hide Slack, My tasks and Team" onPress={props.onHide} testID="people-hide" {...tipProps("Hide Slack, My tasks and Team")}
+      style={(state) => {
+        const hovered = (state as { hovered?: boolean }).hovered === true;
+        return { width: 18, alignItems: "center", paddingTop: 12, borderRightWidth: 1, borderRightColor: tokens.card.border, backgroundColor: hovered || state.pressed ? withAlpha(tokens.foreground, 0.06) : "transparent" };
+      }}>
+      <Icon name="ChevronsLeft" size={14} color={tokens.foregroundMuted} />
     </Pressable>
   );
 }

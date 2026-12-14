@@ -113,8 +113,12 @@ describe("Slack, My tasks and Team hide together (this fork)", () => {
     const rail = () => renderer!.root.findAll((node) => node.props.testID === "people-rail" && typeof node.type === "string");
     expect(rail()).toHaveLength(0);
     expect(block().props.style.display).toBeUndefined();
+    // The fold is its own strip on the side's edge, not a button in My tasks.
     const todo = renderer!.root.find((node) => (node.type as unknown) === "TodoStub");
-    act(() => todo.props.onHideAll());
+    expect(todo.props.onHideAll).toBeUndefined();
+    const strip = renderer!.root.find((node) => node.props.testID === "people-hide" && typeof node.props.onPress === "function");
+    act(() => strip.props.onPress());
+    expect(renderer!.root.findAll((node) => node.props.testID === "people-hide")).toHaveLength(0);
     // Hidden, not unmounted: the columns keep counting for the rail.
     expect(block().props.style.display).toBe("none");
     expect(renderer!.root.findAll((node) => (node.type as unknown) === "SlackStub")).toHaveLength(1);

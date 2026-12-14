@@ -18,7 +18,7 @@ import { useOverseerSelect } from "./overseer-button";
 import { useAutoOpenWaiting } from "./auto-open-waiting";
 import { useOverseerId } from "../data/checkbacks";
 import { AssistantColumn, TabletAssistantFab } from "./assistant-panel";
-import { PeopleRail, readPeopleHidden, writePeopleHidden } from "./people-rail";
+import { PeopleHideStrip, PeopleRail, readPeopleHidden, writePeopleHidden } from "./people-rail";
 import { hideFromReview } from "../actions/review-hidden";
 import { ReviewCell, ReviewFoldRow } from "./review-inbox";
 import { CatchUpButton } from "./catch-up";
@@ -858,14 +858,17 @@ export function DesktopBoard(props: {
       {peopleHidden ? <PeopleRail theme={theme} slackOpen={slackOpen} todosOpen={todoCounts.open} todosUrgent={todoCounts.urgent} onShow={() => setPeopleHidden(false)} /> : null}
       {/* Hidden, the columns stay mounted: their counts keep the rail current. */}
       <View testID="board-people-block" style={{ minHeight: 0, flexDirection: "column", width: teamFolded ? undefined : slackWidth + todoWidth, borderRightWidth: teamFolded ? 0 : 1, borderRightColor: taskTokens(theme).card.border, ...(peopleHidden ? { display: "none" as const } : null) }}>
-        <View style={{ flex: 1, minHeight: 0, flexDirection: "row" }}>
+        {/* This fork: you on top get two thirds, the team the bottom third. */}
+        <View style={{ flex: teamFolded ? 1 : 2, minHeight: 0, flexDirection: "row" }}>
           <SlackColumn theme={theme} width={slackWidth} visible={board.visible} onOpenCount={setSlackOpen} />
-          <TodoColumn theme={theme} width={todoWidth} visible={board.visible} onShown={setTodosShown} paseo={board.paseo} onOpenAgent={callbacks.onOpen} onOpenWorkspace={board.openWorkspace} onCounts={onTodoCounts} onHideAll={hidePeople} />
+          <TodoColumn theme={theme} width={todoWidth} visible={board.visible} onShown={setTodosShown} paseo={board.paseo} onOpenAgent={callbacks.onOpen} onOpenWorkspace={board.openWorkspace} onCounts={onTodoCounts} />
         </View>
         <View style={teamFolded ? undefined : { flex: 1, minHeight: 0 }}>
           <TeamColumn theme={theme} visible={board.visible} folded={teamFolded} onFold={setTeamFolded} />
         </View>
       </View>
+      {/* This fork: the left side's own fold, a strip down its right edge (the rail brings it back). */}
+      {peopleHidden ? null : <PeopleHideStrip theme={theme} onHide={hidePeople} />}
       {/* This fork: the artifact bank, beside the people who send the artifacts. */}
       <ArtifactsColumn theme={theme} width={Math.max(keysWidth, 280)} visible={board.visible} />
       <KeysColumn theme={theme} width={keysWidth} visible={board.visible} />

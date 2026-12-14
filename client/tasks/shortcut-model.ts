@@ -1,4 +1,7 @@
-export const DEFAULT_OPEN_TASKS_SHORTCUT = "Mod+Shift+KeyY";
+/** This fork: Cmd/Ctrl+Shift+E, all under the left hand. */
+export const DEFAULT_OPEN_TASKS_SHORTCUT = "Mod+Shift+KeyE";
+/** The default before, read as "never changed", so it moves to the new default. */
+export const OLD_DEFAULT_OPEN_TASKS_SHORTCUT = "Mod+Shift+KeyY";
 const KEY = /^(Key[A-Z]|Digit[0-9]|F(?:[1-9]|1[0-2])|Arrow(?:Up|Down|Left|Right)|Home|End|PageUp|PageDown|Space|Enter|Backspace|Delete|Backquote|BracketLeft|BracketRight|Comma|Period|Slash|Semicolon|Quote|Backslash|Minus|Equal)$/;
 
 type ShortcutInput = Pick<KeyboardEvent, "code" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">;
