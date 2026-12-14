@@ -13,5 +13,5 @@ export const openTerminalRpc = defineRpc({
 // Official `paseo plugin update <id>` proposes the current default HEAD and asks
 // before applying. `--ref` only selects Git content at install time.
 export function updateCommand(): string {
-  return "paseo plugin update better-paseo";
+  return "paseo plugin update control-room";
 }

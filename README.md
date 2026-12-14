@@ -1,6 +1,6 @@
-# Paseo Command Board
+# Paseo Control Room
 
-<img src="assets/icon.png" width="96" height="96" alt="Command Board icon: a lilac rounded square with three timeline nodes, the middle one lime, and white message bars">
+<img src="assets/icon.png" width="96" height="96" alt="Control Room icon: a lilac rounded square with three timeline nodes, the middle one lime, and white message bars">
 
 A [Paseo](https://paseo.sh) plugin that makes one board you never need to leave. Every agent on the host
 sits in lanes by state. Beside the lanes are your Slack asks, your own to-dos, your team, your keys and
@@ -16,7 +16,7 @@ Slack and hand out jobs from the board. Nothing reaches another person until you
 
 <sub>Sample data on a demo host: Northwind, its people and projects are made up.</sub>
 
-> Command Board is a fork of [Better Paseo](https://github.com/RoundRedDot/better-paseo) (MIT), which is
+> Control Room is a fork of [Better Paseo](https://github.com/RoundRedDot/better-paseo) (MIT), which is
 > itself a fork of [Beautiful Chat](https://github.com/ABorakati/beautiful-chat). Everything Better Paseo
 > does is still here: the compact chat timeline, tool icons, block details, the Tasks board on phone and
 > pad. See [What Better Paseo brings](docs/upstream-README.md). This page describes what the board adds.

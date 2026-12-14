@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { existsSync } from "node:fs";
 // The keys saved in the board's Keys panel, for agents and scripts, by NAME only.
 //
 //   node bin/keys.mjs list                                  names, env vars and notes (no values)
@@ -18,7 +19,9 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-const DATA = join(process.env.PASEO_HOME || join(homedir(), ".paseo"), "plugin-data", process.env.BOARD_PLUGIN_ID || "better-paseo");
+const PLUGIN_DATA = join(process.env.PASEO_HOME || join(homedir(), ".paseo"), "plugin-data");
+// The plugin's data: plugin-data/control-room, or plugin-data/better-paseo for installs from before the rename.
+const DATA = join(PLUGIN_DATA, process.env.BOARD_PLUGIN_ID || (existsSync(join(PLUGIN_DATA, "better-paseo")) ? "better-paseo" : "control-room"));
 
 function keys() {
   try { return JSON.parse(readFileSync(join(DATA, "keys.json"), "utf8")).keys ?? []; } catch { return []; }

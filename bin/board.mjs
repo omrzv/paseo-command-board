@@ -17,8 +17,10 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-const PLUGIN_ID = process.env.BOARD_PLUGIN_ID || "better-paseo";
-const DATA = join(process.env.PASEO_HOME || join(homedir(), ".paseo"), "plugin-data", PLUGIN_ID);
+const PLUGIN_DATA = join(process.env.PASEO_HOME || join(homedir(), ".paseo"), "plugin-data");
+// plugin-data/control-room, or plugin-data/better-paseo for installs from before the rename.
+const PLUGIN_ID = process.env.BOARD_PLUGIN_ID || (existsSync(join(PLUGIN_DATA, "better-paseo")) ? "better-paseo" : "control-room");
+const DATA = join(PLUGIN_DATA, PLUGIN_ID);
 const PORT = Number(process.env.BOARD_WEBHOOK_PORT) || 47391;
 const SLUG = /^[a-z0-9][a-z0-9-]{0,47}$/;
 

@@ -873,7 +873,7 @@ it("shows the revision and an explanation when the version map is unavailable", 
   expect(textOf(r.root)).toContain(SETTINGS_STRINGS.en.versionMarketCommandHint);
   expect(textOf(r.root)).toContain(SETTINGS_STRINGS.en.versionCommandHint);
   expect(button(r, SETTINGS_STRINGS.en.versionCopyMarketCommand)).toBeTruthy();
-  expect(textOf(r.root.findByType(CommandBand))).toBe("$ paseo plugin update better-paseo");
+  expect(textOf(r.root.findByType(CommandBand))).toBe("$ paseo plugin update control-room");
   expect(byTestID(r, "update-badge")).toHaveLength(0);
   act(() => r.unmount());
 });
@@ -882,7 +882,7 @@ it.each([
   "git",
   "registry",
 ] as const)("shows the update badge and copies the update command for %s", async (source) => {
-  const command = "paseo plugin update better-paseo";
+  const command = "paseo plugin update control-room";
   makeSettings();
   setSettingsTab("display");
   state.copyText.mockClear();
@@ -956,7 +956,7 @@ it.each(["opened", "unsupported", "failed"] as const)("opens the host terminal a
   let r!: Renderer;
   await act(async () => { r = TestRenderer.create(React.createElement(BetterPaseoSettingsPage, { theme: theme as never, layout: { platform: "web", compact: false } as never, host: {} as never })); });
   await act(async () => { button(r, "Open system Terminal").props.onPress(); });
-  expect(state.copyText).toHaveBeenCalledWith("paseo plugin update better-paseo");
+  expect(state.copyText).toHaveBeenCalledWith("paseo plugin update control-room");
   expect(state.openTerminal).toHaveBeenCalledWith({ source: "git", latest: "2".repeat(40) });
   expect(state.copyText.mock.invocationCallOrder[0]!).toBeLessThan(state.openTerminal.mock.invocationCallOrder[0]!);
   expect(button(r, "Copy update command")).toBeTruthy();

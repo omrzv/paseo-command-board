@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { existsSync } from "node:fs";
 // The team agent's tool: reads and changes the board's team tasks, and talks to
 // team members on Slack with the board's Slack token. Output is JSON.
 //
@@ -15,7 +16,9 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
-const DATA = join(process.env.PASEO_HOME || join(homedir(), ".paseo"), "plugin-data", "better-paseo");
+const PLUGIN_DATA = join(process.env.PASEO_HOME || join(homedir(), ".paseo"), "plugin-data");
+// The plugin's data: plugin-data/control-room, or plugin-data/better-paseo for installs from before the rename.
+const DATA = join(PLUGIN_DATA, process.env.BOARD_PLUGIN_ID || (existsSync(join(PLUGIN_DATA, "better-paseo")) ? "better-paseo" : "control-room"));
 const TEAM = join(DATA, "team.json");
 const SLACK = join(DATA, "slack.json");
 const STATUSES = ["todo", "doing", "blocked", "done"];
