@@ -5,7 +5,8 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { usePaseo, useRpc } from "@getpaseo/plugin/client";
 import { Icon, ScrollView, TextInput } from "@getpaseo/plugin/client/ui";
 import { Modal } from "../modal";
-import { tasksRenameRpc } from "../../../shared/tasks-rpc";
+import { agentNamesSetRpc } from "../../../shared/names-rpc";
+import { refreshCheckbacks } from "../data/checkbacks";
 import { TaskText as Text, TasksTypography, HOST_FONT as F, HOST_LINE, taskControlHeight, useTasksFontScale } from "../typography";
 import type { cardStrings } from "./strings";
 import { useTitleUpdateControl, useTitleUpdateState } from "../actions/title-update";
@@ -15,6 +16,8 @@ import { SpinnerRing } from "./status-icon";
 export function TaskRenameDialog(props: {
   agentId: string;
   title: string;
+  /** This fork: the board's fixed name, which this dialog edits (the agent's own title stays the AI's). */
+  boardName?: string;
   strings: ReturnType<typeof cardStrings>;
   theme: PluginTheme;
   canAutoTitle?: boolean;
@@ -23,10 +26,11 @@ export function TaskRenameDialog(props: {
   autoTitleBlockedReason?: string;
   onClose(): void;
 }) {
-  const rename = useRpc(tasksRenameRpc);
+  const setName = useRpc(agentNamesSetRpc);
   const preview = useTitleUpdateControl(usePaseo(), "preview");
   const generated = useTitleUpdateState(preview, props.agentId);
-  const [title, setTitle] = useState(props.title);
+  const initial = props.boardName ?? props.title;
+  const [title, setTitle] = useState(initial);
   const [contentHeight, setContentHeight] = useState(0);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +49,7 @@ export function TaskRenameDialog(props: {
   const InputContainer = mobile ? ScrollView : View;
   const colors = props.theme.colors;
   const inputLineHeight = Math.round(HOST_LINE.base * scale);
-  const disabled = !!props.blockedReason || pending || generating || !title.trim() || title.trim() === props.title;
+  const disabled = !!props.blockedReason || pending || generating || !title.trim() || title.trim() === initial;
   const autoDisabled = !!props.blockedReason || !!props.autoTitleBlockedReason || pending || generating || props.autoTitlePending === true;
   const save = async () => {
     if (saving.current || disabled) return;
@@ -53,7 +57,8 @@ export function TaskRenameDialog(props: {
     setPending(true);
     setError(null);
     try {
-      const result = await rename({ agentId: props.agentId, title: title.trim() });
+      const result = await setName({ agentId: props.agentId, name: title.trim() });
+      if (result.ok) void refreshCheckbacks();
       if (!result.ok) {
         setError(props.strings.renameFailed(result.error ?? "Unknown error."));
         return;
