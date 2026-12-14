@@ -37,7 +37,9 @@ import { registerTimelineTranslation } from "./server/translation/service";
 import { registerTurnUsageServer } from "./server/turn-usage";
 import { registerInsightsServer } from "./server/insights";
 import { createAskStore, needsYouTool, registerAsksServer } from "./server/asks";
-import { registerSlackServer } from "./server/slack";
+import { createSlackInbox, registerSlackServer } from "./server/slack";
+// This fork: the artifact bank (files and links people sent you, with what is inside).
+import { artifactTools, createArtifactBank, registerArtifactsServer } from "./server/artifacts";
 import { createTodoStore, registerTodosServer } from "./server/todos";
 import { registerReplyImagesServer } from "./server/reply-images";
 // This fork: the reply box's dictate button, transcribed with Paseo's local speech model.
@@ -274,7 +276,16 @@ export default function contribute(server: PluginServerContext) {
   registerAsksServer(server, askStore);
   // The Assistant gets no guessed asks; `overseer` is created below, before any request arrives.
   registerInsightsServer(server, undefined, askStore, async () => (await overseer.state()).agentId);
-  registerSlackServer(server);
+  const slackInbox = createSlackInbox();
+  registerSlackServer(server, slackInbox);
+  const titleLookup = createLinkTitleLookup();
+  const artifactBank = createArtifactBank({
+    credentials: () => slackInbox.credentials(),
+    run: (prompt, systemPrompt) => runClaude(prompt, join(pluginDataDir(), "insight-helper"), systemPrompt),
+    runRead: (prompt, cwd, systemPrompt) => runClaude(prompt, cwd, systemPrompt, { tools: ["Read"] }),
+    titleOf: async (url) => (await titleLookup(url)).title,
+  });
+  const stopArtifacts = registerArtifactsServer(server, artifactBank);
   // This fork: one to-do store, shared with the Assistant's tools.
   const todoStore = createTodoStore();
   registerTodosServer(server, todoStore);
@@ -310,13 +321,14 @@ export default function contribute(server: PluginServerContext) {
   registerOutboxServer(server, outbox);
   registerAssistantPermissions(server, (agentId) => overseer.isOverseer(agentId));
   const specialists = createSpecialists();
-  const standing = registerStanding(server, { keeper, skills: createSkillLibrary(), specialists, routines: createRoutineStore(), todos: todoStore });
+  const standing = registerStanding(server, { keeper, skills: createSkillLibrary(), specialists, routines: createRoutineStore(), todos: todoStore, sharedTools: artifactTools(artifactBank) });
   assistantSet = [
     ...overseerTools({ overseer, checkbacks, reviews, reads }),
     needsYouTool(askStore),
     ...assistantTools({ overseer, outbox, slack: assistantSlack, calendar, todos: todoStore }),
     memoryTool({ overseer, memory }),
     ...assistantSpecialistTools(specialists),
+    ...artifactTools(artifactBank),
   ];
   registerBoardTools(server, { checkbacks, keeper, overseerTools: assistantSet, specialistTools: standing.specialistTools, extra: standing.extraTools });
 
@@ -503,5 +515,5 @@ export default function contribute(server: PluginServerContext) {
 
   // The highlighter and its cache sit at module scope on purpose, shared by
   // every contribution, so a single teardown must not dispose them.
-  return () => { stopAutomaticUpdateCheck(); stopTasksServer(); stopCheckbacks(); stopMemory(); standing.stop(); };
+  return () => { stopAutomaticUpdateCheck(); stopTasksServer(); stopCheckbacks(); stopMemory(); standing.stop(); stopArtifacts(); };
 }

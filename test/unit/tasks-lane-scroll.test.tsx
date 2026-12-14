@@ -25,6 +25,7 @@ vi.mock("../../client/tasks/board/details-sidebar", () => ({ DetailsSidebar: () 
 vi.mock("../../client/tasks/board/slack-column", () => ({ SlackColumn: () => null }));
 vi.mock("../../client/tasks/board/todo-column", () => ({ TodoColumn: () => null }));
 vi.mock("../../client/tasks/board/keys-column", () => ({ KeysColumn: () => null }));
+vi.mock("../../client/tasks/board/artifacts-column", () => ({ ArtifactsColumn: () => null }));
 vi.mock("../../client/tasks/board/standing-column", () => ({ StandingColumn: () => null }));
 vi.mock("../../client/tasks/board/team-column", () => ({ TeamColumn: () => null }));
 vi.mock("../../client/tasks/board/today-strip", () => ({ TodayStrip: () => null, PhoneToday: () => null }));

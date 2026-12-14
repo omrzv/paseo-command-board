@@ -600,6 +600,11 @@ export function createSlackInbox(options: {
         return { ok: false, error: error instanceof Error ? error.message : String(error) };
       }
     },
+    /** This fork: the token, for the daemon's own artifact bank (`server/artifacts.ts`); no RPC returns it. */
+    async credentials(): Promise<{ token: string; userId: string; teamUrl: string | null } | null> {
+      const current = await load();
+      return current.token && current.userId ? { token: current.token, userId: current.userId, teamUrl: current.teamUrl } : null;
+    },
     async disconnect() {
       const current = await load();
       state = { ...current, token: null };

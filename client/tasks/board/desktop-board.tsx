@@ -10,6 +10,7 @@ import { SlackColumn } from "./slack-column";
 import { TodoColumn } from "./todo-column";
 import { KeysColumn } from "./keys-column";
 import { StandingColumn } from "./standing-column";
+import { ArtifactsColumn } from "./artifacts-column";
 import { TeamColumn } from "./team-column";
 import { sideColumnWidth } from "./side-columns";
 import { TodayStrip } from "./today-strip";
@@ -865,6 +866,8 @@ export function DesktopBoard(props: {
           <TeamColumn theme={theme} visible={board.visible} folded={teamFolded} onFold={setTeamFolded} />
         </View>
       </View>
+      {/* This fork: the artifact bank, beside the people who send the artifacts. */}
+      <ArtifactsColumn theme={theme} width={Math.max(keysWidth, 280)} visible={board.visible} />
       <KeysColumn theme={theme} width={keysWidth} visible={board.visible} />
       <StandingColumn theme={theme} width={keysWidth} visible={board.visible} onOpenAgent={callbacks.onOpen} />
       <View
