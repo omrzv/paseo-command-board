@@ -53,6 +53,11 @@ drawer, and a round Assistant button. On a pad you get the lanes with a details 
 - **Slack inbox.** Your DMs, group DMs and @mentions, read with your own user token. A small model keeps
   the ones that are asks for you. Reply in the thread, turn a message into a task, start an agent on it,
   or send it to an agent you already have.
+- **Artifact bank.** Every file and link people sent you on Slack (DMs, group DMs, @mentions, back a year),
+  plus anything an agent adds from email or Drive. Each one has a local copy where possible and a short
+  "what's inside", read from the content itself: text, Office files, PDFs and images. Search it by topic,
+  person, client or file name in the **Artifacts** panel (**Files** on the phone). The Assistant can search
+  it too ("the pricing deck Dana sent in March").
 - **My tasks.** Your own to-dos, with due days and drag to reorder.
 - **Team.** Your team members' tasks, status updates and suggested tasks that wait for your approval.
 - **Today.** Your meetings and free stretches, from your Google Calendar's private iCal address.
@@ -124,6 +129,7 @@ Everything stays on the daemon, under `~/.paseo/plugin-data/better-paseo/`:
 - To-dos, team and keys metadata (no values).
 - The Assistant's home and its drafts.
 - Specialists, routines and skills.
+- The artifact bank (`artifacts/`: its index and the local copies of files people sent you).
 
 What leaves the machine:
 
