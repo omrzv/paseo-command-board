@@ -46,11 +46,11 @@ Categories). Reviewers read the code and do not run it (getpaseo/plugins REVIEW.
    - **Team agent prompt:** it uses the path `~/paseo-command-board/bin/team.mjs`.
    - **macOS only:** Keys (Keychain) and Dictation (loads Paseo.app's runtime). Document this or hide
      these features elsewhere.
-6. **Source and history.** The current GitHub repo is already public. Its history (`command-board` and
-   others) still contains the old fixture strings: user "alice", team "Acme", acme.slack.com and the
-   workspace name.
-   - Cleanest: a new repo pushed from a squashed tree.
-   - Otherwise accept that history as it is.
+6. **Source and history.** The fork repo is public, and older commits on `command-board` carried personal
+   fixture strings: a Slack team, a user name, a calendar address and a workspace name. A rewrite of the
+   fork's commits with those replaced is prepared locally. Pushing it needs a force-push. GitHub can keep
+   old commits reachable by SHA until it garbage-collects them; deleting and recreating the repo, or asking
+   GitHub support, removes them for good.
 7. **Version and release flow.** `1.8.2` is upstream's number, so start your own.
    - Git source: tag and release, then submit each update by hand.
    - npm source: drop `private`, add `files` (manifest, entries, assets, OVERVIEW.md) and
@@ -60,7 +60,7 @@ Categories). Reviewers read the code and do not run it (getpaseo/plugins REVIEW.
 ## Must pass before each release
 
 - `npm run typecheck`
-- `npx vitest run` (421 files pass on this branch)
+- `npx vitest run` (all files pass on this branch)
 - `npm run check:hermes`
 - `npm run check:privacy`, plus `node scripts/check-privacy.mjs --range <base> HEAD --require-gitleaks`
   over the commits to publish
