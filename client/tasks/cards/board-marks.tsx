@@ -4,7 +4,7 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { TaskText as Text, HOST_FONT as F, HOST_LINE, useTasksFontScale } from "../typography";
 import { withAlpha } from "../../components/theme-tokens";
 import { checkbackTip } from "../../../shared/checkback-time";
-import { useAgentCheckbacks, useOverseerId, useSpecialistName } from "../data/checkbacks";
+import { useAgentChannels, useAgentCheckbacks, useOverseerId, useSpecialistName } from "../data/checkbacks";
 import type { TaskTokens } from "./tokens";
 import { tipProps } from "./card-hints";
 
@@ -19,7 +19,8 @@ export function CardBoardMarks(props: { agentId: string; tokens: TaskTokens }) {
   const scale = useTasksFontScale();
   const overseer = overseerId === props.agentId;
   const specialist = useSpecialistName(props.agentId);
-  if (!overseer && !specialist && checkbacks.length === 0) return null;
+  const channels = useAgentChannels(props.agentId);
+  if (!overseer && !specialist && checkbacks.length === 0 && channels.length === 0) return null;
   const { tokens } = props;
   const height = Math.round(HOST_LINE.sm * scale);
   return (
@@ -36,6 +37,13 @@ export function CardBoardMarks(props: { agentId: string; tokens: TaskTokens }) {
           style={{ flexDirection: "row", alignItems: "center", gap: 3, height, paddingHorizontal: 5, borderRadius: 4, backgroundColor: withAlpha(tokens.accent, tokens.isDark ? 0.16 : 0.09) }}>
           <Icon name="Bot" size={11} color={tokens.accentText} />
           <Text numberOfLines={1} style={{ fontSize: F.sm, lineHeight: HOST_LINE.sm, fontWeight: "600", color: tokens.accentText }}>Specialist</Text>
+        </View>
+      ) : null}
+      {channels.length ? (
+        <View {...tipProps(`Gets new messages from ${channels.map((name) => `#${name}`).join(", ")} (Slack)`)} testID="task-card-channels"
+          style={{ flexDirection: "row", alignItems: "center", gap: 2, height, paddingHorizontal: 4, borderRadius: 4, backgroundColor: withAlpha(tokens.foreground, tokens.isDark ? 0.1 : 0.06) }}>
+          <Icon name="Hash" size={11} color={tokens.foregroundMuted} />
+          <Text numberOfLines={1} style={{ fontSize: F.sm, lineHeight: HOST_LINE.sm, color: tokens.foregroundMuted, maxWidth: 90 }}>{channels[0]}{channels.length > 1 ? ` +${channels.length - 1}` : ""}</Text>
         </View>
       ) : null}
       {checkbacks.length ? (

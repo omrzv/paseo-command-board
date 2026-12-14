@@ -3,6 +3,7 @@ import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { type Checkback, type CheckbackKind, checkbacksAddRpc, checkbacksCancelRpc, checkbacksListRpc } from "../../../shared/checkbacks-rpc";
 import { overseerOpenRpc, overseerStatusRpc } from "../../../shared/overseer-rpc";
 import { specialistsListRpc } from "../../../shared/standing-rpc";
+import { channelLinksListRpc } from "../../../shared/channel-links-rpc";
 
 /**
  * This fork: the board's copy of the server's pending check-backs and the
@@ -15,10 +16,10 @@ const POLL_MS = 30_000;
 const EMPTY: readonly Checkback[] = [];
 
 /** `specialists`: agent id → the standing specialist's name (`server/specialists.ts`), for the card's mark. */
-type Snapshot = { byAgent: ReadonlyMap<string, readonly Checkback[]>; overseerId: string | null; specialists: ReadonlyMap<string, string> };
+type Snapshot = { byAgent: ReadonlyMap<string, readonly Checkback[]>; overseerId: string | null; specialists: ReadonlyMap<string, string>; /** agent id → its linked Slack channels (`server/channel-links.ts`). */ channels: ReadonlyMap<string, readonly string[]> };
 
 let client: Pick<PluginClientContext, "rpc"> | null = null;
-let snapshot: Snapshot = { byAgent: new Map(), overseerId: null, specialists: new Map() };
+let snapshot: Snapshot = { byAgent: new Map(), overseerId: null, specialists: new Map(), channels: new Map() };
 const listeners = new Set<() => void>();
 let reading: Promise<void> | null = null;
 
@@ -66,15 +67,17 @@ export function refreshCheckbacks(): Promise<void> {
   if (!rpc) return Promise.resolve();
   reading ??= (async () => {
     try {
-      const [list, overseer, specialists] = await Promise.all([
+      const [list, overseer, specialists, links] = await Promise.all([
         rpc(checkbacksListRpc, {}).then((result) => result.checkbacks, () => null),
         rpc(overseerStatusRpc, {}).then((result) => result.agentId, () => undefined),
         rpc(specialistsListRpc, {}).then((result) => result.specialists, () => null),
+        rpc(channelLinksListRpc, {}).then((result) => result.links, () => null),
       ]);
       publish({
         byAgent: list ? groupCheckbacks(list) : snapshot.byAgent,
         overseerId: overseer === undefined ? snapshot.overseerId : overseer,
         specialists: Array.isArray(specialists) ? new Map(specialists.flatMap((entry) => (entry.agentId ? [[entry.agentId, entry.name] as const] : []))) : snapshot.specialists,
+        channels: Array.isArray(links) ? channelsByAgent(links, specialists ?? []) : snapshot.channels,
       });
     } finally {
       reading = null;
@@ -100,6 +103,25 @@ export function useAgentCheckbacks(agentId: string): readonly Checkback[] {
 
 export function useOverseerId(): string | null {
   return useSyncExternalStore(subscribe, () => snapshot.overseerId, () => null);
+}
+
+/** Each agent's linked channels: direct links, and a specialist's links on its current agent. */
+export function channelsByAgent(links: ReadonlyArray<{ channelName: string; enabled: boolean; target: { kind: "agent"; agentId: string } | { kind: "specialist"; slug: string } }>, specialists: ReadonlyArray<{ slug: string; agentId: string | null }>): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const agentOfSpecialist = new Map(specialists.map((entry) => [entry.slug, entry.agentId] as const));
+  for (const link of links) {
+    if (!link.enabled) continue;
+    const agentId = link.target.kind === "agent" ? link.target.agentId : agentOfSpecialist.get(link.target.slug);
+    if (!agentId) continue;
+    out.set(agentId, [...(out.get(agentId) ?? []), link.channelName]);
+  }
+  return out;
+}
+
+const NO_CHANNELS: readonly string[] = [];
+/** The Slack channels linked to this agent. */
+export function useAgentChannels(agentId: string): readonly string[] {
+  return useSyncExternalStore(subscribe, () => snapshot.channels.get(agentId) ?? NO_CHANNELS, () => NO_CHANNELS);
 }
 
 /** The standing specialist this agent is, by name, else null. */
@@ -136,5 +158,5 @@ export function resetCheckbacksForTest(): void {
   poll(false);
   client = null;
   reading = null;
-  snapshot = { byAgent: new Map(), overseerId: null, specialists: new Map() };
+  snapshot = { byAgent: new Map(), overseerId: null, specialists: new Map(), channels: new Map() };
 }

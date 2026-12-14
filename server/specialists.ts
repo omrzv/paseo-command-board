@@ -27,7 +27,7 @@ import { defaultModel } from "./overseer";
  *   `board_needs_you` ask, or goes through the Assistant's drafts.
  */
 
-export const SPECIALIST_TOOL_NAMES = ["board_needs_you", "board_check_back_later", "board_learn", "board_skill", "board_specialist_memory"] as const;
+export const SPECIALIST_TOOL_NAMES = ["board_needs_you", "board_check_back_later", "board_learn", "board_skill", "board_specialist_memory", "board_slack_draft", "board_artifacts_search", "board_artifact_add"] as const;
 const MEMORY_MAX = 20_000;
 const MAX_SPECIALISTS = 20;
 
