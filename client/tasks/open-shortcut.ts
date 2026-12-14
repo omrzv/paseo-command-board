@@ -28,8 +28,8 @@ interface ShortcutRuntime {
 
 /** Bundles are evaluated per host; keyboard ownership and recording are device-wide. */
 function runtime(): ShortcutRuntime {
-  const holder = globalThis as typeof globalThis & { __betterPaseoTasksShortcutV1?: ShortcutRuntime };
-  return holder.__betterPaseoTasksShortcutV1 ??= { selected: null, capture: null };
+  const holder = globalThis as typeof globalThis & { __controlRoomTasksShortcutV2?: ShortcutRuntime };
+  return holder.__controlRoomTasksShortcutV2 ??= { selected: null, capture: null };
 }
 
 let registration: Registration | null = null;

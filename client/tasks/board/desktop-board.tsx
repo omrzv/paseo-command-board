@@ -18,6 +18,7 @@ import { useOverseerSelect } from "./overseer-button";
 import { useAutoOpenWaiting } from "./auto-open-waiting";
 import { useOverseerId } from "../data/checkbacks";
 import { AssistantColumn, TabletAssistantFab } from "./assistant-panel";
+import { isShortcutMac } from "../open-shortcut";
 import { PeopleHideStrip, PeopleRail, readPeopleHidden, writePeopleHidden } from "./people-rail";
 import { hideFromReview } from "../actions/review-hidden";
 import { ReviewCell, ReviewFoldRow } from "./review-inbox";
@@ -234,6 +235,21 @@ export function DesktopBoard(props: {
   const [artifactsFolded, setArtifactsFolded] = useState(true);
   const [keysFolded, setKeysFolded] = useState(true);
   const [standingFolded, setStandingFolded] = useState(true);
+  // This fork: Cmd/Ctrl+S folds or brings back the left side while the board is on screen.
+  const peopleHiddenRef = useRef(peopleHidden);
+  peopleHiddenRef.current = peopleHidden;
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof window === "undefined" || !board.visible) return;
+    const mac = isShortcutMac();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.repeat) return;
+      if (event.code !== "KeyS" || event.shiftKey || event.altKey || !(mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return;
+      event.preventDefault();
+      setPeopleHidden(!peopleHiddenRef.current);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [board.visible, setPeopleHidden]);
   const waitingEmpty = todosShown && tasks.ready && !lanes.needs_input.loading && lanes.needs_input.cards.length === 0;
   const autoFolded = useRef(false);
   useEffect(() => {

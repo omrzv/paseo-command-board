@@ -41,8 +41,8 @@ On a phone the board is one lane at a time, with a switch for **Agents · Slack 
 drawer, and a round Assistant button. On a pad you get the lanes with a details sidebar.
 
 On web and desktop, **⌘G** (Ctrl+G elsewhere) opens the board from any view in Paseo, and pressed on the
-board takes you back; change it in the board's settings. One narrow rail beside the left side holds its
-fold (`«`) and the folded Artifacts, Keys and Specialists panels.
+board takes you back; change it in the board's settings. **⌘S** on the board folds or brings back the left
+side. One narrow rail beside it holds its fold (`«`) and the folded Artifacts, Keys and Specialists panels.
 
 ## Highlights
 
