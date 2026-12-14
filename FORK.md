@@ -47,7 +47,7 @@ so settings and turn history carry over.
   reorder.
 - **Team** (`server/team.ts`, `bin/team.mjs`, `agents/team-agent.md`): team members' tasks, a
   manager area, and a team agent that asks people for status on Slack and suggests new tasks.
-- **Keys** (`server/keys.ts`, `bin/keys.mjs`): API keys in the macOS Keychain, findable by env var.
+- **Keys** (`server/keys.ts`, `bin/keys.mjs`): API keys in the macOS Keychain. Agents use them by name only: `keys.mjs run NAME -- <command>` puts the value in the command's environment and redacts it from the output; `get` prints only to a terminal.
 - **Today strip** (`server/calendar.ts`): today's meetings from a Google Calendar iCal address.
   `ical.js` is vendored in `server/vendor/` because a managed install removes `node_modules`.
 - **Details stay a side panel on a computer**, never a bottom sheet (touch devices keep it).
