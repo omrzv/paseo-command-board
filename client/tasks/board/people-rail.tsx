@@ -50,7 +50,7 @@ export function PeopleRail(props: { theme: PluginTheme; slackOpen: number; todos
   const tokens = taskTokens(props.theme);
   const count = (value: number, color: string) => (value > 0 ? <Text style={{ fontSize: F.sm, fontWeight: "700", color }}>{value}</Text> : null);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Show Slack, My tasks and Team" onPress={props.onShow} testID="people-rail"
+    <Pressable accessibilityRole="button" accessibilityLabel="Show Slack, My tasks and Team" onPress={props.onShow} testID="people-rail" {...tipProps("Show Slack, My tasks and Team (⌘S)")}
       style={props.docked ? { width: RAIL_WIDTH, alignItems: "center", paddingTop: 10, paddingBottom: 8, gap: 8 } : { width: RAIL_WIDTH, alignItems: "center", paddingTop: 10, gap: 8, borderRightWidth: 1, borderRightColor: tokens.card.border }}>
       <Icon name="ChevronsRight" size={16} color={tokens.foregroundMuted} />
       <View style={{ alignItems: "center", gap: 3 }}>
@@ -73,7 +73,7 @@ export function PeopleRail(props: { theme: PluginTheme; slackOpen: number; todos
 export function PeopleHideStrip(props: { theme: PluginTheme; onHide(): void }) {
   const tokens = taskTokens(props.theme);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Hide Slack, My tasks and Team" onPress={props.onHide} testID="people-hide" {...tipProps("Hide Slack, My tasks and Team")}
+    <Pressable accessibilityRole="button" accessibilityLabel="Hide Slack, My tasks and Team" onPress={props.onHide} testID="people-hide" {...tipProps("Hide Slack, My tasks and Team (⌘S)")}
       style={(state) => {
         const hovered = (state as { hovered?: boolean }).hovered === true;
         return { width: 30, height: 30, marginBottom: 4, borderRadius: 7, alignItems: "center", justifyContent: "center", backgroundColor: hovered || state.pressed ? withAlpha(tokens.foreground, 0.08) : "transparent" };
