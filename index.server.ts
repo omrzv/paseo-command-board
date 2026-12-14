@@ -40,6 +40,8 @@ import { createAskStore, needsYouTool, registerAsksServer } from "./server/asks"
 import { createSlackInbox, registerSlackServer } from "./server/slack";
 // This fork: the artifact bank (files and links people sent you, with what is inside).
 import { artifactTools, createArtifactBank, registerArtifactsServer } from "./server/artifacts";
+// This fork: Slack channel → agent links.
+import { createChannelLinks, registerChannelLinks, slackDraftTool } from "./server/channel-links";
 import { createTodoStore, registerTodosServer } from "./server/todos";
 import { registerReplyImagesServer } from "./server/reply-images";
 // This fork: the reply box's dictate button, transcribed with Paseo's local speech model.
@@ -321,7 +323,9 @@ export default function contribute(server: PluginServerContext) {
   registerOutboxServer(server, outbox);
   registerAssistantPermissions(server, (agentId) => overseer.isOverseer(agentId));
   const specialists = createSpecialists();
-  const standing = registerStanding(server, { keeper, skills: createSkillLibrary(), specialists, routines: createRoutineStore(), todos: todoStore, sharedTools: artifactTools(artifactBank) });
+  const channelLinks = createChannelLinks({ credentials: () => slackInbox.credentials(), specialists });
+  const stopChannelLinks = registerChannelLinks(server, channelLinks, keeper);
+  const standing = registerStanding(server, { keeper, skills: createSkillLibrary(), specialists, routines: createRoutineStore(), todos: todoStore, sharedTools: [...artifactTools(artifactBank), slackDraftTool({ links: channelLinks, outbox, specialists })] });
   assistantSet = [
     ...overseerTools({ overseer, checkbacks, reviews, reads }),
     needsYouTool(askStore),
@@ -515,5 +519,5 @@ export default function contribute(server: PluginServerContext) {
 
   // The highlighter and its cache sit at module scope on purpose, shared by
   // every contribution, so a single teardown must not dispose them.
-  return () => { stopAutomaticUpdateCheck(); stopTasksServer(); stopCheckbacks(); stopMemory(); standing.stop(); stopArtifacts(); };
+  return () => { stopAutomaticUpdateCheck(); stopTasksServer(); stopCheckbacks(); stopMemory(); standing.stop(); stopArtifacts(); stopChannelLinks(); };
 }

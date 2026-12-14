@@ -80,6 +80,11 @@ so settings and turn history carry over.
   **routines** on a timer or a loopback-only webhook (to a specialist or a Paseo schedule), and **/learn**
   skills that agents propose and only you approve (`server/specialists.ts`, `server/routines.ts`,
   `server/skills.ts`, `client/tasks/board/standing-column.tsx`, `bin/board.mjs`).
+- **Slack channels → agents** (`server/channel-links.ts`, `client/tasks/board/channel-links.tsx`): the Slack
+  column's # button links a channel you are in to an agent or a specialist, with a note on what to do. Every minute
+  people's new messages and thread replies there (not yours, not bots') go to it, marked as Slack data, when it is
+  free. Only you make or remove links; its replies are drafts (`board_slack_draft`, linked channels only) you Send.
+  Linked agents' cards carry a #channel mark. A link starts at creation: no history is sent.
 - **The Assistant remembers you** (`server/assistant-memory.ts`, `server/assistant-connections.ts`): its home
   (`plugin-data/better-paseo/overseer/`) holds `SOUL.md` (tone, how you like things done, your rules), `MEMORY.md`
   (dated facts: people, projects, recurring tasks, decisions, dates) and `CONNECTIONS.md` (Slack and whether its token

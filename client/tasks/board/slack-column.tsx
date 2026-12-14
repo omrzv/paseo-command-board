@@ -23,6 +23,7 @@ import { LinkedText } from "../cards/linked-text";
 import { todosAddRpc } from "../../../shared/todos-rpc";
 import { todosChanged } from "./todo-events";
 import { SlackAgentPicker, slackOrigin, useSlackForward } from "./slack-forward";
+import { ChannelLinksSection } from "./channel-links";
 import type { TaskCard } from "../model";
 
 const POLL_MS = 30_000;
@@ -117,6 +118,8 @@ export function SlackColumn(props: { theme: PluginTheme; width: number; visible:
     }, () => refresh());
   }, [change, refresh]);
 
+  // This fork: the channel → agent links, shown from the header's # button.
+  const [linksOpen, setLinksOpen] = useState(false);
   if (status === null || (hidden && !props.fill)) return null;
   const open = items.filter((item) => item.state === "open" && item.kind !== "message");
   const messages = items.filter((item) => item.state === "open" && item.kind === "message").sort((left, right) => right.at - left.at);
@@ -139,6 +142,7 @@ export function SlackColumn(props: { theme: PluginTheme; width: number; visible:
         <Text style={{ fontSize: F.base, fontWeight: "600", color: tokens.foreground }}>Slack</Text>
         <Text style={{ fontSize: F.base, color: tokens.foregroundMuted }}>{status.connected ? open.length : ""}</Text>
         <View style={{ flex: 1 }} />
+        {status.connected ? <HeaderButton icon="Hash" label={linksOpen ? "Hide channel links" : "Channels → agents"} tokens={tokens} onPress={() => setLinksOpen((open) => !open)} /> : null}
         {status.connected ? (
           <HeaderButton icon={status.scanning ? "Loader" : "RefreshCw"} label={status.scanning ? "Scanning Slack…" : "Scan Slack now"} tokens={tokens} onPress={() => { void rpc.current.scan({}).then((result) => setStatus(result.status)); }} />
         ) : props.fill ? null : (
@@ -150,6 +154,7 @@ export function SlackColumn(props: { theme: PluginTheme; width: number; visible:
         <ConnectForm tokens={tokens} onConnected={(next) => { setStatus(next); refresh(); }} />
       ) : (
         <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingRight: 8, paddingBottom: 16 }}>
+          {linksOpen ? <ChannelLinksSection tokens={tokens} tint={SLACK_COLOR} /> : null}
           {status.error ? <Text style={{ fontSize: F.sm, color: tokens.danger }}>{status.error}</Text> : null}
           {open.length === 0 && messages.length === 0 ? (
             <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted, paddingVertical: 12 }}>
