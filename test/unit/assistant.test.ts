@@ -17,6 +17,8 @@ import { createCheckbackStore } from "../../server/checkbacks";
 import { createStopMarks } from "../../server/tasks/stop-marks";
 import { createTodoStore } from "../../server/todos";
 import { createAssistantMemory, memoryTool } from "../../server/assistant-memory";
+import { assistantSpecialistTools, createSpecialists } from "../../server/specialists";
+import { createSkillLibrary, learnTool, skillTool } from "../../server/skills";
 import type { SlackCall } from "../../server/slack";
 import { isAssistantKey } from "../../client/tasks/board/assistant-state";
 import { pendingCount, shownDrafts } from "../../client/tasks/data/assistant-outbox";
@@ -294,6 +296,10 @@ describe("the Assistant's permissions", () => {
       ...setupTools(),
       // This fork: the Assistant's memory (`server/assistant-memory.ts`).
       memoryTool({ overseer, memory: createAssistantMemory({ home: join(dir, "home") }) }),
+      // Standing work: its specialist tools, and the skill tools every session gets at open.
+      ...assistantSpecialistTools(createSpecialists({ path: join(dir, "sp.json"), root: join(dir, "sp") })),
+      learnTool(createSkillLibrary(join(dir, "skills"))),
+      skillTool([{ slug: "a", name: "A", description: "a", body: "a" }])!,
     ];
     expect(set.map((entry) => entry.name).sort()).toEqual([...ASSISTANT_TOOL_NAMES].sort());
     expect(assistantAllowedTools()).toContain("mcp__paseo__board_digest");

@@ -34,6 +34,11 @@ export const ASSISTANT_TOOL_NAMES = [
   "board_outbox",
   // This fork: its memory (`server/assistant-memory.ts`); written silently, so never a prompt.
   "board_memory",
+  // Standing work (`server/specialists.ts`, `server/skills.ts`): hand jobs to specialists, propose and read skills.
+  "board_specialists",
+  "board_hand_to_specialist",
+  "board_learn",
+  "board_skill",
 ] as const;
 
 /** Claude's `allowedTools` entries for them. */

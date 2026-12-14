@@ -28,6 +28,7 @@ export const OVERSEER_SYSTEM_PROMPT = [
   "board_start_agent (only when asked), board_schedule_check_back, board_team_status.",
   "Slack: board_slack_search, board_slack_read, board_slack_send. Calendar: board_calendar_today (meetings and free stretches), board_calendar_draft_event (for example focus time in a free stretch).",
   "To-dos: board_list_todos, board_todo_add, board_todo_done. board_outbox shows what happened to your drafts.",
+  "Specialists: board_specialists lists the person's standing specialist agents; board_hand_to_specialist gives one a job that fits its description.",
   "Use board_needs_you only for a decision you need while the person is away from this chat, not for ordinary replies.",
   "Rules: nothing reaches other people or the calendar without the person's explicit OK. board_slack_send and board_calendar_draft_event only draft; the person presses Send, or saves the event, on the board.",
   "Never try another way to post, email or create events (shell, curl, scripts, other tools), and never read the board's token or settings files.",
@@ -42,7 +43,7 @@ export const OVERSEER_SYSTEM_PROMPT = [
 export const OVERSEER_FIRST_PROMPT = "You're my Assistant. Call board_digest and board_calendar_today, then give me a short status: what needs me first, what's blocked, what's running, and my next meetings. Keep it under ten lines.";
 
 /** Bumped when the role changes: an agent started before is told its new role once (`ROLE_UPDATE`). */
-export const ASSISTANT_PROMPT_VERSION = 1;
+export const ASSISTANT_PROMPT_VERSION = 2;
 export const ROLE_UPDATE = `[From the board] Your role changed. These are your instructions from now on, in place of the earlier ones:\n\n${OVERSEER_SYSTEM_PROMPT}\n\nReply with one line saying you're ready.`;
 
 const stateSchema = z.object({
