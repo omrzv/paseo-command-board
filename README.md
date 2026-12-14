@@ -53,6 +53,9 @@ drawer, and a round Assistant button. On a pad you get the lanes with a details 
 - **Slack inbox.** Your DMs, group DMs and @mentions, read with your own user token. A small model keeps
   the ones that are asks for you. Reply in the thread, turn a message into a task, start an agent on it,
   or send it to an agent you already have.
+- **Channels → agents.** Link a Slack channel to an agent or a specialist (the Slack panel's **#**) and say
+  what it should do. People's new messages and thread replies there go to it on their own, when it's free.
+  Its replies are drafts you send. Only you make or remove a link; no history is sent.
 - **Artifact bank.** Every file and link people sent you on Slack (DMs, group DMs, @mentions, back a year),
   plus anything an agent adds from email or Drive. Each one has a local copy where possible and a short
   "what's inside", read from the content itself: text, Office files, PDFs and images. Search it by topic,
@@ -129,6 +132,7 @@ Everything stays on the daemon, under `~/.paseo/plugin-data/better-paseo/`:
 - To-dos, team and keys metadata (no values).
 - The Assistant's home and its drafts.
 - Specialists, routines and skills.
+- Channel links (`channel-links.json`).
 - The artifact bank (`artifacts/`: its index and the local copies of files people sent you).
 
 What leaves the machine:
