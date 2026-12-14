@@ -13,7 +13,7 @@ let listeners: Set<(event: KeyboardEvent) => void>;
 
 function press(overrides: Partial<KeyboardEvent> = {}) {
   const event = {
-    code: "KeyY", key: "Y", ctrlKey: false, metaKey: true, shiftKey: true, altKey: false,
+    code: "KeyE", key: "E", ctrlKey: false, metaKey: true, shiftKey: true, altKey: false,
     repeat: false, isComposing: false, defaultPrevented: false,
     preventDefault(this: { defaultPrevented: boolean }) { this.defaultPrevented = true; },
     stopImmediatePropagation: vi.fn(), ...overrides,
@@ -145,8 +145,8 @@ describe("shortcut codec", () => {
     expect(shortcutFromEvent(event, true)).toBe("Mod+Alt+KeyJ");
     expect(shortcutFromEvent({ ...event, metaKey: false, altKey: false, shiftKey: true }, true)).toBeNull();
     expect(shortcutFromEvent({ ...event, code: "MetaLeft" }, true)).toBeNull();
-    expect(shortcutLabel(DEFAULT_OPEN_TASKS_SHORTCUT, true)).toBe("Command + Shift + Y");
-    expect(shortcutLabel(DEFAULT_OPEN_TASKS_SHORTCUT, false)).toBe("Ctrl + Shift + Y");
+    expect(shortcutLabel(DEFAULT_OPEN_TASKS_SHORTCUT, true)).toBe("Command + Shift + E");
+    expect(shortcutLabel(DEFAULT_OPEN_TASKS_SHORTCUT, false)).toBe("Ctrl + Shift + E");
   });
   it.each(["", "KeyY", "Shift+KeyY", "Mod+Mod+KeyY", "Mod+KeyUnknown", 4, {}])("rejects invalid stored shortcuts: %s", (value) => {
     expect(validTasksShortcut(value)).toBe(false);

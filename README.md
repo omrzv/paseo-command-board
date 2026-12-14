@@ -40,6 +40,10 @@ Slack and hand out jobs from the board. Nothing reaches another person until you
 On a phone the board is one lane at a time, with a switch for **Agents · Slack · My tasks**, a details
 drawer, and a round Assistant button. On a pad you get the lanes with a details sidebar.
 
+On web and desktop, **⌘⇧E** (Ctrl+Shift+E elsewhere) opens the board from any view in Paseo; change it in
+the board's settings. The strip down the left side's right edge folds Slack, My tasks and Team away at
+once, and the rail that replaces it brings them back.
+
 ## Highlights
 
 - **To review as an inbox.** A finished turn stays until you reply, press **Done** or archive it. Cards
