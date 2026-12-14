@@ -58,6 +58,7 @@ import { sortsLoadedOnly } from "./sort";
 import { SlackColumn } from "./slack-column";
 import { TodoColumn } from "./todo-column";
 import { KeysColumn } from "./keys-column";
+import { ArtifactsColumn } from "./artifacts-column";
 import { TeamColumn } from "./team-column";
 import { PhoneToday } from "./today-strip";
 import { useOverseerSelect } from "./overseer-button";
@@ -90,12 +91,14 @@ const SHEET_FILTER_BODY = { ...SHEET_BODY, flex: 1, minHeight: 0 } as const;
 type Sheet = { kind: "filters"; focus?: "sort" } | { kind: "details"; selection: SidebarSelection; scrollBack: DetailScrollOffsets[]; initialScroll?: DetailScrollOffsets } | null;
 type DetailNavigation = Exclude<SelectionAction, { type: "jump" }> | { type: "jump"; id: string; offsets: DetailScrollOffsets };
 
-type PhoneView = "board" | "slack" | "todos" | "team" | "keys";
+type PhoneView = "board" | "slack" | "todos" | "team" | "files" | "keys";
 const VIEWS: { id: PhoneView; label: string; icon: string }[] = [
   { id: "board", label: "Agents", icon: "SquareKanban" },
   { id: "slack", label: "Slack", icon: "Slack" },
   { id: "todos", label: "Mine", icon: "ListChecks" },
   { id: "team", label: "Team", icon: "Users" },
+  // This fork: the artifact bank (`artifacts-column.tsx`).
+  { id: "files", label: "Files", icon: "Library" },
   { id: "keys", label: "Keys", icon: "KeyRound" },
 ];
 
@@ -429,6 +432,7 @@ export function PhoneBoard(props: {
       {view === "todos" ? <View style={{ flex: 1, minHeight: 0, backgroundColor: palette.panel }}><TodoColumn theme={theme} width={0} visible={board.visible} fill paseo={board.paseo} onOpenAgent={board.callbacks.onOpen} onOpenWorkspace={board.openWorkspace} /></View> : null}
       {view === "team" ? <View style={{ flex: 1, minHeight: 0, backgroundColor: palette.panel }}><TeamColumn theme={theme} visible={board.visible} fill /></View> : null}
       {view === "keys" ? <View style={{ flex: 1, minHeight: 0, backgroundColor: palette.panel }}><KeysColumn theme={theme} width={0} visible={board.visible} fill /></View> : null}
+      {view === "files" ? <View style={{ flex: 1, minHeight: 0, backgroundColor: palette.panel }}><ArtifactsColumn theme={theme} width={0} visible={board.visible} fill /></View> : null}
       {view !== "board" ? null : <>
       <View style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 6, paddingRight: 6 }}>
         <RoundButton

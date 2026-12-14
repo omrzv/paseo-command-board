@@ -107,13 +107,14 @@ async function findClaude(): Promise<string | null> {
 }
 
 /** Runs one prompt through `claude -p` in a neutral directory, without tools, MCP, skills or settings. */
-export async function runClaude(prompt: string, directory: string, systemPrompt: string = SYSTEM_PROMPT): Promise<string> {
+export async function runClaude(prompt: string, directory: string, systemPrompt: string = SYSTEM_PROMPT, options: { tools?: string[] } = {}): Promise<string> {
   const claude = await findClaude();
   if (!claude) throw new Error("The Claude Code CLI was not found.");
   await mkdir(directory, { recursive: true });
   return new Promise<string>((resolve, reject) => {
     const child = spawnProcess(claude, [
-      "-p", "--model", MODEL, "--tools", "", "--no-session-persistence", "--strict-mcp-config",
+      // This fork: the artifact bank lets it Read one downloaded file (a PDF or an image) in `directory`.
+      "-p", "--model", MODEL, "--tools", (options.tools ?? []).join(","), ...(options.tools?.length ? ["--allowedTools", options.tools.join(",")] : []), "--no-session-persistence", "--strict-mcp-config",
       "--disable-slash-commands", "--setting-sources", "", "--system-prompt", systemPrompt,
     ], { cwd: directory, stdio: "pipe", env: { ...process.env } });
     let out = "";

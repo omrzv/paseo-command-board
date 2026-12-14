@@ -43,6 +43,8 @@ export function registerStanding(server: PluginServerContext, deps: {
   routines: RoutineStore;
   todos: ReturnType<typeof createTodoStore>;
   runSchedule?: (scheduleId: string) => Promise<{ ok: boolean; note: string }>;
+  /** Tools every agent and specialist also gets (the artifact bank's search and add). */
+  sharedTools?: AgentToolDefinition[];
 }): { extraTools: (kind: ToolSetKind) => Promise<AgentToolDefinition[]>; specialistTools: AgentToolDefinition[]; stop: () => void } {
   const runSchedule = deps.runSchedule ?? runPaseoSchedule;
 
@@ -61,9 +63,11 @@ export function registerStanding(server: PluginServerContext, deps: {
   });
   const specialistTools = [specialistMemoryTool(deps.specialists)];
 
-  const extraTools = async (_kind: ToolSetKind): Promise<AgentToolDefinition[]> => {
+  const extraTools = async (kind: ToolSetKind): Promise<AgentToolDefinition[]> => {
     const skill = skillTool(await deps.skills.active());
-    return skill ? [learn, skill] : [learn];
+    // The Assistant has the shared tools in its own set already.
+    const shared = kind === "overseer" ? [] : deps.sharedTools ?? [];
+    return [learn, ...(skill ? [skill] : []), ...shared];
   };
 
   server.handle(skillsListRpc, async () => ({ skills: await deps.skills.views() }));

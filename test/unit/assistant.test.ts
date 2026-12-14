@@ -19,6 +19,7 @@ import { createTodoStore } from "../../server/todos";
 import { createAssistantMemory, memoryTool } from "../../server/assistant-memory";
 import { assistantSpecialistTools, createSpecialists } from "../../server/specialists";
 import { createSkillLibrary, learnTool, skillTool } from "../../server/skills";
+import { artifactTools, createArtifactBank } from "../../server/artifacts";
 import type { SlackCall } from "../../server/slack";
 import { isAssistantKey } from "../../client/tasks/board/assistant-state";
 import { pendingCount, shownDrafts } from "../../client/tasks/data/assistant-outbox";
@@ -300,6 +301,7 @@ describe("the Assistant's permissions", () => {
       ...assistantSpecialistTools(createSpecialists({ path: join(dir, "sp.json"), root: join(dir, "sp") })),
       learnTool(createSkillLibrary(join(dir, "skills"))),
       skillTool([{ slug: "a", name: "A", description: "a", body: "a" }])!,
+      ...artifactTools(createArtifactBank({ dir: join(dir, "art"), credentials: async () => null, run: async () => "", runRead: async () => "" })),
     ];
     expect(set.map((entry) => entry.name).sort()).toEqual([...ASSISTANT_TOOL_NAMES].sort());
     expect(assistantAllowedTools()).toContain("mcp__paseo__board_digest");

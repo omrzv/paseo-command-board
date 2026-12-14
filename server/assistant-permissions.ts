@@ -39,6 +39,9 @@ export const ASSISTANT_TOOL_NAMES = [
   "board_hand_to_specialist",
   "board_learn",
   "board_skill",
+  // The artifact bank (`server/artifacts.ts`): search, and add what someone sent.
+  "board_artifacts_search",
+  "board_artifact_add",
 ] as const;
 
 /** Claude's `allowedTools` entries for them. */
