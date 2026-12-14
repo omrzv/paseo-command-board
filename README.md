@@ -8,6 +8,14 @@ your standing specialists. Above them is today's calendar, and on the right a pe
 answers about all of it. You answer agents, read their whole conversation, review their work, reply on
 Slack and hand out jobs from the board. Nothing reaches another person until you press **Send**.
 
+![The board: Slack asks, my tasks and the team beside the agent lanes. Cards show a Specialist tag and the Slack channel they follow.](https://raw.githubusercontent.com/omrzv/paseo-command-board/main/docs/media/1-board.png)
+
+| Channels → agents | Artifact bank | Specialists | Phone |
+| --- | --- | --- | --- |
+| <img src="https://raw.githubusercontent.com/omrzv/paseo-command-board/main/docs/media/2-channels.png" width="200" alt="Slack panel: two channels linked to agents, and the picker for linking a third"> | <img src="https://raw.githubusercontent.com/omrzv/paseo-command-board/main/docs/media/3-artifacts.png" width="200" alt="Artifacts panel searching latency: a dashboard screenshot and a board deck"> | <img src="https://raw.githubusercontent.com/omrzv/paseo-command-board/main/docs/media/4-specialists.png" width="200" alt="Specialists panel: two specialists, two routines and a skill to review"> | <img src="https://raw.githubusercontent.com/omrzv/paseo-command-board/main/docs/media/5-phone.png" width="160" alt="Phone: the Review lane with a question card and the security specialist's card"> |
+
+<sub>Sample data on a demo host: Northwind, its people and projects are made up.</sub>
+
 > Command Board is a fork of [Better Paseo](https://github.com/RoundRedDot/better-paseo) (MIT), which is
 > itself a fork of [Beautiful Chat](https://github.com/ABorakati/beautiful-chat). Everything Better Paseo
 > does is still here: the compact chat timeline, tool icons, block details, the Tasks board on phone and

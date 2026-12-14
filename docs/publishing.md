@@ -31,8 +31,8 @@ Categories). Reviewers read the code and do not run it (getpaseo/plugins REVIEW.
    Plus a one-time copy of `plugin-data/better-paseo` into the new directory, for your own data.
 2. **Update check.** `server/update-check.ts` only recognises RoundRedDot's remote and reads RoundRedDot's
    `better-paseo-assets/versions.json`. Point it at your own versions file, or turn it off.
-3. **Media.** The `paseo-plugin.json` `media` entries are upstream's promo images. The board is visual, so
-   at least one image is required: your own screenshots, as HTTPS png/jpg/webp/gif (no SVG), in English.
+3. **Media.** Done: five screenshots of a demo host with sample data in `docs/media/`, listed in
+   `paseo-plugin.json` `media` as raw GitHub HTTPS URLs on `main`.
 4. **README and OVERVIEW.** `README.md` and `README-zh.md` are upstream's (95 KB).
    - Write a new README.
    - Write `OVERVIEW.md` covering purpose, setup, data access, permissions and limitations. It must not

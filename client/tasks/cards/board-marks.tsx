@@ -24,7 +24,7 @@ export function CardBoardMarks(props: { agentId: string; tokens: TaskTokens }) {
   const { tokens } = props;
   const height = Math.round(HOST_LINE.sm * scale);
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0, marginTop: 1 }} testID="task-card-board-marks">
+    <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center", gap: 4, flexShrink: 1, maxWidth: "50%", marginTop: 1 }} testID="task-card-board-marks">
       {overseer ? (
         <View {...tipProps("Your Assistant: open it with the toolbar's Assistant button or `")} testID="task-card-overseer"
           style={{ flexDirection: "row", alignItems: "center", gap: 3, height, paddingHorizontal: 5, borderRadius: 4, backgroundColor: withAlpha(tokens.accent, tokens.isDark ? 0.24 : 0.14) }}>
