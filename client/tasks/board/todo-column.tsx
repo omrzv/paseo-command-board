@@ -3,7 +3,10 @@ import { Pressable, ScrollView, TextInput, View, type TextStyle } from "react-na
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { withAlpha } from "../../components/theme-tokens";
+import { mix, withAlpha } from "../../components/theme-tokens";
+import { assignProject, useBoardProjects } from "../data/checkbacks";
+import { projectInk } from "../project-colors";
+import type { BoardProject } from "../../../shared/projects-rpc";
 import { TaskText as Text, HOST_FONT as F } from "../typography";
 import { taskTokens, type TaskTokens } from "../cards/tokens";
 import { LinkedText } from "../cards/linked-text";
@@ -83,7 +86,7 @@ export function TodoColumn(props: { theme: PluginTheme; width: number; visible: 
     return () => { alive.current = false; clearInterval(timer); stop(); };
   }, [refresh, props.visible]);
 
-  const patch = useCallback((id: string, change: Partial<Pick<Todo, "title" | "notes" | "due" | "done">>) => {
+  const patch = useCallback((id: string, change: Partial<Pick<Todo, "title" | "notes" | "due" | "done" | "projectId">>) => {
     setTodos((current) => current?.map((todo) => (todo.id === id ? { ...todo, ...change, ...(change.done !== undefined ? { doneAt: change.done ? Date.now() : null } : {}) } : todo)) ?? current);
     void rpc.current.update({ id, ...change }).catch(refresh);
   }, [refresh]);
@@ -220,6 +223,8 @@ export function TodoColumn(props: { theme: PluginTheme; width: number; visible: 
             setStarting(null);
             setTodos((current) => current?.map((entry) => (entry.id === todo.id ? { ...entry, agentId, done: true, doneAt: Date.now() } : entry)) ?? current);
             void rpc.current.update({ id: todo.id, agentId, done: true }).catch(refresh);
+            // The agent joins the task's project, so its card takes the same colour.
+            if (todo.projectId && agentId) void assignProject(agentId, todo.projectId);
             // Stay on the board: the new agent shows up in its lanes; "Open agent" on the task jumps to it.
             setStartedNote(`Agent started: ${todo.title}`);
           }} />
@@ -238,7 +243,7 @@ function TodoRow(props: {
   today: string;
   tomorrow: string;
   onToggleOpen(): void;
-  onPatch(change: Partial<Pick<Todo, "title" | "notes" | "due" | "done">>): void;
+  onPatch(change: Partial<Pick<Todo, "title" | "notes" | "due" | "done" | "projectId">>): void;
   onRemove(): void;
   onStartAgent?(): void;
   onOpenAgent?(agentId: string): void;
@@ -248,6 +253,8 @@ function TodoRow(props: {
   onGive?(memberId: string): void;
 }) {
   const { todo, tokens } = props;
+  const projects = useBoardProjects();
+  const project: BoardProject | undefined = todo.projectId ? projects.find((entry) => entry.id === todo.projectId) : undefined;
   const [title, setTitle] = useState(todo.title);
   const [notes, setNotes] = useState(todo.notes);
   const [replying, setReplying] = useState(false);
@@ -263,7 +270,8 @@ function TodoRow(props: {
     { label: "No date", value: null },
   ];
   return (
-    <View ref={props.drag ? (props.drag.row(todo.id, "todos") as never) : undefined} collapsable={false} testID={`todo-${todo.id}`} style={{ borderRadius: 10, borderWidth: 1, borderColor: props.open ? withAlpha(tokens.accent, 0.6) : tokens.card.border, backgroundColor: tokens.card.background, padding: 8, paddingLeft: props.drag ? 2 : 8, gap: 6, opacity: props.drag?.dragging === todo.id ? 0.4 : todo.done && !props.open ? 0.6 : 1 }}>
+    <View ref={props.drag ? (props.drag.row(todo.id, "todos") as never) : undefined} collapsable={false} testID={`todo-${todo.id}`} style={{ borderRadius: 10, borderWidth: 1, borderColor: props.open ? withAlpha(tokens.accent, 0.6) : project ? withAlpha(project.color, tokens.isDark ? 0.45 : 0.6) : tokens.card.border, backgroundColor: project ? mix(tokens.card.background, project.color, tokens.isDark ? 0.15 : 0.2) : tokens.card.background, padding: 8, paddingLeft: props.drag ? 2 : 8, overflow: "hidden", gap: 6, opacity: props.drag?.dragging === todo.id ? 0.4 : todo.done && !props.open ? 0.6 : 1 }}>
+      {project ? <View pointerEvents="none" testID="todo-project-stripe" style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: tokens.isDark ? 4 : 5, backgroundColor: project.color }} /> : null}
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
         {props.drag ? <DragHandle drag={props.drag} dragKey={todo.id} color={withAlpha(tokens.foregroundMuted, 0.7)} /> : null}
         <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: todo.done }} accessibilityLabel={todo.done ? "Mark not done" : "Mark done"} onPress={() => props.onPatch({ done: !todo.done })} hitSlop={6}
@@ -272,8 +280,9 @@ function TodoRow(props: {
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={props.open ? "Close task" : "Open task"} onPress={props.onToggleOpen} style={{ flex: 1, gap: 3 }}>
           <Text style={{ fontSize: F.base, color: tokens.foreground, textDecorationLine: todo.done ? "line-through" : "none" }}>{todo.title}</Text>
-          {todo.due || (todo.notes && !props.open) ? (
+          {todo.due || project || (todo.notes && !props.open) ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              {project ? <Text testID="todo-project-name" numberOfLines={1} style={{ fontSize: F.sm, fontWeight: "700", color: projectInk(project.color, tokens.isDark) }}>{project.name}</Text> : null}
               {todo.due ? (
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
                   <Icon name="Calendar" size={11} color={dueColor} />
@@ -340,6 +349,21 @@ function TodoRow(props: {
                   <Text style={{ fontSize: F.sm - 1, color: memberColor(member, tokens.isDark), fontWeight: "600" }}>{member.name}</Text>
                 </Pressable>
               ))}
+            </View>
+          ) : null}
+          {projects.length ? (
+            <View testID="todo-project-picker" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 5 }}>
+              <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>Project</Text>
+              {projects.map((entry) => {
+                const selected = entry.id === todo.projectId;
+                return (
+                  <Pressable key={entry.id} accessibilityRole="button" accessibilityState={{ selected }} testID={`todo-project-${entry.id}`} onPress={() => props.onPatch({ projectId: selected ? null : entry.id })}
+                    style={{ height: 22, paddingHorizontal: 8, borderRadius: 11, flexDirection: "row", alignItems: "center", gap: 5, borderWidth: 1.5, borderColor: withAlpha(entry.color, selected ? 0.9 : 0.45), backgroundColor: selected ? withAlpha(entry.color, tokens.isDark ? 0.3 : 0.3) : "transparent" }}>
+                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: entry.color }} />
+                    <Text style={{ fontSize: F.sm - 1, fontWeight: selected ? "700" : "500", color: selected ? projectInk(entry.color, tokens.isDark) : tokens.foreground }}>{entry.name}</Text>
+                  </Pressable>
+                );
+              })}
             </View>
           ) : null}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>

@@ -15,6 +15,8 @@ import { TeamColumn } from "./team-column";
 import { sideColumnWidth } from "./side-columns";
 import { TodayStrip } from "./today-strip";
 import { ProjectStrip } from "./project-strip";
+import { mix } from "../../components/theme-tokens";
+import { SIDEBAR_HUE, panelTintAmount } from "../project-colors";
 import { archivedFoldsOnOpen } from "./archived-fold";
 import { useOverseerSelect } from "./overseer-button";
 import { useAutoOpenWaiting } from "./auto-open-waiting";
@@ -883,7 +885,7 @@ export function DesktopBoard(props: {
       <View style={{ flex: 1, minHeight: 0, flexDirection: "row" }}>
       {/* You on top (Slack, My tasks), your team below; the team folds to a bar. */}
       {/* Hidden, the columns stay mounted: their counts keep the rail current. */}
-      <View testID="board-people-block" style={{ minHeight: 0, flexDirection: "column", width: teamFolded ? undefined : slackWidth + todoWidth, borderRightWidth: teamFolded ? 0 : 1, borderRightColor: taskTokens(theme).card.border, ...(peopleHidden ? { display: "none" as const } : null) }}>
+      <View testID="board-people-block" style={{ minHeight: 0, flexDirection: "column", width: teamFolded ? undefined : slackWidth + todoWidth, borderRightWidth: teamFolded ? 0 : 1, borderRightColor: taskTokens(theme).card.border, backgroundColor: mix(colors.surface0, SIDEBAR_HUE, panelTintAmount(taskTokens(theme).isDark)), ...(peopleHidden ? { display: "none" as const } : null) }}>
         {/* This fork: you on top get two thirds, the team the bottom third. */}
         <View style={{ flex: teamFolded ? 1 : 2, minHeight: 0, flexDirection: "row" }}>
           <SlackColumn theme={theme} width={slackWidth} visible={board.visible} onOpenCount={setSlackOpen} />

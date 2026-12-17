@@ -190,6 +190,11 @@ export function agentNameOf(agentId: string): string | undefined {
   return snapshot.names.get(agentId);
 }
 
+/** Every agent's fixed board name (agent id → name). */
+export function useAgentNames(): ReadonlyMap<string, string> {
+  return useSyncExternalStore(subscribe, () => snapshot.names, () => snapshot.names);
+}
+
 /** The board's fixed name for this agent, else undefined. */
 export function useAgentName(agentId: string): string | undefined {
   return useSyncExternalStore(subscribe, () => snapshot.names.get(agentId), () => undefined);

@@ -26,7 +26,7 @@ describe("to-dos", () => {
   });
 
   it("sorts overdue and dated first, then undated, oldest first within each", () => {
-    const todo = (title: string, due: string | null, createdAt: number, order: number | null = null) => ({ id: title, title, notes: "", due, done: false, createdAt, doneAt: null, links: [], source: null, agentId: null, order });
+    const todo = (title: string, due: string | null, createdAt: number, order: number | null = null) => ({ id: title, title, notes: "", due, done: false, createdAt, doneAt: null, links: [], source: null, agentId: null, order, projectId: null });
     expect(sortTodos([todo("c", null, 1), todo("b", "2026-11-05", 2), todo("a", "2026-11-01", 3), todo("d", null, 0)]).map((t) => t.title)).toEqual(["a", "b", "d", "c"]);
     // A placed order wins; unplaced ones follow by day.
     expect(sortTodos([todo("a", "2026-11-01", 3), todo("x", null, 9, 1), todo("y", null, 8, 0)]).map((t) => t.title)).toEqual(["y", "x", "a"]);
@@ -52,6 +52,8 @@ describe("to-dos", () => {
       source: { kind: "slack", from: "dana", where: "@dana", permalink: "https://x.slack.com/archives/D1/p1", slackId: "D1:1.0" } });
     expect(todo).toMatchObject({ links: ["https://claude.ai/a"], source: { from: "dana" }, agentId: null });
     expect((await store.update({ id: todo.id, agentId: "agent-1", done: true }))?.agentId).toBe("agent-1");
+    expect((await store.update({ id: todo.id, projectId: "p1" }))?.projectId).toBe("p1");
+    expect((await store.update({ id: todo.id, projectId: null }))?.projectId).toBeNull();
     const prompt = agentPrompt(todo, "Focus on the security section");
     expect(prompt).toBe("Review Dana's artifact\n\ncan you review this?\n\nLinks:\n- https://claude.ai/a\n\nFrom Slack: dana in @dana (https://x.slack.com/archives/D1/p1)\n\nAdditional context:\nFocus on the security section");
   });
