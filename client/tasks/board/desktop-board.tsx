@@ -15,6 +15,7 @@ import { TeamColumn } from "./team-column";
 import { sideColumnWidth } from "./side-columns";
 import { TodayStrip } from "./today-strip";
 import { ProjectStrip } from "./project-strip";
+import { archivedFoldsOnOpen } from "./archived-fold";
 import { useOverseerSelect } from "./overseer-button";
 import { useAutoOpenWaiting } from "./auto-open-waiting";
 import { useOverseerId } from "../data/checkbacks";
@@ -188,7 +189,11 @@ export function DesktopBoard(props: {
   useLaneScrollbar(theme);
   useResizeLine(theme.colors.foreground);
 
-  const [collapsedState, setCollapsedState] = useState<LaneId[]>(() => rememberedCollapsed(hostId));
+  // This fork: the archived lane starts folded every time the board opens; opening it lasts until then.
+  const [collapsedState, setCollapsedState] = useState<LaneId[]>(() => {
+    const remembered = rememberedCollapsed(hostId);
+    return !archivedFoldsOnOpen() || remembered.includes("archived") ? remembered : [...remembered, "archived"];
+  });
   // A folded archived lane stays remembered while the lane is off, but takes no room.
   const collapsed = useMemo(() => collapsedState.filter((id) => laneOrder.includes(id)), [collapsedState, laneOrder]);
   const setCollapsed = useCallback(
