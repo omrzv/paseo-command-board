@@ -79,7 +79,12 @@ side. One narrow rail beside it holds its fold (`«`) and the folded Artifacts, 
 - **Projects.** Your own projects (not Paseo's workspaces), each with a colour. A card wears its project's
   colour (stripe, tint, icon and name), so the lane says the status and the colour says the project. The
   summary model files a new agent once; **Project…** (card menu, M) moves it. The strip above the lanes
-  lists the projects; press one to rename, recolour or delete it.
+  lists the projects and is the filter: press one to hide or show its cards, ⌥-press to show it alone,
+  right-click (or long press) to rename, recolour or delete it.
+- **Agent-started agents stay off the lanes.** An agent another agent started, and a subtask linked to a
+  parent other than the Assistant, reports to the agent that made it, so the board leaves it out unless
+  you press **Agent-started** (a search still finds it). The Assistant's agents are your own tasks and stay.
+- **Light / dark.** The sun / moon button switches Paseo's theme (the window reloads).
 - **Short or detailed cards.** **Short** shows each card's name, project and where it stands in a few
   words; **Detailed** is the full card. Switch above the lanes or with ⌘J.
 - **My tasks.** Your own to-dos, with due days and drag to reorder.

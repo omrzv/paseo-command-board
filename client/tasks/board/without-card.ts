@@ -33,3 +33,16 @@ export function withoutSubagentCards(lanes: Record<LaneId, LaneModel>): Record<L
   }
   return changed ? next : lanes;
 }
+
+/** This fork: the lanes without the cards `hide` picks (a hidden project, an agent another agent started); untouched lanes stay the same objects. */
+export function withoutCards(lanes: Record<LaneId, LaneModel>, hide: (card: TaskCard) => boolean): Record<LaneId, LaneModel> {
+  let changed = false;
+  const next = { ...lanes };
+  for (const lane of Object.keys(lanes) as LaneId[]) {
+    const model = lanes[lane];
+    if (!model.cards.some(hide)) continue;
+    changed = true;
+    next[lane] = { ...model, cards: model.cards.filter((card) => !hide(card)) };
+  }
+  return changed ? next : lanes;
+}
