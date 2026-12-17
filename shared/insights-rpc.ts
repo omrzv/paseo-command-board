@@ -13,6 +13,8 @@ export const agentInsightSchema = z.object({
   summary: z.string(),
   /** Epoch ms the insight was written. */
   generatedAt: z.number(),
+  /** This fork: where the agent stands in 2 to 4 words ("waiting for approval"), for the board's short cards. */
+  state: z.string().nullable().optional(),
   /** This fork: what the model read the agent needs from the person, when the agent did not say (`board_needs_you`). */
   needs: z.object({
     kind: z.enum(ASK_KINDS),

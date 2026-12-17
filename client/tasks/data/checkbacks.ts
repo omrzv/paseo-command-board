@@ -5,6 +5,7 @@ import { overseerOpenRpc, overseerStatusRpc } from "../../../shared/overseer-rpc
 import { specialistsListRpc } from "../../../shared/standing-rpc";
 import { channelLinksListRpc } from "../../../shared/channel-links-rpc";
 import { agentNamesListRpc } from "../../../shared/names-rpc";
+import { type BoardProject, projectsAssignRpc, projectsListRpc, projectsRemoveRpc, projectsSaveRpc } from "../../../shared/projects-rpc";
 
 /**
  * This fork: the board's copy of the server's pending check-backs and the
@@ -17,10 +18,10 @@ const POLL_MS = 30_000;
 const EMPTY: readonly Checkback[] = [];
 
 /** `specialists`: agent id → the standing specialist's name (`server/specialists.ts`), for the card's mark. */
-type Snapshot = { byAgent: ReadonlyMap<string, readonly Checkback[]>; overseerId: string | null; specialists: ReadonlyMap<string, string>; /** agent id → its linked Slack channels (`server/channel-links.ts`). */ channels: ReadonlyMap<string, readonly string[]>; /** agent id → its fixed board name (`server/agent-names.ts`). */ names: ReadonlyMap<string, string> };
+type Snapshot = { byAgent: ReadonlyMap<string, readonly Checkback[]>; overseerId: string | null; specialists: ReadonlyMap<string, string>; /** agent id → its linked Slack channels (`server/channel-links.ts`). */ channels: ReadonlyMap<string, readonly string[]>; /** agent id → its fixed board name (`server/agent-names.ts`). */ names: ReadonlyMap<string, string>; /** The board's projects (`server/board-projects.ts`), in order. */ projects: readonly BoardProject[]; /** agent id → its project. */ projectOf: ReadonlyMap<string, BoardProject> };
 
 let client: Pick<PluginClientContext, "rpc"> | null = null;
-let snapshot: Snapshot = { byAgent: new Map(), overseerId: null, specialists: new Map(), channels: new Map(), names: new Map() };
+let snapshot: Snapshot = { byAgent: new Map(), overseerId: null, specialists: new Map(), channels: new Map(), names: new Map(), projects: [], projectOf: new Map() };
 const listeners = new Set<() => void>();
 let reading: Promise<void> | null = null;
 
@@ -68,12 +69,13 @@ export function refreshCheckbacks(): Promise<void> {
   if (!rpc) return Promise.resolve();
   reading ??= (async () => {
     try {
-      const [list, overseer, specialists, links, names] = await Promise.all([
+      const [list, overseer, specialists, links, names, projects] = await Promise.all([
         rpc(checkbacksListRpc, {}).then((result) => result.checkbacks, () => null),
         rpc(overseerStatusRpc, {}).then((result) => result.agentId, () => undefined),
         rpc(specialistsListRpc, {}).then((result) => result.specialists, () => null),
         rpc(channelLinksListRpc, {}).then((result) => result.links, () => null),
         rpc(agentNamesListRpc, {}).then((result) => result.names, () => null),
+        rpc(projectsListRpc, {}).then((result) => result, () => null),
       ]);
       publish({
         byAgent: list ? groupCheckbacks(list) : snapshot.byAgent,
@@ -81,6 +83,7 @@ export function refreshCheckbacks(): Promise<void> {
         specialists: Array.isArray(specialists) ? new Map(specialists.flatMap((entry) => (entry.agentId ? [[entry.agentId, entry.name] as const] : []))) : snapshot.specialists,
         channels: Array.isArray(links) ? channelsByAgent(links, specialists ?? []) : snapshot.channels,
         names: names ? new Map(Object.entries(names).map(([id, entry]) => [id, entry.name])) : snapshot.names,
+        ...(projects && Array.isArray(projects.projects) && projects.assign && typeof projects.assign === "object" ? projectSnapshot(projects.projects, projects.assign) : { projects: snapshot.projects, projectOf: snapshot.projectOf }),
       });
     } finally {
       reading = null;
@@ -106,6 +109,67 @@ export function useAgentCheckbacks(agentId: string): readonly Checkback[] {
 
 export function useOverseerId(): string | null {
   return useSyncExternalStore(subscribe, () => snapshot.overseerId, () => null);
+}
+
+/** The projects and each agent's project, as the snapshot keeps them. */
+export function projectSnapshot(projects: readonly BoardProject[], assign: Readonly<Record<string, { projectId: string }>>): Pick<Snapshot, "projects" | "projectOf"> {
+  const byId = new Map(projects.map((project) => [project.id, project]));
+  const projectOf = new Map<string, BoardProject>();
+  for (const [agentId, entry] of Object.entries(assign)) {
+    const project = byId.get(entry.projectId);
+    if (project) projectOf.set(agentId, project);
+  }
+  return { projects, projectOf };
+}
+
+/** The board project of this agent, else undefined. */
+export function useAgentProject(agentId: string | null | undefined): BoardProject | undefined {
+  return useSyncExternalStore(subscribe, () => (agentId ? snapshot.projectOf.get(agentId) : undefined), () => undefined);
+}
+
+/** The board project of this agent now (search, sorting). */
+export function agentProjectOf(agentId: string): BoardProject | undefined {
+  return snapshot.projectOf.get(agentId);
+}
+
+const NO_PROJECTS: readonly BoardProject[] = [];
+
+/** Every board project, in the order they were made. */
+export function useBoardProjects(): readonly BoardProject[] {
+  return useSyncExternalStore(subscribe, () => snapshot.projects, () => NO_PROJECTS);
+}
+
+/** How many agents each project has. */
+export function useProjectCounts(): ReadonlyMap<string, number> {
+  const projectOf = useSyncExternalStore(subscribe, () => snapshot.projectOf, () => snapshot.projectOf);
+  const counts = new Map<string, number>();
+  for (const project of projectOf.values()) counts.set(project.id, (counts.get(project.id) ?? 0) + 1);
+  return counts;
+}
+
+async function projectCall<T extends { ok: boolean; error: string | null }>(call: (rpc: PluginClientContext["rpc"]) => Promise<T>): Promise<T | { ok: false; error: string }> {
+  if (!client) return { ok: false, error: "The board is not connected." };
+  try {
+    const result = await call(client.rpc.bind(client) as PluginClientContext["rpc"]);
+    await refreshCheckbacks();
+    return result;
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/** Moves an agent to a project (null: none). */
+export function assignProject(agentId: string, projectId: string | null) {
+  return projectCall((rpc) => rpc(projectsAssignRpc, { agentId, projectId }));
+}
+
+/** Creates a project (no id) or renames / recolours one. */
+export function saveProject(input: { id?: string; name: string; color?: string }) {
+  return projectCall((rpc) => rpc(projectsSaveRpc, input));
+}
+
+export function removeProject(id: string) {
+  return projectCall((rpc) => rpc(projectsRemoveRpc, { id }));
 }
 
 /** The board's fixed name for this agent now, for search. */
@@ -171,5 +235,5 @@ export function resetCheckbacksForTest(): void {
   poll(false);
   client = null;
   reading = null;
-  snapshot = { byAgent: new Map(), overseerId: null, specialists: new Map(), channels: new Map(), names: new Map() };
+  snapshot = { byAgent: new Map(), overseerId: null, specialists: new Map(), channels: new Map(), names: new Map(), projects: [], projectOf: new Map() };
 }

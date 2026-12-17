@@ -35,6 +35,8 @@ const SYSTEM_PROMPT = [
   '"options": for a decision, 2 to 5 short labels for the choices the agent offered, in its order, else [];',
   '"recommend": the index of the option the agent recommends, or null.',
   'Add a fourth field, "name": a fixed 2 to 4 word name for the agent\'s general task, as a person would label a folder: the project, feature, algorithm or tool (for example "Checkout tax rounding", "CI arm64 runners", "Lodash advisory triage"). Title case, no quotes, no punctuation, not a sentence.',
+  'Add a fifth field, "state": where the agent stands now in 2 to 4 lowercase words, from its LATEST message (for example "waiting for approval", "needs a decision", "running the eval", "PR ready for review", "done").',
+  'Add a sixth field, "project": the larger project or area this work belongs to (a product, client, research line or life area, not this task). When a list of known projects follows the conversation, copy one of them exactly if it fits; otherwise give a new 1 to 3 word name in title case.',
 ].join(" ");
 
 const MODEL = "haiku";
@@ -58,6 +60,10 @@ const replySchema = z.object({
   needs: needsSchema.nullable().catch(null).optional(),
   /** This fork: the agent's fixed board name, kept only the first time (`server/agent-names.ts`). */
   name: z.string().trim().min(1).max(80).optional().catch(undefined),
+  /** This fork: the agent's state in a few words, for the board's short cards. */
+  state: z.string().trim().min(1).max(60).optional().catch(undefined),
+  /** This fork: the board project the model files the agent under, once (`server/board-projects.ts`). */
+  project: z.string().trim().min(1).max(60).optional().catch(undefined),
 });
 
 const fileSchema = z.object({ insights: z.array(agentInsightSchema) });
@@ -67,13 +73,14 @@ export function insightsPath(): string {
 }
 
 /** The prompt text the model reads: the first round (the task) and the latest rounds (the state). */
-export function insightPrompt(messages: ReadonlyArray<{ role: "user_message" | "assistant_message"; text: string }>): string {
+export function insightPrompt(messages: ReadonlyArray<{ role: "user_message" | "assistant_message"; text: string }>, projects?: readonly string[]): string {
   const lines = messages.map((message) => `${message.role === "user_message" ? "PERSON" : "AGENT"}: ${message.text}`);
-  return `Conversation (oldest first, long messages cut):\n\n${lines.join("\n\n---\n\n")}\n\nReturn the JSON object now.`;
+  const known = projects ? `\n\nKnown projects: ${projects.length ? projects.join("; ") : "(none yet)"}.` : "";
+  return `Conversation (oldest first, long messages cut):\n\n${lines.join("\n\n---\n\n")}${known}\n\nReturn the JSON object now.`;
 }
 
 /** The model's reply as an insight's fields: the JSON object, also when wrapped in a fence or prose. */
-export function parseInsightReply(text: string): { title: string; summary: string; needs?: AgentInsight["needs"]; name?: string } | null {
+export function parseInsightReply(text: string): { title: string; summary: string; needs?: AgentInsight["needs"]; name?: string; state?: string; project?: string } | null {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
   if (start < 0 || end <= start) return null;
@@ -83,7 +90,7 @@ export function parseInsightReply(text: string): { title: string; summary: strin
     const needs = parsed.data.needs;
     // Options only make a decision; without two, it is a question to answer in words.
     const fixed = needs ? { ...needs, options: needs.kind === "decision" && needs.options.length >= 2 ? needs.options : [] } : null;
-    return { title: parsed.data.title.replace(/[."'\s]+$/u, "").replace(/^["']+/u, ""), summary: parsed.data.summary, ...(fixed ? { needs: fixed } : {}), ...(parsed.data.name ? { name: parsed.data.name } : {}) };
+    return { title: parsed.data.title.replace(/[."'\s]+$/u, "").replace(/^["']+/u, ""), summary: parsed.data.summary, ...(fixed ? { needs: fixed } : {}), ...(parsed.data.name ? { name: parsed.data.name } : {}), ...(parsed.data.state ? { state: parsed.data.state.replace(/[.\s]+$/u, "") } : {}), ...(parsed.data.project ? { project: parsed.data.project } : {}) };
   } catch {
     return null;
   }
@@ -137,7 +144,15 @@ export async function runClaude(prompt: string, directory: string, systemPrompt:
 
 type Runner = (prompt: string) => Promise<string>;
 
-export function createInsightStore(path: string, run: Runner, now: () => number = Date.now, /** This fork: hears the model's name for the agent. */ onName?: (agentId: string, name: string) => Promise<unknown>) {
+export function createInsightStore(
+  path: string,
+  run: Runner,
+  now: () => number = Date.now,
+  /** This fork: hears the model's name for the agent. */
+  onName?: (agentId: string, name: string) => Promise<unknown>,
+  /** This fork: the board's projects the model picks from, and where its pick goes. */
+  projects?: { names(): Promise<string[]>; onProject(agentId: string, name: string): Promise<unknown> },
+) {
   const insights = new Map<string, AgentInsight>();
   let loaded: Promise<void> | null = null;
   let writes: Promise<unknown> = Promise.resolve();
@@ -201,7 +216,8 @@ export function createInsightStore(path: string, run: Runner, now: () => number 
       if (messages.length === 0) return null;
       let reply: string;
       try {
-        reply = await run(insightPrompt(messages));
+        const known = projects ? await projects.names().catch(() => []) : undefined;
+        reply = await run(insightPrompt(messages, known));
         available = true;
       } catch (error) {
         if (error instanceof Error && /not found/.test(error.message)) available = false;
@@ -209,8 +225,9 @@ export function createInsightStore(path: string, run: Runner, now: () => number 
       }
       const fields = parseInsightReply(reply);
       if (!fields) throw new Error("The summary model did not return the expected JSON.");
-      const { name, ...insightFields } = fields;
+      const { name, project, ...insightFields } = fields;
       if (name && onName) await onName(agentId, name).catch(() => undefined);
+      if (project && projects) await projects.onProject(agentId, project).catch(() => undefined);
       const insight: AgentInsight = { agentId, ...insightFields, generatedAt: now() };
       await load();
       insights.delete(agentId);

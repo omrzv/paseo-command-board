@@ -501,7 +501,7 @@ const CONFIRM_RETRY_DELAYS_MS = [2_000, 5_000, 15_000];
 export const LIST_RECOVERY_DELAYS_MS = [2_000, 5_000, 15_000, 60_000];
 
 /** `insights.get`: the model-written short descriptions and summaries the plugin server holds. */
-type InsightRecord = { agentId: string; title: string; summary: string; generatedAt: number };
+type InsightRecord = { agentId: string; title: string; summary: string; generatedAt: number; state?: string | null };
 /** The insights, and (this fork) what each agent needs from the person; an older server answers the list alone. */
 export type InsightsLoader = (agentIds: string[], ensure?: string[]) => Promise<InsightRecord[] | { insights: InsightRecord[]; asks?: Ask[] }>;
 
@@ -519,9 +519,9 @@ export function withAsk(card: TaskCard, ask: Ask | undefined): TaskCard {
   return { ...card, ask };
 }
 
-export function withInsight(card: TaskCard, insight: { title: string; summary: string; generatedAt: number } | undefined): TaskCard {
+export function withInsight(card: TaskCard, insight: { title: string; summary: string; generatedAt: number; state?: string | null } | undefined): TaskCard {
   if (!insight || card.subagent) return card;
-  return { ...card, title: insight.title, insight: { agentTitle: card.title, summary: insight.summary, generatedAt: insight.generatedAt } };
+  return { ...card, title: insight.title, insight: { agentTitle: card.title, summary: insight.summary, generatedAt: insight.generatedAt, state: insight.state ?? null } };
 }
 
 /** `contribute` sets the loader, since only the plugin context can call RPCs outside a component. */
@@ -1309,7 +1309,7 @@ function createStore(api: PaseoApi): TaskStore {
   const readMarks = new Map<string, number>();
   /** The server's pending reviews, as epoch ms of the turn's end by agent. */
   const pendingReviews = new Map<string, number>();
-  const insights = new Map<string, { title: string; summary: string; generatedAt: number }>();
+  const insights = new Map<string, { title: string; summary: string; generatedAt: number; state?: string | null }>();
   const asks = new Map<string, Ask>();
   const reviewAgentsAsked = new Set<string>();
   /** The server's unread marks (`tasks.unreads`), as epoch ms by agent. */
@@ -3189,7 +3189,7 @@ function createStore(api: PaseoApi): TaskStore {
       const changed = new Set<string>();
       for (const insight of answer) {
         if (insights.get(insight.agentId)?.generatedAt === insight.generatedAt) continue;
-        insights.set(insight.agentId, { title: insight.title, summary: insight.summary, generatedAt: insight.generatedAt });
+        insights.set(insight.agentId, { title: insight.title, summary: insight.summary, generatedAt: insight.generatedAt, state: insight.state ?? null });
         changed.add(insight.agentId);
       }
       // An ask is replaced whole: a new one has a new time or source; one gone was answered.

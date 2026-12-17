@@ -14,6 +14,7 @@ import type { TaskCard } from "../model";
 import type { CardFilterKind, CardFilterState } from "../board/filter-options";
 import { cardStrings } from "./strings";
 import { TaskRenameDialog } from "./rename-dialog";
+import { ProjectDialog } from "./project-dialog";
 import { useAgentName } from "../data/checkbacks";
 import { taskOperationIssue } from "../availability";
 import { taskIssueText } from "./availability-tag";
@@ -26,6 +27,8 @@ export const CARD_MENU_WIDTH = 280;
 export interface CardMenuActions {
   open?(): void;
   rename?(): void;
+  /** This fork: "Project…", which moves the agent to a board project. */
+  project?(): void;
   autoTitle?(): void;
   autoTitlePending?: boolean;
   autoTitleLeading?: ReactNode;
@@ -92,6 +95,7 @@ export function cardMenuSections(card: TaskCard, strings: ReturnType<typeof card
       items: [
         ...(actions.open ? [{ key: "open", label: strings.openTab, icon: "ArrowUpRight", shortcut: "Enter", onSelect: actions.open }] : []),
         ...(!card.subagent && actions.rename ? [{ key: "rename", label: strings.renameTitle, icon: "Pencil", shortcut: "R", keepOpen: true, onSelect: actions.rename }] : []),
+        ...(!card.subagent && actions.project ? [{ key: "project", label: "Project…", icon: "Folder", shortcut: "M", keepOpen: true, onSelect: actions.project }] : []),
         ...(!card.subagent && actions.autoTitle ? [{ key: "auto-title", label: actions.autoTitlePending ? strings.autoTitlePending : strings.autoTitle, icon: "Sparkles", shortcut: "T", leading: actions.autoTitleLeading, disabled: actions.autoTitlePending, onSelect: actions.autoTitle }] : []),
         ...(actions.openParent ? [{ key: "open-parent", label: strings.openParent, icon: "CornerLeftUp", shortcut: "O", onSelect: actions.openParent }] : []),
         ...(actions.revealParent ? [{ key: "reveal-parent", label: strings.revealParentCard, icon: "LocateFixed", shortcut: "B", onSelect: actions.revealParent }] : []),
@@ -193,7 +197,8 @@ export function CardContextMenu(props: {
   const { point } = props;
   const copy = useMenuCopy();
   const [editing, setEditing] = useState(false);
-  const sections = cardMenuSections(props.card, props.strings, { ...props.actions, copy, rename: () => setEditing(true), iconColor: props.actions.iconColor ?? props.theme.colors.foregroundMuted });
+  const [picking, setPicking] = useState(false);
+  const sections = cardMenuSections(props.card, props.strings, { ...props.actions, copy, rename: () => setEditing(true), project: () => setPicking(true), iconColor: props.actions.iconColor ?? props.theme.colors.foregroundMuted });
   const scale = useTasksFontScale();
   // Read once, on the menu's first render: what the key did is not redone when the card changes.
   const [shortcut] = useState(() => (props.shortcut ? cardMenuShortcut(sections, props.shortcut) : null));
@@ -209,7 +214,8 @@ export function CardContextMenu(props: {
   }, []);
   const boardName = useAgentName(props.card.id);
   if (shortcut && shortcut.kind === "none") return null;
-  if (shortcut && shortcut.kind === "select" && !editing) return null;
+  if (shortcut && shortcut.kind === "select" && !editing && !picking) return null;
+  if (picking) return <ProjectDialog agentId={props.card.id} title={boardName ?? props.card.title} theme={props.theme} onClose={props.onClose} />;
   if (editing) {
     return <TaskRenameDialog agentId={props.card.id} title={props.card.title} boardName={boardName} strings={props.strings} theme={props.theme} onClose={props.onClose}
       blockedReason={taskOperationIssue(props.card, "rename") ? taskIssueText(taskOperationIssue(props.card, "rename")!, props.strings === cardStrings("en") ? "en" : "zh") : undefined}
