@@ -227,7 +227,7 @@ export interface TaskCard {
   /** The model-written short description when there is one, else the agent's title, else a fallback such as the first prompt line or "Untitled". */
   title: string;
   /** The model-written view (`insights.get`): the agent's own title it replaced, and the two-sentence summary. */
-  insight?: { agentTitle: string; summary: string; generatedAt: number } | null;
+  insight?: { agentTitle: string; summary: string; generatedAt: number; /** This fork: the agent's state in a few words (`server/insights.ts`). */ state?: string | null } | null;
   /** This fork: what the agent needs from the person (`board_needs_you`, or the insight model's reading of its reply). */
   ask?: Ask | null;
   lane: LaneId;

@@ -56,14 +56,17 @@ export function projectViewKey(location: ProjectIconLocation, hostId?: string | 
 /** What the icon reads: a card's location, or a filter row's project. */
 export type ProjectIconLocation = Pick<TaskLocation, "projectId" | "projectKey" | "projectName" | "projectIcon">;
 
-export function ProjectIcon(props: { location: ProjectIconLocation; size: number; hostId?: string | null }) {
+/** This fork: `board` draws the board project's initial in its colour instead of Paseo's project. */
+type ProjectIconProps = { location: ProjectIconLocation; size: number; hostId?: string | null; board?: { name: string; color: string } | null };
+
+export function ProjectIcon(props: ProjectIconProps) {
   return <ProjectIconContent key={props.location.projectIcon} {...props} />;
 }
 
-function ProjectIconContent(props: { location: ProjectIconLocation; size: number; hostId?: string | null }) {
+function ProjectIconContent(props: ProjectIconProps) {
   const [failed, setFailed] = React.useState(false);
-  const { location, size } = props;
-  if (location.projectIcon && !failed) {
+  const { location, size, board } = props;
+  if (location.projectIcon && !failed && !board) {
     return <Image source={{ uri: location.projectIcon }} onError={() => setFailed(true)} style={{ width: size, height: size }} testID="project-icon-image" />;
   }
   return (
@@ -72,14 +75,14 @@ function ProjectIconContent(props: { location: ProjectIconLocation; size: number
         width: size,
         height: size,
         borderRadius: projectIconRadius(size),
-        backgroundColor: identityColor(projectViewKey(location, props.hostId)),
+        backgroundColor: board ? board.color : identityColor(projectViewKey(location, props.hostId)),
         alignItems: "center",
         justifyContent: "center",
       }}
       testID="project-icon-generated"
     >
       <Text style={{ fontSize: Math.round(size * 0.66), lineHeight: size, fontWeight: "600", color: "#ffffff" }}>
-        {projectInitial(location.projectName ?? "")}
+        {projectInitial(board ? board.name : location.projectName ?? "")}
       </Text>
     </View>
   );

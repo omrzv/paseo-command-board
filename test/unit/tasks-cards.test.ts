@@ -1150,7 +1150,6 @@ describe("TaskCardView rows", () => {
   it("lays the card out as Linear does: meta, title, pills, footer, then the lane blocks", async () => {
     const tree = await render(cardElement(sample("sample-running")));
     expect(rows(tree.root, "sample-running")).toEqual([
-      "task-card-project-stripe",
       "task-card-meta",
       "task-card-title-row",
       "task-card-pills",
@@ -1231,7 +1230,7 @@ describe("TaskCardView rows", () => {
 
   it("keeps the title row, the agent pill and the footer at minimal", async () => {
     const tree = await render(cardElement(sample("sample-running"), { fields: fields("minimal") }));
-    expect(rows(tree.root, "sample-running")).toEqual(["task-card-project-stripe", "task-card-title-row", "task-card-pills", "task-card-footer", "task-card-control-row"]);
+    expect(rows(tree.root, "sample-running")).toEqual(["task-card-title-row", "task-card-pills", "task-card-footer", "task-card-control-row"]);
     // Minimal: the model and thinking switches are on, the provider's mark is off.
     expect(pills(tree.root)).toEqual([
       ["pill-model", "GPT-5.5 Codex"],
@@ -1245,11 +1244,11 @@ describe("TaskCardView rows", () => {
   it("collapses the pill row and the footer when their fields are off", async () => {
     const off = fields("minimal", { model: false, thinking: false, timer: false });
     const tree = await render(cardElement(sample("sample-running"), { fields: off, onOpen: undefined }));
-    expect(rows(tree.root, "sample-running")).toEqual(["task-card-project-stripe", "task-card-title-row"]);
+    expect(rows(tree.root, "sample-running")).toEqual(["task-card-title-row"]);
     expect(texts(tree.root)).toEqual(["Port the status ring to React Native"]);
     // Open alone takes the buttons' row, without an empty footer above it.
     await act(async () => tree.update(cardElement(sample("sample-running"), { fields: off })));
-    expect(rows(tree.root, "sample-running")).toEqual(["task-card-project-stripe", "task-card-title-row", "task-card-control-row"]);
+    expect(rows(tree.root, "sample-running")).toEqual(["task-card-title-row", "task-card-control-row"]);
   });
 
   it("names the provider in the model pill when the model is off, and drops the thinking level", async () => {
@@ -2427,7 +2426,7 @@ describe("TaskCardView actions", () => {
 
   it("gives a tablet card's buttons a row of their own under the timer, Open at the right", async () => {
     const tree = await render(cardElement(sample("sample-child-1"), { onStop: () => {} }));
-    expect(rows(tree.root, "sample-child-1")).toEqual(["task-card-project-stripe", "task-card-subtask-mark", "task-card-meta", "task-card-title-row", "task-card-pills", "task-card-footer", "task-card-control-row"]);
+    expect(rows(tree.root, "sample-child-1")).toEqual(["task-card-subtask-mark", "task-card-meta", "task-card-title-row", "task-card-pills", "task-card-footer", "task-card-control-row"]);
     expect(texts(hostByTestId(tree.root, "task-card-footer"))).not.toContain("停止");
     const row = hostByTestId(tree.root, "task-card-control-row");
     expect(flat(row.props.style)).toMatchObject({ flexDirection: "row", justifyContent: "flex-end" });
@@ -5266,9 +5265,8 @@ describe("card tokens follow the host theme", () => {
       const surface = flat(hostByTestId(tree.root, "task-card-sample-child-1").props.style);
       expect(surface).toMatchObject({ backgroundColor: bg, borderColor: colors.border });
       expect(flat(hostByTestId(tree.root, "task-card-title").props.style).color).toBe(colors.foreground);
-      // The location reads in its project's colour, whatever the theme.
-      const child = sample("sample-child-1");
-      expect(flat(hostByTestId(tree.root, "task-card-meta-location").props.style).color).toBe(workspaceColor(child.location, tokens.isDark));
+      // This fork: a card in no board project reads its location in the plain text colour.
+      expect(flat(hostByTestId(tree.root, "task-card-meta-location").props.style).color).toBe(colors.foreground);
       const armed = byLabel(tree.root, "确认停止");
       expect(flat(armed.props.style)).toMatchObject({ backgroundColor: "transparent", borderColor: colors.statusDanger });
       expect(flat(armed.find((node) => (node.type as unknown) === "Text").props.style).color).toBe(colors.statusDanger);
@@ -5507,7 +5505,7 @@ describe("TaskCardView long-press menu", () => {
     expect(onSelect).not.toHaveBeenCalled();
     expect(onDetails).not.toHaveBeenCalled();
     expect(rows(tree.root).map((row) => row.props.accessibilityLabel)).toEqual([
-      "打开", "修改标题", "复制会话 ID", "复制标题", "复制工作区名称", "复制项目名称", "仅停止此任务", "连同子任务一起停止",
+      "打开", "修改标题", "Project…", "复制会话 ID", "复制标题", "复制工作区名称", "复制项目名称", "仅停止此任务", "连同子任务一起停止",
     ]);
     expect(rows(tree.root).every((row) => Number(flat(row.props.style).minHeight ?? flat(row.props.style).height) >= 44)).toBe(true);
     await choose(tree.root, "连同子任务一起停止");

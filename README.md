@@ -76,6 +76,12 @@ side. One narrow rail beside it holds its fold (`«`) and the folded Artifacts, 
 - **Fixed names.** Each card's title is a short name that stays put (2–4 words: the project, feature or
   algorithm), so you can find agents at a glance; the agent's own title, which keeps changing, is the line
   under it. A new agent is named once by the summary model; **Rename** (card menu) sets your own.
+- **Projects.** Your own projects (not Paseo's workspaces), each with a colour. A card wears its project's
+  colour (stripe, tint, icon and name), so the lane says the status and the colour says the project. The
+  summary model files a new agent once; **Project…** (card menu, M) moves it. The strip above the lanes
+  lists the projects; press one to rename, recolour or delete it.
+- **Short or detailed cards.** **Short** shows each card's name, project and where it stands in a few
+  words; **Detailed** is the full card. Switch above the lanes or with ⌘J.
 - **My tasks.** Your own to-dos, with due days and drag to reorder.
 - **Team.** Your team members' tasks, status updates and suggested tasks that wait for your approval.
 - **Today.** Your meetings and free stretches, from your Google Calendar's private iCal address.

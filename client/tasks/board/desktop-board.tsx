@@ -14,6 +14,7 @@ import { ArtifactsColumn } from "./artifacts-column";
 import { TeamColumn } from "./team-column";
 import { sideColumnWidth } from "./side-columns";
 import { TodayStrip } from "./today-strip";
+import { ProjectStrip } from "./project-strip";
 import { useOverseerSelect } from "./overseer-button";
 import { useAutoOpenWaiting } from "./auto-open-waiting";
 import { useOverseerId } from "../data/checkbacks";
@@ -873,6 +874,7 @@ export function DesktopBoard(props: {
         </Modal.Content>
       </Modal>
       <TodayStrip theme={theme} visible={board.visible} />
+      <ProjectStrip theme={theme} visible={board.visible} />
       <View style={{ flex: 1, minHeight: 0, flexDirection: "row" }}>
       {/* You on top (Slack, My tasks), your team below; the team folds to a bar. */}
       {/* Hidden, the columns stay mounted: their counts keep the rail current. */}

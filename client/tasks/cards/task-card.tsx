@@ -3,7 +3,8 @@ import React, { memo, useMemo, useEffect, useLayoutEffect, useRef, useState, typ
 import { Animated, Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent, type StyleProp, type TextStyle, type ViewProps, type ViewStyle } from "react-native";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
-import { useAgentName } from "../data/checkbacks";
+import { useAgentName, useAgentProject } from "../data/checkbacks";
+import { shortState, useCardView } from "../card-view";
 import { TaskText as Text, HOST_LINE, HOST_FONT as F, laneTitle, TASK_MONO, useTasksFontScale, taskControlHeight } from "../typography";
 import { densityOf, labelLimitCount, type CardSettings } from "../../../shared/tasks-settings";
 import { useHover } from "../../ui/use-hover";
@@ -31,7 +32,6 @@ import { subagentFacts } from "../subagent-type";
 import { identityColor, ProjectIcon, projectViewKey } from "./project-icon";
 import { leanCards } from "./lean-cards";
 import { HoverBox } from "../../components/hover-box";
-import { workspaceColor } from "./workspace-color";
 import { AskCard } from "./ask-card";
 import { SpinnerRing, StatusIcon, StoppedMark } from "./status-icon";
 import { UnreadIcon } from "./unread-icon";
@@ -613,6 +613,11 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
   const streamedTitle = titleUpdate.state === "running" ? titleUpdate.text?.replace(/\s+/g, " ").trim() : undefined;
   // This fork: the board's fixed name for the agent, when it has one.
   const boardName = useAgentName(card.id);
+  // This fork: the board project colours the card (a subtask takes its parent's), and the short view shows name and state only.
+  const ownProject = useAgentProject(card.id);
+  const parentProject = useAgentProject(card.parent?.id);
+  const boardProject = ownProject ?? parentProject;
+  const short = useCardView() === "short";
   const shownTitle = useRevealedTitle(streamedTitle || (titleUpdate.state === "done" ? titleUpdate.title : card.title),
     Boolean(streamedTitle) || titleUpdate.state === "done", props.animated !== false);
   const updatingTitle = titleUpdate.state === "running" || titleUpdate.state === "done" && shownTitle !== titleUpdate.title;
@@ -716,7 +721,9 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
       ? look.current
       : failed
         ? phonePressed ? look.failedHover : look.failed
-        : phonePressed ? look.hoverBackground : look.background;
+        : boardProject
+          ? mix(phonePressed ? look.hoverBackground : look.background, boardProject.color, tokens.isDark ? 0.13 : 0.08)
+          : phonePressed ? look.hoverBackground : look.background;
   const activeChildren = activeStopChildren(card).length;
   const canStop = (card.stoppable || activeChildren > 0) && !!props.onStop;
   const childrenOnly = !card.stoppable;
@@ -864,14 +871,17 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
   // This fork: a card is its project's letter and one sentence on what is happening, in every lane; the project and
   // workspace names move to the letter's tip (a search keeps them, to show its matches). The lane says the status;
   // a failed or stopped card keeps its status icon.
-  const letterLead = !query && !card.subagent && !!location.projectName && (leanCards() || card.lane === "review");
+  const letterLead = !query && !card.subagent && (!!location.projectName || !!boardProject) && (leanCards() || card.lane === "review");
   const letterIcon = letterLead && card.status !== "failed" && !card.stoppedManually;
   const inbox = card.lane === "review" && letterLead;
   const metaParts: string[] = [];
-  if (layout.project && location.projectName) metaParts.push(location.projectName);
-  if (layout.workspace && location.workspaceName) metaParts.push(location.workspaceName);
+  if (boardProject) metaParts.push(boardProject.name);
+  else {
+    if (layout.project && location.projectName) metaParts.push(location.projectName);
+    if (layout.workspace && location.workspaceName) metaParts.push(location.workspaceName);
+  }
   const metaText = query ? searchBreadcrumb(layout.project ? location.projectName ?? "" : "", layout.workspace ? location.workspaceName ?? "" : "", query, metaWidth ? Math.floor(metaWidth / (m.metaSize * scale * 0.65)) : 35) : metaParts.join(SEPARATOR);
-  const shownMeta = letterLead ? "" : metaText;
+  const shownMeta = letterLead || short ? "" : metaText;
   const hasMeta = shownMeta !== "" || card.parent !== null;
   const corner = cornerLayout(m, scale, borderWidth);
   const hit = issue ? warningHit(m, hasMeta ? m.metaLine : m.titleLine, scale) : null;
@@ -901,7 +911,8 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
   const avatar = layout.projectAvatar && !letterIcon;
   // The project's colour leads the card: its stripe, and the location in bold.
   // The workspace's colour leads the card (each workspace its own, not one per project).
-  const projectColor = workspaceColor(location, tokens.isDark);
+  // This fork: the board's own project, not Paseo's workspace, colours the card; a card in none stays plain.
+  const projectColor = boardProject ? boardProject.color : null;
   const metaStyle = text(m.metaSize, m.metaLine, muted);
   const locationStyle: TextStyle = projectColor ? { ...text(m.metaSize + 3, m.metaLine + 4, projectColor), fontWeight: "700" } : { ...text(m.metaSize + 3, m.metaLine + 4, tokens.foreground), fontWeight: "700" };
   const parentLabel = card.parent ? card.parent.title ?? strings.parentUnknown : null;
@@ -1031,8 +1042,8 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
       >
         {letterIcon ? (
           <View style={{ height: Math.round(m.titleLine * scale) * fontScale, justifyContent: "center" }}
-            {...hintProps(hint("project", () => lines(pair(strings.hint.project, location.projectName!), location.workspaceName && pair(strings.hint.workspace, location.workspaceName), pair(strings.hint.status, strings.status[card.status]))))}>
-            <ProjectIcon location={location} size={m.icon} hostId={props.hostId} />
+            {...hintProps(hint("project", () => lines(pair(strings.hint.project, boardProject?.name ?? location.projectName!), location.workspaceName && pair(strings.hint.workspace, location.workspaceName), pair(strings.hint.status, strings.status[card.status]))))}>
+            <ProjectIcon location={location} size={m.icon} hostId={props.hostId} board={boardProject} />
           </View>
         ) : (
           <StatusIcon
@@ -1047,15 +1058,16 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
       </View>
       {card.subagent ? <SubagentLabel language={language} tokens={tokens} testID="task-card-session-label" /> : null}
       {/* This fork: a fixed board name is the title; the agent's own (AI) title is the line under it. */}
-      {boardName ? (
+      {boardName || short ? (
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text numberOfLines={props.titleLines === null ? undefined : props.titleLines ?? 2} ellipsizeMode="tail" testID="task-card-title"
+          <Text numberOfLines={short ? 1 : props.titleLines === null ? undefined : props.titleLines ?? 2} ellipsizeMode="tail" testID="task-card-title"
             style={[text(m.titleSize, m.titleLine, tokens.foreground, "600"), WEB ? ({ overflowWrap: "anywhere" } as TextStyle) : null]}>
-            {mark(boardName)}
+            {mark(boardName ?? shownTitle)}
           </Text>
-          <Text numberOfLines={1} ellipsizeMode="tail" testID="task-card-subtitle"
+          <Text numberOfLines={1} ellipsizeMode="tail" testID={short ? "task-card-state" : "task-card-subtitle"}
             style={[text(m.metaSize, m.metaLine, tokens.foregroundMuted, "400"), WEB ? ({ overflowWrap: "anywhere" } as TextStyle) : null]}>
-            {mark(shownTitle)}
+            {boardProject ? <Text testID="task-card-project-name" style={{ color: boardProject.color, fontWeight: "600" }}>{boardProject.name}{" \u00b7 "}</Text> : null}
+            {short ? shortState(card) : mark(shownTitle)}
           </Text>
         </View>
       ) : (
@@ -1085,7 +1097,7 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
       </>
       )}
       {/* This fork: the Overseer's tag and a clock while a check-back is scheduled. */}
-      {card.subagent ? null : <CardBoardMarks agentId={card.id} tokens={tokens} />}
+      {card.subagent || short ? null : <CardBoardMarks agentId={card.id} tokens={tokens} />}
       {hasMeta ? null : ringFor(m.titleLine)}
       <View pointerEvents="box-none" style={{ position: "absolute", right: -6, top: 0 }}>
         <TitleUndo agentId={card.id} control={props.titleUpdates} tokens={tokens} language={language} touch={compact || TOUCH} fadeColor={background} />
@@ -1756,7 +1768,7 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
     <>
       {metaRow}
       {titleRow}
-      {inbox && card.ask ? <View style={{ marginLeft: iconSlot + GAP }}><AskCard ask={card.ask} agentId={card.id} tokens={tokens} language={language} compact /></View> : null}
+      {inbox && card.ask && !short ? <View style={{ marginLeft: iconSlot + GAP }}><AskCard ask={card.ask} agentId={card.id} tokens={tokens} language={language} compact /></View> : null}
       {titleUpdate.state === "error" ? <View style={{ flexDirection: "row", alignItems: "center", marginTop: 4, gap: 8 }}>
         <Text accessibilityRole="alert" numberOfLines={3} testID="task-title-update-error" style={[text(F.sm, HOST_LINE.sm, tokens.danger), { flex: 1 }]}>{strings.autoTitleFailed(titleUpdate.error)}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel={strings.dismissTitleError} hitSlop={8} style={{ minWidth: taskControlHeight(compact ? 44 : 28, scale), minHeight: taskControlHeight(compact ? 44 : 28, scale), alignItems: "center", justifyContent: "center" }} onPress={() => props.titleUpdates?.dismiss(card.id)}><Icon name="X" size={16} color={tokens.foregroundMuted} /></Pressable>
@@ -1773,7 +1785,7 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
   // takes the first row's place, so the notches, the rule and the tail's
   // rounded corners sit as on any other ticket.
   const stub = scheduled && firstTail === undefined ? <View style={{ height: m.rowGap }} testID="task-card-ticket-stub" /> : null;
-  const tailRows = (
+  const tailRows = short ? null : (
     <>
       {pillRow}
       {footRow}
