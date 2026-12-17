@@ -10,6 +10,9 @@ import { formatRelative } from "../cards/format";
 import type { LaneId, TaskCard } from "../model";
 import type { SlackItem } from "../../../shared/slack-rpc";
 import { useAgentSend } from "../actions/pending-answers";
+import { agentNameOf, agentProjectOf, useAgentNames, useProjectMap } from "../data/checkbacks";
+import { projectInk } from "../project-colors";
+import { shortState } from "../short-state";
 
 /**
  * This fork: a Slack message sent on to an agent that already runs (the
@@ -45,7 +48,7 @@ export function forwardTargets(cards: Iterable<TaskCard>, query: string, limit =
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const matches = (card: TaskCard) => {
     if (words.length === 0) return true;
-    const haystack = [card.title, card.insight?.agentTitle, card.location.projectName, card.location.workspaceTitle, card.location.branch]
+    const haystack = [agentNameOf(card.id), agentProjectOf(card.id)?.name, card.title, card.insight?.agentTitle, card.location.projectName, card.location.workspaceTitle, card.location.branch]
       .filter(Boolean).join(" ").toLowerCase();
     return words.every((word) => haystack.includes(word));
   };
@@ -92,6 +95,9 @@ export function SlackAgentPicker(props: {
   const [error, setError] = useState<string | null>(null);
   const targets = useMemo(() => forwardTargets(props.agents.values(), query), [props.agents, query]);
   const chosen = chosenId ? props.agents.get(chosenId) ?? null : null;
+  const names = useAgentNames();
+  const projectOf = useProjectMap();
+  const chosenProject = chosen ? projectOf.get(chosen.id) : undefined;
   const now = Date.now();
 
   const submit = () => {
@@ -108,9 +114,10 @@ export function SlackAgentPicker(props: {
     <View testID="slack-agent-picker" style={{ marginTop: 6, gap: 6 }}>
       {chosen ? (
         <>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, height: 30, borderRadius: 8, backgroundColor: withAlpha(tint, 0.12) }}>
-            <Icon name="Bot" size={13} color={tint} />
-            <Text numberOfLines={1} style={{ flex: 1, fontSize: F.sm, fontWeight: "600", color: tokens.foreground }}>{chosen.title}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, height: 30, borderRadius: 8, backgroundColor: withAlpha(chosenProject?.color ?? tint, 0.16), borderLeftWidth: chosenProject ? 4 : 0, borderLeftColor: chosenProject?.color }}>
+            <Icon name="Bot" size={13} color={chosenProject ? projectInk(chosenProject.color, tokens.isDark) : tint} />
+            {chosenProject ? <Text numberOfLines={1} style={{ fontSize: F.sm, fontWeight: "700", color: projectInk(chosenProject.color, tokens.isDark) }}>{chosenProject.name}</Text> : null}
+            <Text numberOfLines={1} style={{ flex: 1, fontSize: F.sm, fontWeight: "600", color: tokens.foreground }}>{names.get(chosen.id) ?? chosen.title}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Choose another agent" onPress={() => { setChosenId(null); setError(null); }} disabled={busy} hitSlop={6}>
               <Icon name="X" size={13} color={tokens.foregroundMuted} />
             </Pressable>
@@ -156,18 +163,23 @@ export function SlackAgentPicker(props: {
           </View>
           {targets.length === 0 ? (
             <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted, paddingHorizontal: 4 }}>{query.trim() ? "No agent matches." : "No active agents."}</Text>
-          ) : targets.map((card) => (
-            <Pressable key={card.id} testID={`slack-agent-option-${card.id}`} accessibilityRole="button" accessibilityLabel={`Send to ${card.title}`} onPress={() => setChosenId(card.id)}
-              style={{ flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 6, paddingVertical: 5, borderRadius: 6 }}>
-              <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: laneColor(card.lane, tokens) }} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text numberOfLines={1} style={{ fontSize: F.sm, fontWeight: "600", color: tokens.foreground }}>{card.title}</Text>
-                <Text numberOfLines={1} style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>
-                  {[card.location.projectName, lastActive(card) ? formatRelative(now - lastActive(card), "en") : null].filter(Boolean).join(" · ")}
-                </Text>
-              </View>
-            </Pressable>
-          ))}
+          ) : targets.map((card) => {
+            const project = projectOf.get(card.id);
+            const name = names.get(card.id) ?? card.title;
+            return (
+              <Pressable key={card.id} testID={`slack-agent-option-${card.id}`} accessibilityRole="button" accessibilityLabel={`Send to ${name}`} onPress={() => setChosenId(card.id)}
+                style={{ flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 6, paddingVertical: 5, borderRadius: 6, backgroundColor: project ? withAlpha(project.color, tokens.isDark ? 0.14 : 0.16) : "transparent", borderLeftWidth: project ? 4 : 0, borderLeftColor: project?.color }}>
+                <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: laneColor(card.lane, tokens) }} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text numberOfLines={1} style={{ fontSize: F.sm, fontWeight: "600", color: tokens.foreground }}>{name}</Text>
+                  <Text numberOfLines={1} style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>
+                    {project ? <Text style={{ fontSize: F.sm, fontWeight: "700", color: projectInk(project.color, tokens.isDark) }}>{`${project.name} · `}</Text> : null}
+                    {[shortState(card), lastActive(card) ? formatRelative(now - lastActive(card), "en") : null].filter(Boolean).join(" · ")}
+                  </Text>
+                </View>
+              </Pressable>
+            );
+          })}
         </>
       )}
       {error ? <Text style={{ fontSize: F.sm, color: tokens.danger }}>{error}</Text> : null}

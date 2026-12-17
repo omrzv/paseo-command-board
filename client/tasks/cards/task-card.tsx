@@ -62,6 +62,7 @@ import { cardStrings, requestDividerLabel, requestTitle, subtaskSummary } from "
 import { TagMark } from "./tag-mark";
 import { pillTint, readableOn, taskTokens, type TaskTokens } from "./tokens";
 import { mix, withAlpha } from "../../components/theme-tokens";
+import { projectInk } from "../project-colors";
 import { useTitleUpdateState, type TitleUpdateControl } from "../actions/title-update";
 import { AvailabilityCorner, shownIssue } from "./availability-tag";
 import { taskOperationIssue } from "../availability";
@@ -722,7 +723,7 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
       : failed
         ? phonePressed ? look.failedHover : look.failed
         : boardProject
-          ? mix(phonePressed ? look.hoverBackground : look.background, boardProject.color, tokens.isDark ? 0.13 : 0.08)
+          ? mix(phonePressed ? look.hoverBackground : look.background, boardProject.color, tokens.isDark ? 0.15 : 0.2)
           : phonePressed ? look.hoverBackground : look.background;
   const activeChildren = activeStopChildren(card).length;
   const canStop = (card.stoppable || activeChildren > 0) && !!props.onStop;
@@ -912,7 +913,8 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
   // The project's colour leads the card: its stripe, and the location in bold.
   // The workspace's colour leads the card (each workspace its own, not one per project).
   // This fork: the board's own project, not Paseo's workspace, colours the card; a card in none stays plain.
-  const projectColor = boardProject ? boardProject.color : null;
+  // Light backgrounds wash pale colours (yellow, cyan) out: their text is drawn a shade darker there.
+  const projectColor = boardProject ? projectInk(boardProject.color, tokens.isDark) : null;
   const metaStyle = text(m.metaSize, m.metaLine, muted);
   const locationStyle: TextStyle = projectColor ? { ...text(m.metaSize + 3, m.metaLine + 4, projectColor), fontWeight: "700" } : { ...text(m.metaSize + 3, m.metaLine + 4, tokens.foreground), fontWeight: "700" };
   const parentLabel = card.parent ? card.parent.title ?? strings.parentUnknown : null;
@@ -1066,7 +1068,7 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
           </Text>
           <Text numberOfLines={1} ellipsizeMode="tail" testID={short ? "task-card-state" : "task-card-subtitle"}
             style={[text(m.metaSize, m.metaLine, tokens.foregroundMuted, "400"), WEB ? ({ overflowWrap: "anywhere" } as TextStyle) : null]}>
-            {boardProject ? <Text testID="task-card-project-name" style={{ color: boardProject.color, fontWeight: "600" }}>{boardProject.name}{" \u00b7 "}</Text> : null}
+            {boardProject ? <Text testID="task-card-project-name" style={{ color: projectInk(boardProject.color, tokens.isDark), fontWeight: "600" }}>{boardProject.name}{" \u00b7 "}</Text> : null}
             {short ? shortState(card) : mark(shownTitle)}
           </Text>
         </View>
@@ -1838,7 +1840,7 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
         style={rootStyle}
         testID={`task-card-${card.id}`}
       >
-        {projectColor && !card.subagent ? <View pointerEvents="none" testID="task-card-project-stripe" style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 4, backgroundColor: projectColor, borderTopLeftRadius: CARD_RADIUS, borderBottomLeftRadius: CARD_RADIUS }} /> : null}
+        {projectColor && !card.subagent ? <View pointerEvents="none" testID="task-card-project-stripe" style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: tokens.isDark ? 4 : 5, backgroundColor: boardProject?.color ?? projectColor, borderTopLeftRadius: CARD_RADIUS, borderBottomLeftRadius: CARD_RADIUS }} /> : null}
         {scheduled ? (
           <>
             {/* Raised over the tail while a hint or the ring's card opens over it. */}

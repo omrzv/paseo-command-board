@@ -19,6 +19,8 @@ export const todoSchema = z.object({
   agentId: z.string().nullable().default(null),
   /** Your own order, top first; null until placed. */
   order: z.number().nullable().default(null),
+  /** The board project it belongs to (its colour), or null. */
+  projectId: z.string().nullable().default(null),
 });
 export type Todo = z.output<typeof todoSchema>;
 
@@ -57,6 +59,7 @@ export const todosUpdateRpc = defineRpc({
     due: z.string().nullable().optional(),
     done: z.boolean().optional(),
     agentId: z.string().nullable().optional(),
+    projectId: z.string().max(200).nullable().optional(),
   }),
   output: z.object({ todo: todoSchema.nullable() }),
 });

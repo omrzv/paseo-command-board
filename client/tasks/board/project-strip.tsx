@@ -1,3 +1,4 @@
+import { projectInk } from "../project-colors";
 import React, { useEffect, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
 import type { PluginTheme } from "@getpaseo/plugin";
@@ -82,9 +83,9 @@ export function ProjectStrip(props: { theme: PluginTheme; visible: boolean }) {
               onPress={(event) => ((event?.nativeEvent as { altKey?: boolean } | undefined)?.altKey ? soloProject(project.id, projects.map((entry) => entry.id)) : toggleProjectHidden(project.id))}
               onLongPress={() => setEditing(project)}
               {...({ onContextMenu: (event: { preventDefault(): void }) => { event.preventDefault(); setEditing(project); }, title: `${off ? "Show" : "Hide"} ${project.name} · ⌥-click: only this · right-click: edit` } as object)}
-              style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 26, paddingHorizontal: 9, borderRadius: 13, backgroundColor: off ? "transparent" : withAlpha(project.color, tokens.isDark ? 0.2 : 0.14), borderWidth: 1, borderColor: withAlpha(project.color, off ? 0.3 : 0.55), opacity: off ? 0.55 : 1 }}>
+              style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 26, paddingHorizontal: 9, borderRadius: 13, backgroundColor: off ? "transparent" : withAlpha(project.color, tokens.isDark ? 0.22 : 0.26), borderWidth: 1.5, borderColor: withAlpha(project.color, off ? 0.3 : tokens.isDark ? 0.6 : 0.85), opacity: off ? 0.55 : 1 }}>
               <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: off ? "transparent" : project.color, borderWidth: off ? 1.5 : 0, borderColor: project.color }} />
-              <Text style={{ fontSize: F.sm, lineHeight: HOST_LINE.sm, color: off ? colors.foregroundMuted : colors.foreground, fontWeight: "600", textDecorationLine: off ? "line-through" : "none" }}>{project.name}</Text>
+              <Text style={{ fontSize: F.sm, lineHeight: HOST_LINE.sm, color: off ? colors.foregroundMuted : tokens.isDark ? colors.foreground : projectInk(project.color, false), fontWeight: "700", textDecorationLine: off ? "line-through" : "none" }}>{project.name}</Text>
               <Text style={{ fontSize: F.sm, lineHeight: HOST_LINE.sm, color: colors.foregroundMuted }}>{counts.get(project.id) ?? 0}</Text>
             </Pressable>
           );
