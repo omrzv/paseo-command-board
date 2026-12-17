@@ -7,8 +7,10 @@ import { useTitleUpdateControl } from "../actions/title-update";
 import { TITLE_GENERATION_SETTINGS } from "../../../shared/title-generation";
 import { useToast } from "@getpaseo/plugin/client/ui";
 import type { PaseoApi } from "@getpaseo/client";
-import { useOverseerId } from "../data/checkbacks";
-import { withoutCard, withoutHiddenReview, withoutSubagentCards } from "./without-card";
+import { useOverseerId, useProjectMap, useSpawned } from "../data/checkbacks";
+import { withoutCard, withoutCards, withoutHiddenReview, withoutSubagentCards } from "./without-card";
+import { boardHides } from "./hidden-cards";
+import { NO_PROJECT, useBoardFilter } from "../board-filter";
 import { leanCards } from "../cards/lean-cards";
 import { isHiddenFromReview, useReviewHiddenVersion } from "../actions/review-hidden";
 import { dismissAsk } from "../actions/ask-dismissals";
@@ -425,10 +427,15 @@ export function useBoard(
   // This fork: the Assistant lives in its own panel, not in the lanes (its card still opens in the details).
   const assistantId = useOverseerId();
   const hiddenVersion = useReviewHiddenVersion();
+  // This fork: the strip's project filter, and agents other agents started, leave the lanes.
+  const projectOf = useProjectMap();
+  const spawned = useSpawned();
+  const boardFilter = useBoardFilter();
   const shown = useMemo(() => {
     const lean = leanCards() ? withoutSubagentCards(filtered) : filtered;
-    return withoutHiddenReview(withoutCard(lean, assistantId), (card) => isHiddenFromReview(card));
-  }, [filtered, assistantId, hiddenVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+    const own = withoutCards(lean, (card) => boardHides(card, { projectOf, spawned, hiddenProjects: boardFilter.hiddenProjects, showSpawned: boardFilter.showSpawned, searching, noProject: NO_PROJECT, assistantId }));
+    return withoutHiddenReview(withoutCard(own, assistantId), (card) => isHiddenFromReview(card));
+  }, [filtered, assistantId, hiddenVersion, projectOf, spawned, boardFilter, searching]); // eslint-disable-line react-hooks/exhaustive-deps
   const sorted = useMemo(() => sortLaneCards(shown, sort, Date.now(), compareNames), [shown, sort, compareNames]);
   // A lane whose cards and paging held keeps its identity, so it skips its render when another lane changes.
   // This fork: To review as an inbox, its updates and older cards folded until opened.

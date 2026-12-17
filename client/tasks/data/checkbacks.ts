@@ -5,6 +5,7 @@ import { overseerOpenRpc, overseerStatusRpc } from "../../../shared/overseer-rpc
 import { specialistsListRpc } from "../../../shared/standing-rpc";
 import { channelLinksListRpc } from "../../../shared/channel-links-rpc";
 import { agentNamesListRpc } from "../../../shared/names-rpc";
+import { spawnedListRpc } from "../../../shared/spawned-rpc";
 import { type BoardProject, projectsAssignRpc, projectsListRpc, projectsRemoveRpc, projectsSaveRpc } from "../../../shared/projects-rpc";
 
 /**
@@ -18,10 +19,10 @@ const POLL_MS = 30_000;
 const EMPTY: readonly Checkback[] = [];
 
 /** `specialists`: agent id → the standing specialist's name (`server/specialists.ts`), for the card's mark. */
-type Snapshot = { byAgent: ReadonlyMap<string, readonly Checkback[]>; overseerId: string | null; specialists: ReadonlyMap<string, string>; /** agent id → its linked Slack channels (`server/channel-links.ts`). */ channels: ReadonlyMap<string, readonly string[]>; /** agent id → its fixed board name (`server/agent-names.ts`). */ names: ReadonlyMap<string, string>; /** The board's projects (`server/board-projects.ts`), in order. */ projects: readonly BoardProject[]; /** agent id → its project. */ projectOf: ReadonlyMap<string, BoardProject> };
+type Snapshot = { byAgent: ReadonlyMap<string, readonly Checkback[]>; overseerId: string | null; specialists: ReadonlyMap<string, string>; /** agent id → its linked Slack channels (`server/channel-links.ts`). */ channels: ReadonlyMap<string, readonly string[]>; /** agent id → its fixed board name (`server/agent-names.ts`). */ names: ReadonlyMap<string, string>; /** The board's projects (`server/board-projects.ts`), in order. */ projects: readonly BoardProject[]; /** agent id → its project. */ projectOf: ReadonlyMap<string, BoardProject>; /** Agents other agents started → the agent that did, when known (`server/spawned.ts`). */ spawned: ReadonlyMap<string, string | null> };
 
 let client: Pick<PluginClientContext, "rpc"> | null = null;
-let snapshot: Snapshot = { byAgent: new Map(), overseerId: null, specialists: new Map(), channels: new Map(), names: new Map(), projects: [], projectOf: new Map() };
+let snapshot: Snapshot = { byAgent: new Map(), overseerId: null, specialists: new Map(), channels: new Map(), names: new Map(), projects: [], projectOf: new Map(), spawned: new Map() };
 const listeners = new Set<() => void>();
 let reading: Promise<void> | null = null;
 
@@ -69,13 +70,14 @@ export function refreshCheckbacks(): Promise<void> {
   if (!rpc) return Promise.resolve();
   reading ??= (async () => {
     try {
-      const [list, overseer, specialists, links, names, projects] = await Promise.all([
+      const [list, overseer, specialists, links, names, projects, spawned] = await Promise.all([
         rpc(checkbacksListRpc, {}).then((result) => result.checkbacks, () => null),
         rpc(overseerStatusRpc, {}).then((result) => result.agentId, () => undefined),
         rpc(specialistsListRpc, {}).then((result) => result.specialists, () => null),
         rpc(channelLinksListRpc, {}).then((result) => result.links, () => null),
         rpc(agentNamesListRpc, {}).then((result) => result.names, () => null),
         rpc(projectsListRpc, {}).then((result) => result, () => null),
+        rpc(spawnedListRpc, {}).then((result) => result.spawned, () => null),
       ]);
       publish({
         byAgent: list ? groupCheckbacks(list) : snapshot.byAgent,
@@ -83,6 +85,7 @@ export function refreshCheckbacks(): Promise<void> {
         specialists: Array.isArray(specialists) ? new Map(specialists.flatMap((entry) => (entry.agentId ? [[entry.agentId, entry.name] as const] : []))) : snapshot.specialists,
         channels: Array.isArray(links) ? channelsByAgent(links, specialists ?? []) : snapshot.channels,
         names: names ? new Map(Object.entries(names).map(([id, entry]) => [id, entry.name])) : snapshot.names,
+        spawned: spawned && typeof spawned === "object" ? new Map(Object.entries(spawned).map(([id, entry]) => [id, entry.parentId ?? null])) : snapshot.spawned,
         ...(projects && Array.isArray(projects.projects) && projects.assign && typeof projects.assign === "object" ? projectSnapshot(projects.projects, projects.assign) : { projects: snapshot.projects, projectOf: snapshot.projectOf }),
       });
     } finally {
@@ -122,9 +125,19 @@ export function projectSnapshot(projects: readonly BoardProject[], assign: Reado
   return { projects, projectOf };
 }
 
+/** Agents other agents started → the agent that did (null: not known). */
+export function useSpawned(): ReadonlyMap<string, string | null> {
+  return useSyncExternalStore(subscribe, () => snapshot.spawned, () => snapshot.spawned);
+}
+
 /** The board project of this agent, else undefined. */
 export function useAgentProject(agentId: string | null | undefined): BoardProject | undefined {
   return useSyncExternalStore(subscribe, () => (agentId ? snapshot.projectOf.get(agentId) : undefined), () => undefined);
+}
+
+/** Every agent's project. */
+export function useProjectMap(): ReadonlyMap<string, BoardProject> {
+  return useSyncExternalStore(subscribe, () => snapshot.projectOf, () => snapshot.projectOf);
 }
 
 /** The board project of this agent now (search, sorting). */
@@ -235,5 +248,5 @@ export function resetCheckbacksForTest(): void {
   poll(false);
   client = null;
   reading = null;
-  snapshot = { byAgent: new Map(), overseerId: null, specialists: new Map(), channels: new Map(), names: new Map(), projects: [], projectOf: new Map() };
+  snapshot = { byAgent: new Map(), overseerId: null, specialists: new Map(), channels: new Map(), names: new Map(), projects: [], projectOf: new Map(), spawned: new Map() };
 }

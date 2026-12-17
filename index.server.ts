@@ -38,6 +38,7 @@ import { registerTurnUsageServer } from "./server/turn-usage";
 import { createInsightStore, insightsPath, registerInsightsServer } from "./server/insights";
 import { createAgentNames, registerAgentNames } from "./server/agent-names";
 import { createBoardProjects, registerBoardProjects } from "./server/board-projects";
+import { createSpawned, registerSpawned } from "./server/spawned";
 import { createAskStore, needsYouTool, registerAsksServer } from "./server/asks";
 import { createSlackInbox, registerSlackServer } from "./server/slack";
 // This fork: the artifact bank (files and links people sent you, with what is inside).
@@ -325,6 +326,8 @@ export default function contribute(server: PluginServerContext) {
     gather: createConnectionsGatherer({ home: overseerHome(), keys: keyStore, tools: () => assistantSet.map(({ name, description }) => ({ name, description })) }),
   });
   const overseer = createOverseer({ prepare: () => memory.ensure() });
+  // This fork: agents other agents started stay off the lanes (`server/spawned.ts`).
+  registerSpawned(server, createSpawned(), async () => (await overseer.state()).agentId);
   registerOverseerServer(server, overseer, keeper);
   // This fork: the Assistant panel warns when Paseo's tools are off for agents (no board_* tools), and restarts it.
   registerAssistantHealth(server, overseer);

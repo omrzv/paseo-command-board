@@ -6,15 +6,20 @@ import { Modal } from "../modal";
 import { withAlpha } from "../../components/theme-tokens";
 import { TaskText as Text, HOST_FONT as F, HOST_LINE } from "../typography";
 import { taskTokens } from "../cards/tokens";
-import { removeProject, saveProject, useBoardProjects, useProjectCounts } from "../data/checkbacks";
+import { removeProject, saveProject, useBoardProjects, useProjectCounts, useSpawned } from "../data/checkbacks";
+import { NO_PROJECT, setShowSpawned, soloProject, toggleProjectHidden, useBoardFilter } from "../board-filter";
+import { canSwitchTheme, switchTheme } from "../theme-switch";
 import { toggleCardView, useCardView, setCardView } from "../card-view";
 import { PROJECT_COLORS, type BoardProject } from "../../../shared/projects-rpc";
 import { isShortcutMac } from "../open-shortcut";
 
 /**
  * This fork: the strip above the lanes. A Short / Detailed switch for the
- * cards (⌘J), and the legend of the board's projects: each one's colour, name
- * and agent count. Pressing a project edits it; "+" starts one.
+ * cards (⌘J); the legend of the board's projects, each one's colour, name and
+ * agent count, which is also the filter: pressing a project hides or shows its
+ * cards, ⌥-pressing shows it alone, a right-click or long press edits it, "+"
+ * starts one. Then whether agents other agents started show, and a light /
+ * dark switch.
  */
 export function ProjectStrip(props: { theme: PluginTheme; visible: boolean }) {
   const tokens = taskTokens(props.theme);
@@ -23,6 +28,9 @@ export function ProjectStrip(props: { theme: PluginTheme; visible: boolean }) {
   const counts = useProjectCounts();
   const view = useCardView();
   const [editing, setEditing] = useState<BoardProject | "new" | null>(null);
+  const filter = useBoardFilter();
+  const spawned = useSpawned();
+  const hidden = new Set(filter.hiddenProjects);
   const mac = isShortcutMac();
 
   useEffect(() => {
@@ -36,6 +44,16 @@ export function ProjectStrip(props: { theme: PluginTheme; visible: boolean }) {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [props.visible, mac]);
+
+  /** A chip that is on or off: a neutral one for "No project" and the agent-started toggle. */
+  const toggleChip = (testID: string, label: string, on: boolean, onPress: () => void, tip: string) => (
+    <Pressable key={testID} testID={testID} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${on ? "Hide" : "Show"} ${label}`} onPress={onPress}
+      {...({ title: tip } as object)}
+      style={{ flexDirection: "row", alignItems: "center", gap: 5, height: 26, paddingHorizontal: 9, borderRadius: 13, borderWidth: 1, borderColor: tokens.card.border, backgroundColor: on ? colors.surface2 : "transparent", opacity: on ? 1 : 0.6 }}>
+      <Icon name={on ? "Eye" : "EyeOff"} size={13} color={colors.foregroundMuted} />
+      <Text style={{ fontSize: F.sm, lineHeight: HOST_LINE.sm, color: on ? colors.foreground : colors.foregroundMuted }}>{label}</Text>
+    </Pressable>
+  );
 
   const segment = (value: "short" | "detailed", label: string) => {
     const on = view === value;
@@ -56,20 +74,42 @@ export function ProjectStrip(props: { theme: PluginTheme; visible: boolean }) {
         {segment("detailed", "Detailed")}
       </View>
       <View style={{ flex: 1, minWidth: 0, flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-        {projects.map((project) => (
-          <Pressable key={project.id} testID={`project-chip-${project.id}`} accessibilityRole="button" accessibilityLabel={`Edit project ${project.name}`} onPress={() => setEditing(project)}
-            style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 26, paddingHorizontal: 9, borderRadius: 13, backgroundColor: withAlpha(project.color, tokens.isDark ? 0.2 : 0.14), borderWidth: 1, borderColor: withAlpha(project.color, 0.55) }}>
-            <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: project.color }} />
-            <Text style={{ fontSize: F.sm, lineHeight: HOST_LINE.sm, color: colors.foreground, fontWeight: "600" }}>{project.name}</Text>
-            <Text style={{ fontSize: F.sm, lineHeight: HOST_LINE.sm, color: colors.foregroundMuted }}>{counts.get(project.id) ?? 0}</Text>
-          </Pressable>
-        ))}
+        {projects.map((project) => {
+          const off = hidden.has(project.id);
+          return (
+            <Pressable key={project.id} testID={`project-chip-${project.id}`} accessibilityRole="button" accessibilityState={{ selected: !off }}
+              accessibilityLabel={`${off ? "Show" : "Hide"} project ${project.name}`}
+              onPress={(event) => ((event?.nativeEvent as { altKey?: boolean } | undefined)?.altKey ? soloProject(project.id, projects.map((entry) => entry.id)) : toggleProjectHidden(project.id))}
+              onLongPress={() => setEditing(project)}
+              {...({ onContextMenu: (event: { preventDefault(): void }) => { event.preventDefault(); setEditing(project); }, title: `${off ? "Show" : "Hide"} ${project.name} · ⌥-click: only this · right-click: edit` } as object)}
+              style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 26, paddingHorizontal: 9, borderRadius: 13, backgroundColor: off ? "transparent" : withAlpha(project.color, tokens.isDark ? 0.2 : 0.14), borderWidth: 1, borderColor: withAlpha(project.color, off ? 0.3 : 0.55), opacity: off ? 0.55 : 1 }}>
+              <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: off ? "transparent" : project.color, borderWidth: off ? 1.5 : 0, borderColor: project.color }} />
+              <Text style={{ fontSize: F.sm, lineHeight: HOST_LINE.sm, color: off ? colors.foregroundMuted : colors.foreground, fontWeight: "600", textDecorationLine: off ? "line-through" : "none" }}>{project.name}</Text>
+              <Text style={{ fontSize: F.sm, lineHeight: HOST_LINE.sm, color: colors.foregroundMuted }}>{counts.get(project.id) ?? 0}</Text>
+            </Pressable>
+          );
+        })}
+        {projects.length ? toggleChip("project-chip-none", "No project", !hidden.has(NO_PROJECT), () => toggleProjectHidden(NO_PROJECT), "Cards in no project") : null}
         <Pressable testID="project-chip-new" accessibilityRole="button" accessibilityLabel="New project" onPress={() => setEditing("new")}
           style={{ flexDirection: "row", alignItems: "center", gap: 4, height: 26, paddingHorizontal: 9, borderRadius: 13, borderWidth: 1, borderStyle: "dashed", borderColor: tokens.card.border }}>
           <Icon name="Plus" size={13} color={colors.foregroundMuted} />
           <Text style={{ fontSize: F.sm, lineHeight: HOST_LINE.sm, color: colors.foregroundMuted }}>{projects.length ? "Project" : "Add a project to colour cards"}</Text>
         </Pressable>
+        {filter.hiddenProjects.length ? (
+          <Pressable testID="project-chip-show-all" accessibilityRole="button" accessibilityLabel="Show all projects" onPress={() => { for (const id of filter.hiddenProjects) toggleProjectHidden(id); }}
+            style={{ height: 26, paddingHorizontal: 6, justifyContent: "center" }}>
+            <Text style={{ fontSize: F.sm, lineHeight: HOST_LINE.sm, color: colors.accent }}>Show all</Text>
+          </Pressable>
+        ) : null}
       </View>
+      {toggleChip("spawned-toggle", spawned.size ? `Agent-started ${spawned.size}` : "Agent-started", filter.showSpawned, () => setShowSpawned(!filter.showSpawned), "Agents other agents started. They report to the agent that made them, so they and other agents' subtasks stay off the lanes unless shown (a search always finds them).")}
+      {canSwitchTheme() ? (
+        <Pressable testID="theme-switch" accessibilityRole="button" accessibilityLabel={tokens.isDark ? "Switch to light mode" : "Switch to dark mode"} onPress={() => switchTheme(tokens.isDark)}
+          {...({ title: tokens.isDark ? "Light mode (reloads the window)" : "Dark mode (reloads the window)" } as object)}
+          style={{ width: 28, height: 26, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: colors.surface2 }}>
+          <Icon name={tokens.isDark ? "Sun" : "Moon"} size={15} color={colors.foreground} />
+        </Pressable>
+      ) : null}
       {editing ? <ProjectEditDialog theme={props.theme} project={editing === "new" ? null : editing} onClose={() => setEditing(null)} /> : null}
     </View>
   );
