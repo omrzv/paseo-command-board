@@ -17,7 +17,7 @@ import { KEEP_CHAT_IN_VIEW, ReplyBox, type ReplyImage } from "../cards/detail-ca
 import { OutboxCard } from "../cards/outbox-card";
 import { taskTokens, type TaskTokens } from "../cards/tokens";
 import { mix } from "../../components/theme-tokens";
-import { ASSISTANT_HUE, panelTintAmount } from "../project-colors";
+import { panelShade } from "../project-colors";
 import { tipProps } from "../cards/card-hints";
 import { turnRunning, type TaskCard } from "../model";
 import { TaskText as Text, HOST_FONT as F } from "../typography";
@@ -83,7 +83,7 @@ export function AssistantColumn(props: { board: BoardController; theme: PluginTh
   if (!open) return null;
   const tokens = taskTokens(props.theme);
   return (
-    <View testID="assistant-column" style={{ width: ASSISTANT_WIDTH, minHeight: 0, borderLeftWidth: 1, borderLeftColor: tokens.card.border, backgroundColor: mix(props.theme.colors.surface0, ASSISTANT_HUE, panelTintAmount(tokens.isDark)) }}>
+    <View testID="assistant-column" style={{ width: ASSISTANT_WIDTH, minHeight: 0, borderLeftWidth: 1, borderLeftColor: tokens.card.border, backgroundColor: mix(props.theme.colors.surface0, panelShade(tokens.isDark, "assistant").toward, panelShade(tokens.isDark, "assistant").amount) }}>
       <AssistantPanel board={props.board} theme={props.theme} touch={props.touch} onClose={() => setAssistantOpen(false)} />
     </View>
   );
@@ -99,7 +99,7 @@ export function PhoneAssistant(props: { board: BoardController; theme: PluginThe
   return (
     <>
       {open ? (
-        <View testID="assistant-sheet" style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 19, backgroundColor: mix(props.theme.colors.surface0, ASSISTANT_HUE, panelTintAmount(taskTokens(props.theme).isDark)) }}>
+        <View testID="assistant-sheet" style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 19, backgroundColor: mix(props.theme.colors.surface0, panelShade(taskTokens(props.theme).isDark, "assistant").toward, panelShade(taskTokens(props.theme).isDark, "assistant").amount) }}>
           {/* The reply box sits at the bottom: it rises with the keyboard instead of hiding under it (iOS: KeyboardAvoidingView; Android: KeyboardRoom). */}
           <KeyboardRoom style={{ flex: 1 }}>
             <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} enabled={Platform.OS === "ios"} style={{ flex: 1 }}>

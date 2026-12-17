@@ -21,11 +21,11 @@ export function projectInk(color: string, isDark: boolean): string {
   return toHex([r * (1 - darken), g * (1 - darken), b * (1 - darken)]);
 }
 
-/** The Assistant panel's own hue and the left sidebar's (Slack, My tasks). */
-export const ASSISTANT_HUE = "#8b5cf6";
-export const SIDEBAR_HUE = "#14b8a6";
-
-/** How strongly the side panels take their hue. */
-export function panelTintAmount(isDark: boolean): number {
-  return isDark ? 0.07 : 0.1;
+/**
+ * The side panels' own shade: plain grey, no hue (coloured tints looked off).
+ * Light themes go a step darker, dark themes a step lighter; the Assistant a little more than the sidebar.
+ */
+export function panelShade(isDark: boolean, panel: "sidebar" | "assistant"): { toward: string; amount: number } {
+  const amount = panel === "assistant" ? (isDark ? 0.045 : 0.05) : isDark ? 0.03 : 0.03;
+  return { toward: isDark ? "#ffffff" : "#000000", amount };
 }
