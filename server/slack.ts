@@ -1,4 +1,4 @@
-import { slackEmoji } from "../shared/slack-emoji";
+import { resolveCustomEmoji, slackEmoji } from "../shared/slack-emoji";
 import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
@@ -15,6 +15,7 @@ import {
   slackScanRpc,
   slackSetStateRpc,
   slackStatusRpc,
+  slackEmojiRpc,
 } from "../shared/slack-rpc";
 import { runClaude } from "./insights";
 import { pluginDataDir } from "./plugin-data";
@@ -105,6 +106,8 @@ export function isNetworkError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   return error.message === "fetch failed" || error.name === "TimeoutError" || error.name === "AbortError";
 }
+
+const EMOJI_REFRESH_MS = 6 * 60 * 60_000;
 
 export const SLACK_UNREACHABLE = "Can't reach Slack: the network is slow or down. The next scan retries.";
 
@@ -225,6 +228,7 @@ export function createSlackInbox(options: {
   let state: SlackFile | null = null;
   let scanning: Promise<void> | null = null;
   let lastError: string | null = null;
+  let emojiCache: { at: number; value: { emoji: Record<string, string>; error: string | null } } | null = null;
   let writes: Promise<unknown> = Promise.resolve();
   const names = new Map<string, string>();
 
@@ -619,6 +623,22 @@ export function createSlackInbox(options: {
         .sort((left, right) => right.at - left.at);
     },
     reply,
+    /** Custom emoji, asked of Slack at most every few hours. */
+    async customEmoji(): Promise<{ emoji: Record<string, string>; error: string | null }> {
+      if (emojiCache && now() - emojiCache.at < EMOJI_REFRESH_MS) return emojiCache.value;
+      const token = (await load()).token;
+      if (!token) return { emoji: {}, error: null };
+      let value: { emoji: Record<string, string>; error: string | null };
+      try {
+        const reply = await call("emoji.list", token, {});
+        value = { emoji: resolveCustomEmoji((reply.emoji ?? {}) as Record<string, unknown>), error: null };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        value = { emoji: emojiCache?.value.emoji ?? {}, error: /missing_scope/.test(message) ? "Add the emoji:read user scope to your Slack app to see custom emoji." : message };
+      }
+      emojiCache = { at: now(), value };
+      return value;
+    },
     async setState(id: string, next: SlackItem["state"], sentTo?: string): Promise<boolean> {
       const current = await load();
       const item = current.items.find((entry) => entry.id === id);
@@ -646,6 +666,7 @@ export function registerSlackServer(server: PluginServerContext, inbox = createS
     await inbox.disconnect();
     return { status: await inbox.status() };
   });
+  server.handle(slackEmojiRpc, () => inbox.customEmoji());
   server.handle(slackStatusRpc, async () => ({ status: await inbox.status() }));
   server.handle(slackInboxRpc, async () => ({ items: await inbox.inbox(), status: await inbox.status() }));
   server.handle(slackReplyRpc, ({ id, text, broadcast, threadTs }) => inbox.reply(id, text, broadcast === true, threadTs));

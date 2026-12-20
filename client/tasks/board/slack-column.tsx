@@ -8,7 +8,7 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { withAlpha } from "../../components/theme-tokens";
 import { openLink } from "../../components/open-link";
 import { TaskText as Text, HOST_FONT as F } from "../typography";
-import { slackEmoji } from "../../../shared/slack-emoji";
+import { customEmojiParts, slackEmoji } from "../../../shared/slack-emoji";
 import { taskTokens, type TaskTokens } from "../cards/tokens";
 import { formatRelative } from "../cards/format";
 import {
@@ -17,6 +17,7 @@ import {
   slackConnectRpc,
   slackInboxRpc,
   slackScanRpc,
+  slackEmojiRpc,
   slackReplyRpc,
   slackSetStateRpc,
 } from "../../../shared/slack-rpc";
@@ -58,6 +59,12 @@ export function SlackColumn(props: { theme: PluginTheme; width: number; visible:
   const inboxNow = useRpc(slackInboxRpc);
   const setStateNow = useRpc(slackSetStateRpc);
   const scanNow = useRpc(slackScanRpc);
+  // The workspace's own emoji, drawn as images in messages (needs the emoji:read scope; none without it).
+  const emojiNow = useRpc(slackEmojiRpc);
+  const [customEmoji, setCustomEmoji] = useState<Readonly<Record<string, string>> | undefined>(undefined);
+  const emojiRef = useRef(emojiNow);
+  emojiRef.current = emojiNow;
+  useEffect(() => { void Promise.resolve().then(() => emojiRef.current({})).then((result) => setCustomEmoji(result?.emoji), () => {}); }, []);
   const addTodoNow = useRpc(todosAddRpc);
   const rpc = useRef({ inbox: inboxNow, setState: setStateNow, scan: scanNow, addTodo: addTodoNow });
   rpc.current = { inbox: inboxNow, setState: setStateNow, scan: scanNow, addTodo: addTodoNow };
@@ -162,11 +169,11 @@ export function SlackColumn(props: { theme: PluginTheme; width: number; visible:
               {status.lastScanAt ? `Nothing waiting on you. Scanned ${formatRelative(Date.now() - status.lastScanAt, "en")}.` : "Scanning your DMs and mentions…"}
             </Text>
           ) : null}
-          {open.map((item) => <SlackCard key={item.id} item={item} tokens={tokens} onState={change} onMakeTask={makeTask} onSentToAgent={sentToAgent} />)}
+          {open.map((item) => <SlackCard key={item.id} item={item} tokens={tokens} onState={change} onMakeTask={makeTask} onSentToAgent={sentToAgent} emoji={customEmoji} />)}
           {messages.length > 0 ? <Text testID="slack-messages-label" style={{ marginTop: open.length > 0 ? 8 : 0, fontSize: F.sm, color: tokens.foregroundMuted }}>{`Messages · ${messages.length}`}</Text> : null}
-          {messages.map((item) => <SlackCard key={item.id} item={item} tokens={tokens} onState={change} onMakeTask={makeTask} onSentToAgent={sentToAgent} />)}
+          {messages.map((item) => <SlackCard key={item.id} item={item} tokens={tokens} onState={change} onMakeTask={makeTask} onSentToAgent={sentToAgent} emoji={customEmoji} />)}
           {closed.length > 0 ? <Text style={{ marginTop: 8, fontSize: F.sm, color: tokens.foregroundMuted }}>Closed today</Text> : null}
-          {closed.map((item) => <SlackCard key={item.id} item={item} tokens={tokens} onState={change} />)}
+          {closed.map((item) => <SlackCard key={item.id} item={item} tokens={tokens} onState={change} emoji={customEmoji} />)}
         </ScrollView>
       )}
     </View>
@@ -182,7 +189,7 @@ function HeaderButton(props: { icon: string; label: string; tokens: TaskTokens; 
   );
 }
 
-function SlackCard(props: { item: SlackItem; tokens: TaskTokens; onState(item: SlackItem, state: SlackItem["state"]): void; onMakeTask?(item: SlackItem): void; onSentToAgent?(item: SlackItem, agent: TaskCard): void }) {
+function SlackCard(props: { item: SlackItem; tokens: TaskTokens; onState(item: SlackItem, state: SlackItem["state"]): void; onMakeTask?(item: SlackItem): void; onSentToAgent?(item: SlackItem, agent: TaskCard): void; emoji?: Readonly<Record<string, string>> }) {
   const { item, tokens } = props;
   const closed = item.state !== "open";
   const [expanded, setExpanded] = useState(false);
@@ -204,8 +211,8 @@ function SlackCard(props: { item: SlackItem; tokens: TaskTokens; onState(item: S
         <Text numberOfLines={1} style={{ flex: 1, fontSize: F.sm, color: tokens.foregroundMuted }}>{` · ${item.from} · ${item.where}`}</Text>
         <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{formatRelative(Date.now() - item.at, "en")}</Text>
       </View>
-      {plain ? null : <Text numberOfLines={2} style={{ fontSize: F.base, fontWeight: "600", color: tokens.foreground, textDecorationLine: closed ? "line-through" : "none" }}>{slackEmoji(item.title)}</Text>}
-      <LinkedText text={slackEmoji(item.text)} linkColor={tokens.accentText} numberOfLines={expanded ? undefined : plain ? 4 : 3} selectable={expanded && Platform.OS !== "android"}
+      {plain ? null : <Text numberOfLines={2} style={{ fontSize: F.base, fontWeight: "600", color: tokens.foreground, textDecorationLine: closed ? "line-through" : "none" }}>{props.emoji ? customEmojiParts(slackEmoji(item.title), props.emoji).map((part) => part.text).join("") : slackEmoji(item.title)}</Text>}
+      <LinkedText text={slackEmoji(item.text)} emoji={props.emoji} linkColor={tokens.accentText} numberOfLines={expanded ? undefined : plain ? 4 : 3} selectable={expanded && Platform.OS !== "android"}
         style={{ fontSize: expanded || plain ? F.base : F.sm, lineHeight: expanded ? Math.round(F.base * 1.45) : undefined, color: expanded || plain ? tokens.foreground : tokens.foregroundMuted }} />
       </Pressable>
       {item.links.length > 0 ? (
