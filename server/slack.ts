@@ -1,3 +1,4 @@
+import { slackEmoji } from "../shared/slack-emoji";
 import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
@@ -182,12 +183,12 @@ export function groupBursts(messages: readonly RawMessage[]): RawMessage[] {
 
 /** Slack's markup as plain text: user and channel mentions named, links shown by their label or URL. */
 export function plainSlackText(text: string, names: ReadonlyMap<string, string>): string {
-  return text
+  return slackEmoji(text
     .replace(/<@([A-Z0-9]+)(?:\|[^>]+)?>/g, (_, id: string) => `@${names.get(id) ?? id}`)
     .replace(/<#[A-Z0-9]+\|([^>]+)>/g, "#$1")
     .replace(/<(https?:[^|>]+)\|([^>]+)>/g, "$2 ($1)")
     .replace(/<(https?:[^>]+)>/g, "$1")
-    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"));
 }
 
 export function reviewLinks(text: string): string[] {

@@ -8,6 +8,7 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { withAlpha } from "../../components/theme-tokens";
 import { openLink } from "../../components/open-link";
 import { TaskText as Text, HOST_FONT as F } from "../typography";
+import { slackEmoji } from "../../../shared/slack-emoji";
 import { taskTokens, type TaskTokens } from "../cards/tokens";
 import { formatRelative } from "../cards/format";
 import {
@@ -109,7 +110,7 @@ export function SlackColumn(props: { theme: PluginTheme; width: number; visible:
   const makeTask = useCallback((item: SlackItem) => {
     void rpc.current.addTodo({
       title: item.title,
-      notes: `${slackOrigin(item)}:\n${item.text}`,
+      notes: `${slackOrigin(item)}:\n${slackEmoji(item.text)}`,
       links: item.links,
       source: { kind: "slack", from: item.from, where: item.where, permalink: item.permalink, slackId: item.id, ...(item.threadTs ? { threadTs: item.threadTs } : {}), direct: item.direct === true },
     }).then(() => {
@@ -203,8 +204,8 @@ function SlackCard(props: { item: SlackItem; tokens: TaskTokens; onState(item: S
         <Text numberOfLines={1} style={{ flex: 1, fontSize: F.sm, color: tokens.foregroundMuted }}>{` · ${item.from} · ${item.where}`}</Text>
         <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{formatRelative(Date.now() - item.at, "en")}</Text>
       </View>
-      {plain ? null : <Text numberOfLines={2} style={{ fontSize: F.base, fontWeight: "600", color: tokens.foreground, textDecorationLine: closed ? "line-through" : "none" }}>{item.title}</Text>}
-      <LinkedText text={item.text} linkColor={tokens.accentText} numberOfLines={expanded ? undefined : plain ? 4 : 3} selectable={expanded && Platform.OS !== "android"}
+      {plain ? null : <Text numberOfLines={2} style={{ fontSize: F.base, fontWeight: "600", color: tokens.foreground, textDecorationLine: closed ? "line-through" : "none" }}>{slackEmoji(item.title)}</Text>}
+      <LinkedText text={slackEmoji(item.text)} linkColor={tokens.accentText} numberOfLines={expanded ? undefined : plain ? 4 : 3} selectable={expanded && Platform.OS !== "android"}
         style={{ fontSize: expanded || plain ? F.base : F.sm, lineHeight: expanded ? Math.round(F.base * 1.45) : undefined, color: expanded || plain ? tokens.foreground : tokens.foregroundMuted }} />
       </Pressable>
       {item.links.length > 0 ? (

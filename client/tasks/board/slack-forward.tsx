@@ -10,6 +10,7 @@ import { formatRelative } from "../cards/format";
 import type { LaneId, TaskCard } from "../model";
 import type { SlackItem } from "../../../shared/slack-rpc";
 import { useAgentSend } from "../actions/pending-answers";
+import { slackEmoji } from "../../../shared/slack-emoji";
 import { agentNameOf, agentProjectOf, useAgentNames, useProjectMap } from "../data/checkbacks";
 import { projectInk } from "../project-colors";
 import { shortState } from "../short-state";
@@ -29,7 +30,7 @@ export function slackOrigin(item: Pick<SlackItem, "from" | "where">): string {
 
 /** What the agent receives: the person's note first, then the message quoted with its sender, channel and link. */
 export function slackForwardText(item: Pick<SlackItem, "from" | "where" | "text" | "permalink">, note: string): string {
-  const quoted = item.text.split("\n").map((line) => (line ? `> ${line}` : ">")).join("\n");
+  const quoted = slackEmoji(item.text).split("\n").map((line) => (line ? `> ${line}` : ">")).join("\n");
   const message = `Slack message from ${slackOrigin(item)}:\n${quoted}\n${item.permalink}`;
   const context = note.trim();
   return context ? `${context}\n\n${message}` : message;
