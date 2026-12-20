@@ -108,6 +108,8 @@ export function isNetworkError(error: unknown): boolean {
 }
 
 const EMOJI_REFRESH_MS = 6 * 60 * 60_000;
+/** After a failure (say the scope was missing and is being added), asked again sooner. */
+const EMOJI_RETRY_MS = 10 * 60_000;
 
 export const SLACK_UNREACHABLE = "Can't reach Slack: the network is slow or down. The next scan retries.";
 
@@ -625,7 +627,7 @@ export function createSlackInbox(options: {
     reply,
     /** Custom emoji, asked of Slack at most every few hours. */
     async customEmoji(): Promise<{ emoji: Record<string, string>; error: string | null }> {
-      if (emojiCache && now() - emojiCache.at < EMOJI_REFRESH_MS) return emojiCache.value;
+      if (emojiCache && now() - emojiCache.at < (emojiCache.value.error ? EMOJI_RETRY_MS : EMOJI_REFRESH_MS)) return emojiCache.value;
       const token = (await load()).token;
       if (!token) return { emoji: {}, error: null };
       let value: { emoji: Record<string, string>; error: string | null };
