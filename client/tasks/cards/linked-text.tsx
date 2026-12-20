@@ -1,5 +1,6 @@
 import React from "react";
-import type { TextProps, TextStyle } from "react-native";
+import { Image, type TextProps, type TextStyle } from "react-native";
+import { customEmojiParts } from "../../../shared/slack-emoji";
 import { openLink } from "../../components/open-link";
 import { TaskText as Text } from "../typography";
 
@@ -19,9 +20,20 @@ export function linkParts(text: string): Array<{ text: string; url?: string }> {
   return parts;
 }
 
-/** Text whose URLs open in the browser when pressed, underlined in the link colour. */
-export function LinkedText(props: TextProps & { text: string; linkColor: string; style?: TextStyle | TextStyle[] }) {
-  const { text, linkColor, ...rest } = props;
+/** Text whose URLs open in the browser when pressed, underlined in the link colour; `emoji` (a Slack workspace's custom ones) draws `:name:` as its image. */
+export function LinkedText(props: TextProps & { text: string; linkColor: string; style?: TextStyle | TextStyle[]; emoji?: Readonly<Record<string, string>> }) {
+  const { text, linkColor, emoji, ...rest } = props;
+  const plain = (run: string, key: number) => {
+    if (!emoji || !run.includes(":")) return run;
+    return customEmojiParts(run, emoji).map((part, index) =>
+      part.image ? (
+        <Image key={`${key}-${index}`} source={{ uri: part.image }} accessibilityLabel={part.text} resizeMode="contain"
+          style={{ width: 18, height: 18, marginBottom: -4 }} />
+      ) : (
+        <React.Fragment key={`${key}-${index}`}>{part.text}</React.Fragment>
+      ),
+    );
+  };
   return (
     <Text {...rest}>
       {linkParts(text).map((part, index) =>
@@ -35,7 +47,7 @@ export function LinkedText(props: TextProps & { text: string; linkColor: string;
             {part.text}
           </Text>
         ) : (
-          part.text
+          <React.Fragment key={index}>{plain(part.text, index)}</React.Fragment>
         ),
       )}
     </Text>

@@ -95,3 +95,10 @@ export const slackReplyRpc = defineRpc({
   input: z.object({ id: z.string().min(1), text: z.string().min(1).max(8000), broadcast: z.boolean().optional(), /** The thread to answer in when the message is no longer in the inbox (a task made from it). */ threadTs: z.string().optional() }),
   output: z.object({ ok: z.boolean(), error: z.string().nullable() }),
 });
+
+/** The workspace's custom emoji (name → image URL or standard emoji); error says why there are none (e.g. the token lacks emoji:read). */
+export const slackEmojiRpc = defineRpc({
+  name: "slack.emoji",
+  input: z.object({}),
+  output: z.object({ emoji: z.record(z.string(), z.string()), error: z.string().nullable() }),
+});
