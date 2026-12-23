@@ -179,6 +179,7 @@ export function safeFileName(name: string): string {
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_FILES = 10;
+const BACKFILL_PER_SCAN = 15;
 
 /** The thread a message sits in, or none. */
 const threadKey = (message: RawMessage) => (message.threadTs && message.threadTs !== message.ts ? message.threadTs : "");
@@ -481,11 +482,32 @@ export function createSlackInbox(options: {
     });
   }
 
+  /** Open items from before files were read: asked of Slack once each (a few a scan), so their cards show attachments too. */
+  async function backfillFiles(token: string, items: SlackItem[]): Promise<void> {
+    const missing = items.filter((item) => item.state === "open" && item.files === undefined).slice(0, BACKFILL_PER_SCAN);
+    if (!missing.length) return;
+    for (const item of missing) {
+      const ts = item.id.slice(item.id.indexOf(":") + 1);
+      const last = (item.at / 1000).toFixed(6);
+      try {
+        const result = item.threadTs
+          ? await call("conversations.replies", token, { channel: item.channelId, ts: item.threadTs, oldest: ts, latest: last, inclusive: true, limit: 50 })
+          : await call("conversations.history", token, { channel: item.channelId, oldest: ts, latest: last, inclusive: true, limit: 50 });
+        const raw = (result.messages as Array<{ ts: string; files?: RawFile[] }> | undefined) ?? [];
+        item.files = fileRefs(raw.filter((message) => Number(message.ts) >= Number(ts) - 0.0005 && Number(message.ts) <= Number(last) + 0.0005).flatMap((message) => message.files ?? [])) ?? [];
+      } catch {
+        // Tried again next scan.
+      }
+    }
+    await persist();
+  }
+
   async function scanOnce(): Promise<void> {
     const current = await load();
     const token = current.token;
     const me = current.userId;
     if (!token || !me) return;
+    await backfillFiles(token, current.items);
     const started = now();
     const since = current.cursor ?? started - FIRST_LOOKBACK_MS;
     const openSince = Math.min(since, ...current.items.filter((item) => item.state === "open").map((item) => item.at));
@@ -536,7 +558,7 @@ export function createSlackInbox(options: {
       replied: false,
       ...(message.threadTs && message.threadTs !== message.ts ? { threadTs: message.threadTs } : {}),
       direct: message.direct,
-      ...(message.files ? { files: message.files.slice(0, 20) } : {}),
+      files: message.files ? message.files.slice(0, 20) : [],
     });
     for (let offset = 0; offset < bursts.length; offset += CLASSIFY_BATCH) {
       const batch = bursts.slice(offset, offset + CLASSIFY_BATCH);
