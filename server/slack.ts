@@ -16,6 +16,7 @@ import {
   slackSetStateRpc,
   slackStatusRpc,
   slackEmojiRpc,
+  slackFilesRpc,
 } from "../shared/slack-rpc";
 import { runClaude } from "./insights";
 import { pluginDataDir } from "./plugin-data";
@@ -155,7 +156,29 @@ interface RawMessage {
   ids?: string[];
   /** The last message of a burst. */
   lastTs?: string;
+  /** Attached files, by name. */
+  files?: SlackFileRef[];
 }
+
+interface SlackFileRef { name: string; type?: string; size?: number }
+
+type RawFile = { id?: string; name?: string; title?: string; filetype?: string; size?: number; url_private_download?: string; url_private?: string; mode?: string };
+
+/** The files of a Slack message, by name (Slack's tombstones of deleted files dropped). */
+export function fileRefs(files: readonly RawFile[] | undefined): SlackFileRef[] | undefined {
+  const out = (files ?? []).filter((file) => file.mode !== "tombstone" && (file.name || file.title))
+    .map((file) => ({ name: (file.name || file.title)!, ...(file.filetype ? { type: file.filetype } : {}), ...(typeof file.size === "number" ? { size: file.size } : {}) }));
+  return out.length ? out.slice(0, 20) : undefined;
+}
+
+/** A file name safe to write: no folders, no dot-files, at most 120 characters. */
+export function safeFileName(name: string): string {
+  const base = name.split(/[\\/]/).pop()!.replace(/[\u0000-\u001f<>:"|?*]/g, "_").replace(/^\.+/, "").trim();
+  return (base || "file").slice(-120);
+}
+
+const MAX_FILE_BYTES = 25 * 1024 * 1024;
+const MAX_FILES = 10;
 
 /** The thread a message sits in, or none. */
 const threadKey = (message: RawMessage) => (message.threadTs && message.threadTs !== message.ts ? message.threadTs : "");
@@ -177,6 +200,7 @@ export function groupBursts(messages: readonly RawMessage[]): RawMessage[] {
       last.lastTs = message.ts;
       last.incoming = last.incoming || message.incoming;
       last.ids!.push(`${message.channelId}:${message.ts}`);
+      if (message.files) last.files = [...(last.files ?? []), ...message.files];
       continue;
     }
     const first: RawMessage = { ...message, ids: [`${message.channelId}:${message.ts}`] };
@@ -184,6 +208,12 @@ export function groupBursts(messages: readonly RawMessage[]): RawMessage[] {
     out.push(first);
   }
   return out;
+}
+
+/** A message's text, or its files' names when it is only files. */
+function withFileNames(text: string | undefined, files: readonly RawFile[] | undefined): string {
+  if (text?.trim()) return text;
+  return (fileRefs(files) ?? []).map((file) => `[file: ${file.name}]`).join("\n");
 }
 
 /** Slack's markup as plain text: user and channel mentions named, links shown by their label or URL. */
@@ -222,7 +252,9 @@ export function createSlackInbox(options: {
   call?: SlackCall;
   classify?: (prompt: string) => Promise<string>;
   now?: () => number;
+  fetchFile?: typeof fetch;
 } = {}) {
+  const fetchFile = options.fetchFile ?? fetch;
   const path = options.path ?? slackPath();
   const call = options.call ?? slackApi;
   const classify = options.classify ?? ((prompt: string) => runClaude(prompt, join(pluginDataDir(), "insight-helper"), CLASSIFY_PROMPT));
@@ -295,7 +327,7 @@ export function createSlackInbox(options: {
   }
 
   type SearchMatch = {
-    user?: string; username?: string; text?: string; ts: string; permalink?: string;
+    user?: string; username?: string; text?: string; ts: string; permalink?: string; files?: RawFile[];
     channel?: { id: string; name?: string; is_im?: boolean; is_mpim?: boolean; is_private?: boolean; user?: string };
   };
 
@@ -335,7 +367,7 @@ export function createSlackInbox(options: {
     const messages: RawMessage[] = [];
     const seenHere = new Set<string>();
     for (const match of [...direct, ...mentions]) {
-      if (!match.user || match.user === me || !match.channel || !match.text?.trim()) continue;
+      if (!match.user || match.user === me || !match.channel || (!match.text?.trim() && !fileRefs(match.files))) continue;
       if (Number(match.ts) * 1000 < since) continue;
       const key = `${match.channel.id}:${match.ts}`;
       if (seenHere.has(key)) continue;
@@ -344,7 +376,7 @@ export function createSlackInbox(options: {
       const where = channel.is_im
         ? `@${await userName(token, match.user)}`
         : channel.is_mpim ? "Group DM" : `#${channel.name ?? channel.id}`;
-      messages.push({ channelId: channel.id, where, user: match.user, text: match.text, ts: match.ts, threadTs: threadOf(match), permalink: match.permalink, direct: Boolean(channel.is_im || channel.is_mpim), incoming: true });
+      messages.push({ channelId: channel.id, where, user: match.user, text: withFileNames(match.text, match.files), files: fileRefs(match.files), ts: match.ts, threadTs: threadOf(match), permalink: match.permalink, direct: Boolean(channel.is_im || channel.is_mpim), incoming: true });
     }
     return messages;
   }
@@ -365,7 +397,7 @@ export function createSlackInbox(options: {
     return out;
   }
 
-  type Reply = { user?: string; text?: string; ts: string; bot_id?: string; subtype?: string };
+  type Reply = { user?: string; text?: string; ts: string; bot_id?: string; subtype?: string; files?: RawFile[] };
   const threadCache = new Map<string, { at: number; messages: Reply[] }>();
 
   /** A thread's messages, read at most once a scan. */
@@ -405,9 +437,9 @@ export function createSlackInbox(options: {
       if (messages.length < 2) continue;
       for (const message of messages) {
         const at = Number(message.ts) * 1000;
-        if (!message.user || message.user === me || message.bot_id || message.subtype || !message.text?.trim()) continue;
+        if (!message.user || message.user === me || message.bot_id || (message.subtype && message.subtype !== "file_share") || (!message.text?.trim() && !fileRefs(message.files))) continue;
         if (at < since || at <= thread.last || message.ts === thread.root) continue;
-        out.push({ channelId: thread.channelId, where: thread.where, user: message.user, text: message.text, ts: message.ts, threadTs: thread.root, direct: thread.direct });
+        out.push({ channelId: thread.channelId, where: thread.where, user: message.user, text: withFileNames(message.text, message.files), files: fileRefs(message.files), ts: message.ts, threadTs: thread.root, direct: thread.direct });
       }
     }
     return out;
@@ -504,6 +536,7 @@ export function createSlackInbox(options: {
       replied: false,
       ...(message.threadTs && message.threadTs !== message.ts ? { threadTs: message.threadTs } : {}),
       direct: message.direct,
+      ...(message.files ? { files: message.files.slice(0, 20) } : {}),
     });
     for (let offset = 0; offset < bursts.length; offset += CLASSIFY_BATCH) {
       const batch = bursts.slice(offset, offset + CLASSIFY_BATCH);
@@ -625,6 +658,59 @@ export function createSlackInbox(options: {
         .sort((left, right) => right.at - left.at);
     },
     reply,
+    /**
+     * The files on an item's message (and the rest of its burst), asked of Slack now.
+     * With `download`, each is saved under the plugin's data folder and its path returned,
+     * so an agent on this machine can read it.
+     */
+    async files(id: string, download: boolean): Promise<{ files: Array<{ name: string; type: string; size: number; path: string | null }>; error: string | null }> {
+      const current = await load();
+      const token = current.token;
+      const item = current.items.find((entry) => entry.id === id);
+      if (!token || !item) return { files: [], error: item ? "Slack is not connected." : null };
+      const [channel, ts] = [item.channelId, id.slice(id.indexOf(":") + 1)];
+      const last = (item.at / 1000).toFixed(6);
+      let raw: Array<{ ts: string; files?: RawFile[] }>;
+      try {
+        const result = item.threadTs
+          ? await call("conversations.replies", token, { channel, ts: item.threadTs, oldest: ts, latest: last, inclusive: true, limit: 50 })
+          : await call("conversations.history", token, { channel, oldest: ts, latest: last, inclusive: true, limit: 50 });
+        raw = (result.messages as typeof raw | undefined) ?? [];
+      } catch (error) {
+        return { files: [], error: error instanceof Error ? error.message : String(error) };
+      }
+      const found = raw.filter((message) => Number(message.ts) >= Number(ts) - 0.0005 && Number(message.ts) <= Number(last) + 0.0005)
+        .flatMap((message) => (message.files ?? []).filter((file) => file.mode !== "tombstone" && (file.name || file.title)))
+        .slice(0, MAX_FILES);
+      const out: Array<{ name: string; type: string; size: number; path: string | null }> = [];
+      let error: string | null = null;
+      const folder = join(pluginDataDir(), "slack-files", safeFileName(id.replace(":", "-")));
+      for (const file of found) {
+        const name = safeFileName((file.name || file.title)!);
+        const entry = { name, type: file.filetype ?? "", size: file.size ?? 0, path: null as string | null };
+        out.push(entry);
+        if (!download) continue;
+        const url = file.url_private_download ?? file.url_private;
+        if (!url || !/^https:\/\/files\.slack\.com\//.test(url)) { error = `Can't download ${name} from Slack.`; continue; }
+        if ((file.size ?? 0) > MAX_FILE_BYTES) { error = `${name} is over 25 MB; open it in Slack.`; continue; }
+        try {
+          const response = await fetchFile(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(60_000) });
+          const kind = response.headers.get("content-type") ?? "";
+          // Without files:read Slack answers with its sign-in page.
+          if (!response.ok || (/text\/html/.test(kind) && file.filetype !== "html")) throw new Error("Slack did not send the file (does the token have files:read?)");
+          const bytes = Buffer.from(await response.arrayBuffer());
+          if (bytes.length > MAX_FILE_BYTES) throw new Error(`${name} is over 25 MB`);
+          await mkdir(folder, { recursive: true });
+          const path = join(folder, name);
+          await writeFile(path, bytes);
+          await chmod(path, 0o600);
+          entry.path = path;
+        } catch (caught) {
+          error = caught instanceof Error ? caught.message : String(caught);
+        }
+      }
+      return { files: out, error };
+    },
     /** Custom emoji, asked of Slack at most every few hours. */
     async customEmoji(): Promise<{ emoji: Record<string, string>; error: string | null }> {
       if (emojiCache && now() - emojiCache.at < (emojiCache.value.error ? EMOJI_RETRY_MS : EMOJI_REFRESH_MS)) return emojiCache.value;
@@ -669,6 +755,7 @@ export function registerSlackServer(server: PluginServerContext, inbox = createS
     return { status: await inbox.status() };
   });
   server.handle(slackEmojiRpc, () => inbox.customEmoji());
+  server.handle(slackFilesRpc, ({ id, download }) => inbox.files(id, download === true));
   server.handle(slackStatusRpc, async () => ({ status: await inbox.status() }));
   server.handle(slackInboxRpc, async () => ({ items: await inbox.inbox(), status: await inbox.status() }));
   server.handle(slackReplyRpc, ({ id, text, broadcast, threadTs }) => inbox.reply(id, text, broadcast === true, threadTs));

@@ -18,13 +18,14 @@ import {
   slackInboxRpc,
   slackScanRpc,
   slackEmojiRpc,
+  slackFilesRpc,
   slackReplyRpc,
   slackSetStateRpc,
 } from "../../../shared/slack-rpc";
 import { LinkedText } from "../cards/linked-text";
 import { todosAddRpc } from "../../../shared/todos-rpc";
 import { todosChanged } from "./todo-events";
-import { SlackAgentPicker, slackOrigin, useSlackForward } from "./slack-forward";
+import { SlackAgentPicker, slackFilesText, slackOrigin, useSlackForward } from "./slack-forward";
 import { ChannelLinksSection } from "./channel-links";
 import type { TaskCard } from "../model";
 
@@ -66,8 +67,9 @@ export function SlackColumn(props: { theme: PluginTheme; width: number; visible:
   emojiRef.current = emojiNow;
   useEffect(() => { void Promise.resolve().then(() => emojiRef.current({})).then((result) => setCustomEmoji(result?.emoji), () => {}); }, []);
   const addTodoNow = useRpc(todosAddRpc);
-  const rpc = useRef({ inbox: inboxNow, setState: setStateNow, scan: scanNow, addTodo: addTodoNow });
-  rpc.current = { inbox: inboxNow, setState: setStateNow, scan: scanNow, addTodo: addTodoNow };
+  const filesNow = useRpc(slackFilesRpc);
+  const rpc = useRef({ inbox: inboxNow, setState: setStateNow, scan: scanNow, addTodo: addTodoNow, files: filesNow });
+  rpc.current = { inbox: inboxNow, setState: setStateNow, scan: scanNow, addTodo: addTodoNow, files: filesNow };
   const [items, setItems] = useState<SlackItem[]>([]);
   const [status, setStatus] = useState<SlackStatus | null>(null);
   const [collapsed, setCollapsed] = useState(false);
@@ -115,12 +117,16 @@ export function SlackColumn(props: { theme: PluginTheme; width: number; visible:
 
   /** The message becomes one of My tasks, keeping what it says, its links and where it came from; the Slack item closes. */
   const makeTask = useCallback((item: SlackItem) => {
-    void rpc.current.addTodo({
+    // Attached files are saved on this machine first, so an agent started from the task can read them.
+    const attached = typeof rpc.current.files === "function"
+      ? Promise.resolve(rpc.current.files({ id: item.id, download: true })).then((result) => slackFilesText(result.files, result.error), () => "")
+      : Promise.resolve("");
+    void attached.then((files) => rpc.current.addTodo({
       title: item.title,
-      notes: `${slackOrigin(item)}:\n${slackEmoji(item.text)}`,
+      notes: [`${slackOrigin(item)}:\n${slackEmoji(item.text)}`, files].filter(Boolean).join("\n\n"),
       links: item.links,
       source: { kind: "slack", from: item.from, where: item.where, permalink: item.permalink, slackId: item.id, ...(item.threadTs ? { threadTs: item.threadTs } : {}), direct: item.direct === true },
-    }).then(() => {
+    })).then(() => {
       todosChanged();
       change(item, "done");
     }, () => refresh());
@@ -215,6 +221,17 @@ function SlackCard(props: { item: SlackItem; tokens: TaskTokens; onState(item: S
       <LinkedText text={slackEmoji(item.text)} emoji={props.emoji} linkColor={tokens.accentText} numberOfLines={expanded ? undefined : plain ? 4 : 3} selectable={expanded && Platform.OS !== "android"}
         style={{ fontSize: expanded || plain ? F.base : F.sm, lineHeight: expanded ? Math.round(F.base * 1.45) : undefined, color: expanded || plain ? tokens.foreground : tokens.foregroundMuted }} />
       </Pressable>
+      {item.files?.length ? (
+        <View testID="slack-files" style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
+          {item.files.map((file, index) => (
+            <Pressable key={`${file.name}-${index}`} accessibilityRole="link" accessibilityLabel={`${file.name} in Slack`} onPress={() => openLink(item.permalink)}
+              style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 7, height: 22, borderRadius: 11, backgroundColor: withAlpha(tint, 0.12), maxWidth: "100%" }}>
+              <Icon name="Paperclip" size={11} color={tint} />
+              <Text numberOfLines={1} style={{ fontSize: F.sm, color: tint, flexShrink: 1 }}>{file.name}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
       {item.links.length > 0 ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
           {item.links.map((url) => (

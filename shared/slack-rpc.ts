@@ -33,6 +33,8 @@ export const slackItemSchema = z.object({
   direct: z.boolean().optional(),
   /** This fork: the title of the agent the person sent the message to (the card's Agent button). */
   sentTo: z.string().optional(),
+  /** Files attached to the message (a CSV, an image...), by name; fetched from Slack when sent on. */
+  files: z.array(z.object({ name: z.string(), type: z.string().optional(), size: z.number().optional() })).optional(),
 });
 export type SlackItem = z.output<typeof slackItemSchema>;
 
@@ -101,4 +103,14 @@ export const slackEmojiRpc = defineRpc({
   name: "slack.emoji",
   input: z.object({}),
   output: z.object({ emoji: z.record(z.string(), z.string()), error: z.string().nullable() }),
+});
+
+/** A Slack item's attached files: listed, or downloaded onto the daemon's machine (`download`) so an agent can read them. */
+export const slackFilesRpc = defineRpc({
+  name: "slack.files",
+  input: z.object({ id: z.string().min(1), download: z.boolean().optional() }),
+  output: z.object({
+    files: z.array(z.object({ name: z.string(), type: z.string(), size: z.number(), path: z.string().nullable() })),
+    error: z.string().nullable(),
+  }),
 });

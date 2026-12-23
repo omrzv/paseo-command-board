@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useMemo, useState } from "react";
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useRpc } from "@getpaseo/plugin/client";
 import { Pressable, TextInput, View, type TextStyle } from "react-native";
 import { GrowingInput } from "../../components/growing-input";
 import { DictateInline } from "../cards/dictate-button";
@@ -8,7 +9,9 @@ import { TaskText as Text, HOST_FONT as F } from "../typography";
 import type { TaskTokens } from "../cards/tokens";
 import { formatRelative } from "../cards/format";
 import type { LaneId, TaskCard } from "../model";
-import type { SlackItem } from "../../../shared/slack-rpc";
+import { slackFilesRpc, type SlackItem } from "../../../shared/slack-rpc";
+import { slackFilesText } from "../../../shared/slack-files-text";
+export { slackFilesText };
 import { useAgentSend } from "../actions/pending-answers";
 import { slackEmoji } from "../../../shared/slack-emoji";
 import { agentNameOf, agentProjectOf, useAgentNames, useProjectMap } from "../data/checkbacks";
@@ -100,12 +103,25 @@ export function SlackAgentPicker(props: {
   const projectOf = useProjectMap();
   const chosenProject = chosen ? projectOf.get(chosen.id) : undefined;
   const now = Date.now();
+  // The message's attached files (asked of Slack when the picker opens), sent along unless unticked.
+  const filesNow = useRpc(slackFilesRpc);
+  const filesRef = useRef(filesNow);
+  filesRef.current = filesNow;
+  const [files, setFiles] = useState<string[]>(() => (props.item.files ?? []).map((file) => file.name));
+  const [withFiles, setWithFiles] = useState(true);
+  useEffect(() => {
+    if (typeof filesRef.current !== "function") return;
+    void Promise.resolve(filesRef.current({ id: props.item.id })).then((result) => { if (result?.files) setFiles(result.files.map((file) => file.name)); }, () => {});
+  }, [props.item.id]);
 
   const submit = () => {
     if (!chosen || busy) return;
     setBusy(true);
     setError(null);
-    void props.send(chosen.id, slackForwardText(props.item, note)).then(
+    const fetchFiles = files.length && withFiles && typeof filesRef.current === "function"
+      ? Promise.resolve(filesRef.current({ id: props.item.id, download: true })).then((result) => slackFilesText(result.files, result.error), (caught: unknown) => slackFilesText(files.map((name) => ({ name, type: "", size: 0, path: null })), caught instanceof Error ? caught.message : String(caught)))
+      : Promise.resolve("");
+    void fetchFiles.then((attached) => props.send(chosen.id, [slackForwardText(props.item, note), attached].filter(Boolean).join("\n\n"))).then(
       () => props.onSent(chosen),
       (caught: unknown) => { setError(caught instanceof Error ? caught.message : String(caught)); setBusy(false); },
     );
@@ -123,6 +139,14 @@ export function SlackAgentPicker(props: {
               <Icon name="X" size={13} color={tokens.foregroundMuted} />
             </Pressable>
           </View>
+          {files.length ? (
+            <Pressable testID="slack-agent-files" accessibilityRole="checkbox" accessibilityState={{ checked: withFiles }} onPress={() => setWithFiles((was) => !was)} disabled={busy}
+              style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 4 }}>
+              <Icon name={withFiles ? "SquareCheck" : "Square"} size={14} color={withFiles ? tint : tokens.foregroundMuted} />
+              <Icon name="Paperclip" size={12} color={tokens.foregroundMuted} />
+              <Text numberOfLines={1} style={{ flex: 1, fontSize: F.sm, color: tokens.foreground }}>{`Send ${files.length === 1 ? files[0] : `${files.length} files`} too`}</Text>
+            </Pressable>
+          ) : null}
           <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, padding: 4, borderRadius: 8, borderWidth: 1.5, borderColor: tint }}>
             <GrowingInput
               testID="slack-agent-note"
