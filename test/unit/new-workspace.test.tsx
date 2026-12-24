@@ -85,4 +85,27 @@ describe("New workspace", () => {
     expect(agentsCreate).toHaveBeenCalledWith(expect.objectContaining({ prompt: "Find news APIs", title: "News" }));
     expect(onStarted).toHaveBeenCalledWith("agent-1", "ws-1");
   });
+
+  it("waits for Paseo's lazy provider discovery and asks a ready provider with no models for them", async () => {
+    const { paseo, agentsCreate } = fakePaseo();
+    const listModels = vi.fn(async () => ({ provider: "claude", models: [{ id: "opus", label: "Opus", isDefault: true }] }));
+    const lazy = { ...paseo, providers: {
+      snapshot: async () => ({ entries: [] }),
+      waitForReady: async () => ({ entries: [{ provider: "claude", label: "Claude", enabled: true, status: "ready", models: [], modes: [] }] }),
+      listModels,
+    } };
+    await act(async () => { renderer = TestRenderer.create(<StartAgentDialog paseo={lazy as never} theme={LIGHT} onClose={() => {}} onStarted={() => {}} />); });
+    expect(listModels).toHaveBeenCalledWith("claude");
+    act(() => renderer!.root.find((node) => node.props.placeholder === "Workspace name").props.onChangeText("News"));
+    act(() => renderer!.root.find((node) => node.props.placeholder === "What should the agent do?").props.onChangeText("Find news APIs"));
+    await act(async () => { byLabel("Start agent").props.onPress(); });
+    expect(agentsCreate).toHaveBeenCalled();
+  });
+
+  it("says so when no provider has models", async () => {
+    const { paseo } = fakePaseo();
+    const none = { ...paseo, providers: { snapshot: async () => ({ entries: [] }) } };
+    await act(async () => { renderer = TestRenderer.create(<StartAgentDialog paseo={none as never} theme={LIGHT} onClose={() => {}} onStarted={() => {}} />); });
+    expect(renderer!.root.findAll((node) => node.props.testID === "start-agent-no-providers").length).toBeGreaterThan(0);
+  });
 });

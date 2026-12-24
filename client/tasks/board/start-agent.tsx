@@ -29,6 +29,29 @@ export function worktreeSlug(name: string): string {
  * model, thinking and mode, read and edit the first message (the task, its
  * notes, links and Slack origin), add more context, and start.
  */
+type SnapshotEntry = Awaited<ReturnType<PaseoApi["providers"]["snapshot"]>>["entries"][number];
+
+/**
+ * The providers with their models. Paseo finds providers lazily, so a snapshot taken
+ * too early has no models yet: wait for discovery (where the host can), then ask a
+ * ready provider that still lists none for its models directly.
+ */
+async function readyProviders(paseo: PaseoApi): Promise<SnapshotEntry[]> {
+  const api = paseo.providers;
+  const result = typeof api.waitForReady === "function"
+    ? await api.waitForReady({ timeoutMs: 15_000 }).catch(() => api.snapshot())
+    : await api.snapshot();
+  return Promise.all(result.entries.map(async (entry) => {
+    if (entry.enabled === false || entry.status !== "ready" || (entry.models?.length ?? 0) > 0 || typeof api.listModels !== "function") return entry;
+    try {
+      const listed = await api.listModels(entry.provider);
+      return listed.models?.length ? { ...entry, models: listed.models } as SnapshotEntry : entry;
+    } catch {
+      return entry;
+    }
+  }));
+}
+
 export function StartAgentDialog(props: {
   /** Without one it is "New workspace": the first message is optional, and empty makes the workspace alone. */
   todo?: Todo;
@@ -56,7 +79,7 @@ export function StartAgentDialog(props: {
 
   useEffect(() => {
     let live = true;
-    void Promise.all([props.paseo.projects.list(), props.paseo.providers.snapshot()]).then(([projectList, snapshot]) => {
+    void Promise.all([props.paseo.projects.list(), readyProviders(props.paseo)]).then(([projectList, snapshot]) => {
       if (!live) return;
       const found: Project[] = (projectList.projects ?? []).map((project) => ({
         key: project.projectKey ?? project.projectId,
@@ -65,7 +88,7 @@ export function StartAgentDialog(props: {
         rootPath: project.projectRootPath,
         kind: project.projectKind,
       })).sort((left, right) => left.name.localeCompare(right.name));
-      const ready: Provider[] = snapshot.entries
+      const ready: Provider[] = snapshot
         .filter((entry) => entry.enabled !== false && entry.status === "ready" && (entry.models?.length ?? 0) > 0)
         .map((entry) => ({
           id: entry.provider,
@@ -158,6 +181,7 @@ export function StartAgentDialog(props: {
                   ) : project ? <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{`In ${project.rootPath}`}</Text> : null}
                 </Field>
                 <Field label="Agent" tokens={tokens}>
+                  {providers.length === 0 ? <Text testID="start-agent-no-providers" style={{ fontSize: F.sm, color: tokens.danger }}>No agent is ready: Paseo found no provider with models. Check Settings › Providers, then open this again.</Text> : null}
                   <Chips tokens={tokens} value={providerId} onChange={(id) => { const next = providers.find((entry) => entry.id === id); if (next) pickProvider(next); }}
                     options={providers.map((entry) => ({ id: entry.id, label: entry.label }))} />
                   {provider ? <Chips tokens={tokens} value={modelId} onChange={(id) => { setModelId(id); setThinkingId(provider.models.find((entry) => entry.id === id)?.defaultThinking ?? null); }}
