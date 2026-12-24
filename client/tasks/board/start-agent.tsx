@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, TextInput, View, type TextStyle, Platform } from "react-native";
 import { SheetTextInput } from "../../components/sheet-text-input";
 import type { PaseoApi } from "@getpaseo/client";
+import { useRpc } from "@getpaseo/plugin/client";
+import { boardProvidersRpc } from "../../../shared/providers-rpc";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { Modal } from "../modal";
@@ -36,7 +38,16 @@ type SnapshotEntry = Awaited<ReturnType<PaseoApi["providers"]["snapshot"]>>["ent
  * too early has no models yet: wait for discovery (where the host can), then ask a
  * ready provider that still lists none for its models directly.
  */
-async function readyProviders(paseo: PaseoApi): Promise<SnapshotEntry[]> {
+async function readyProviders(paseo: PaseoApi, fromServer?: () => Promise<{ entries: unknown[] }>): Promise<SnapshotEntry[]> {
+  const entries = await readyProvidersHere(paseo).catch(() => [] as SnapshotEntry[]);
+  const usable = (list: SnapshotEntry[]) => list.some((entry) => entry.enabled !== false && entry.status === "ready" && (entry.models?.length ?? 0) > 0);
+  if (usable(entries) || !fromServer) return entries;
+  // The app's copy of the API can come back without models; the plugin's server reads the daemon directly.
+  const served = await fromServer().then((result) => result.entries as SnapshotEntry[], () => [] as SnapshotEntry[]);
+  return usable(served) ? served : entries;
+}
+
+async function readyProvidersHere(paseo: PaseoApi): Promise<SnapshotEntry[]> {
   const api = paseo.providers;
   const result = typeof api.waitForReady === "function"
     ? await api.waitForReady({ timeoutMs: 15_000 }).catch(() => api.snapshot())
@@ -77,9 +88,10 @@ export function StartAgentDialog(props: {
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const providersNow = useRpc(boardProvidersRpc);
   useEffect(() => {
     let live = true;
-    void Promise.all([props.paseo.projects.list(), readyProviders(props.paseo)]).then(([projectList, snapshot]) => {
+    void Promise.all([props.paseo.projects.list(), readyProviders(props.paseo, typeof providersNow === "function" ? () => providersNow({}) : undefined)]).then(([projectList, snapshot]) => {
       if (!live) return;
       const found: Project[] = (projectList.projects ?? []).map((project) => ({
         key: project.projectKey ?? project.projectId,

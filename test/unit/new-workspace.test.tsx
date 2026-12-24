@@ -20,6 +20,9 @@ import { StartAgentDialog } from "../../client/tasks/board/start-agent";
 import { sideColumnWidth } from "../../client/tasks/board/side-columns";
 import type { PluginTheme } from "@getpaseo/plugin";
 
+const served = vi.hoisted(() => ({ entries: [] as unknown[] }));
+vi.mock("@getpaseo/plugin/client", async (importOriginal) => ({ ...await importOriginal<object>(), useRpc: () => async () => ({ entries: served.entries }) }));
+
 const LIGHT_THEME = {
   colors: {
     surface0: "#ffffff",
@@ -107,5 +110,17 @@ describe("New workspace", () => {
     const none = { ...paseo, providers: { snapshot: async () => ({ entries: [] }) } };
     await act(async () => { renderer = TestRenderer.create(<StartAgentDialog paseo={none as never} theme={LIGHT} onClose={() => {}} onStarted={() => {}} />); });
     expect(renderer!.root.findAll((node) => node.props.testID === "start-agent-no-providers").length).toBeGreaterThan(0);
+  });
+
+  it("falls back to the plugin server's provider list when the app's copy has no models", async () => {
+    const { paseo, agentsCreate } = fakePaseo();
+    served.entries = [{ provider: "claude", label: "Claude", enabled: true, status: "ready", models: [{ id: "opus", label: "Opus", isDefault: true }], modes: [] }];
+    const empty = { ...paseo, providers: { snapshot: async () => ({ entries: [{ provider: "claude", enabled: true, status: "ready", models: [] }] }) } };
+    await act(async () => { renderer = TestRenderer.create(<StartAgentDialog paseo={empty as never} theme={LIGHT} onClose={() => {}} onStarted={() => {}} />); });
+    served.entries = [];
+    act(() => renderer!.root.find((node) => node.props.placeholder === "Workspace name").props.onChangeText("News"));
+    act(() => renderer!.root.find((node) => node.props.placeholder === "What should the agent do?").props.onChangeText("Find news APIs"));
+    await act(async () => { byLabel("Start agent").props.onPress(); });
+    expect(agentsCreate).toHaveBeenCalledWith(expect.objectContaining({ prompt: "Find news APIs" }));
   });
 });

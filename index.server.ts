@@ -1,3 +1,4 @@
+import { registerBoardProviders } from "./server/board-providers";
 import { open, realpath, stat, type FileHandle } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { homedir } from "node:os";
@@ -328,6 +329,7 @@ export default function contribute(server: PluginServerContext) {
   const overseer = createOverseer({ prepare: () => memory.ensure() });
   // This fork: agents other agents started stay off the lanes (`server/spawned.ts`).
   registerSpawned(server, createSpawned(), async () => (await overseer.state()).agentId);
+  registerBoardProviders(server);
   registerOverseerServer(server, overseer, keeper);
   // This fork: the Assistant panel warns when Paseo's tools are off for agents (no board_* tools), and restarts it.
   registerAssistantHealth(server, overseer);
