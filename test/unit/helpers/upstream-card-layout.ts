@@ -1,6 +1,7 @@
 import { setLeanCardsForTests } from "../../../client/tasks/cards/lean-cards";
 import { setOpenWaitingOnLoadForTests } from "../../../client/tasks/board/auto-open-flag";
 import { resetBoardFilterForTest } from "../../../client/tasks/board-filter";
+import { setDetailsNeedCardForTests } from "../../../client/tasks/board/details-need-card";
 import { setArchivedFoldsOnOpenForTests } from "../../../client/tasks/board/archived-fold";
 
 // This fork draws lean cards (the project letter leads, the timer joins the model pill's line). The upstream card
@@ -15,3 +16,4 @@ resetBoardFilterForTest({ hiddenProjects: [], showSpawned: true });
 
 // Nor a folded archived lane: the fork folds it each time the board opens.
 setArchivedFoldsOnOpenForTests(false);
+  setDetailsNeedCardForTests(false);

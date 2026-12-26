@@ -191,6 +191,7 @@ const DEFAULT_TASKS_SETTINGS = { ...STOCK_SETTINGS, enabled: true, board: { ...S
 import { resetEnhancerPreferences, updateEnhancerPreferences } from "../../client/preferences";
 import { questionDialogStore } from "../../client/tasks/actions/question-dialog";
 import { SidebarFileBleed } from "../../client/details/file-preview";
+import { setDetailsNeedCardForTests } from "../../client/tasks/board/details-need-card";
 
 // The bars are memoized: a rendered instance's type is the component inside the memo.
 const DesktopFilterBar = (DesktopFilterBarMemo as unknown as { type: React.ComponentType }).type;
@@ -2192,6 +2193,20 @@ describe("Tasks board, desktop", () => {
     host.settings = { ...DEFAULT_TASKS_SETTINGS, card: { ...DEFAULT_TASKS_SETTINGS.card, branch: !DEFAULT_TASKS_SETTINGS.card.branch } };
     act(() => renderer!.update(screen(false)));
     expect(fields().values().next().value).not.toBe(before.values().next().value);
+  });
+
+  it("this fork: keeps the details sidebar closed until a card is selected", async () => {
+    setDetailsNeedCardForTests(true);
+    try {
+      finishSidebarCloseImmediately();
+      act(() => { renderer = TestRenderer.create(screen(false)); });
+      layOut(2000);
+      expect(hostsById("sidebar-inline")).toHaveLength(0);
+      await act(async () => cards()[0]!.props.onSelect(cards()[0]!.props.card));
+      expect(hostsById("sidebar-inline")).toHaveLength(1);
+    } finally {
+      setDetailsNeedCardForTests(false);
+    }
   });
 
   it("shows the status counts in an inline sidebar that takes its width from the lanes", () => {

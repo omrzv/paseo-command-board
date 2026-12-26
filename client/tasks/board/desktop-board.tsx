@@ -18,6 +18,7 @@ import { ProjectStrip } from "./project-strip";
 import { mix } from "../../components/theme-tokens";
 import { panelShade } from "../project-colors";
 import { archivedFoldsOnOpen } from "./archived-fold";
+import { detailsNeedCard } from "./details-need-card";
 import { useOverseerSelect } from "./overseer-button";
 import { useAutoOpenWaiting } from "./auto-open-waiting";
 import { useOverseerId } from "../data/checkbacks";
@@ -327,7 +328,7 @@ export function DesktopBoard(props: {
   const mode = boardWidth > 0 ? sidebarMode(boardWidth, modeRef.current) : modeRef.current ?? "inline";
   modeRef.current = boardWidth > 0 ? mode : modeRef.current;
   const narrow = mode !== "inline";
-  const open = shown !== null || (!narrow && preference.open);
+  const open = shown !== null || (!narrow && preference.open && (selection.id !== null || !detailsNeedCard()));
   const floating = open && (narrow || !preference.open);
   const inline = open && !floating;
   // Too narrow to float beside the lanes: the details rise from the bottom instead, and the lanes make room under them.
@@ -378,9 +379,10 @@ export function DesktopBoard(props: {
 
   const toggleSidebar = useCallback(() => {
     if (shown) setShown(null);
-    else if (narrow) setShown("switch");
+    // No card selected: the switch still shows the summary, for the moment.
+    else if (narrow || (selection.id === null && detailsNeedCard())) setShown("switch");
     else setPreference((current) => ({ ...current, open: !current.open }));
-  }, [shown, narrow, setPreference]);
+  }, [shown, narrow, setPreference, selection.id]);
   // A panel shown for the moment does not outlive the width it was shown at.
   useEffect(() => setShown(null), [mode]);
   // A sheet opens at half height again after it closed, once it has slid out.
