@@ -125,6 +125,8 @@ import { SHEET_DETAIL_CARD_INSET, SHEET_SURFACE_PADDING } from "../../ui/tokens/
 import { AgentConversation, ConversationJump, createConversationScroll } from "./conversation";
 import type { ConversationFeed } from "../data/conversation";
 import { SUBAGENT_POLL_MS } from "../data/subagent-conversation";
+import { clampWords } from "../summary-words";
+import { summaryWordsOn } from "../board/details-need-card";
 
 /**
  * The details as one raised card, after Linear's issue panel
@@ -900,7 +902,7 @@ function InsightSummaryText(props: { card: TaskCard; tokens: TaskTokens; m: Metr
         <Text style={{ flex: 1, fontSize: F.sm, fontWeight: "600", color }}>{props.language === "zh" ? "摘要" : "Summary"}</Text>
 <InsightRefresh agentId={props.card.id} tokens={tokens} language={props.language} />
       </View>
-      <LinkedText selectable={!folded} text={insight.summary} linkColor={tokens.accentText} numberOfLines={folded ? 2 : undefined} style={{ fontSize: F.base, lineHeight: Math.round(F.base * 1.45), color: tokens.foreground }} />
+      <LinkedText selectable={!folded} text={summaryWordsOn() ? clampWords(insight.summary) : insight.summary} linkColor={tokens.accentText} numberOfLines={folded ? 2 : undefined} style={{ fontSize: F.base, lineHeight: Math.round(F.base * 1.45), color: tokens.foreground }} />
       {props.shortScreen ? (
         <Pressable accessibilityRole="button" testID="detail-insight-more" onPress={() => setExpanded((was) => !was)} hitSlop={4} style={{ alignSelf: "flex-start", marginTop: 2 }}>
           <Text style={{ fontSize: F.sm, color, fontWeight: "600" }}>{expanded ? (props.language === "zh" ? "收起" : "Less") : (props.language === "zh" ? "更多" : "More")}</Text>

@@ -40,6 +40,7 @@ import { CardContextMenu } from "../cards/card-menu";
 import { cardStrings } from "../cards/strings";
 import { archivable, parentOpensInPaseo } from "../model";
 import { useTitleUpdateState } from "../actions/title-update";
+import { detailsHeaderScrolls } from "./details-need-card";
 
 type GroupKind = (typeof FILTER_GROUP_ORDER)[number];
 const GROUP_KINDS: readonly GroupKind[] = FILTER_GROUP_ORDER;
@@ -163,7 +164,7 @@ function DetailsSidebarView(props: DetailsSidebarProps) {
           columns={columns}
           tabs={tabs}
           tab={selection.tab}
-          scrollHeader={tabs && (props.touch || layout.short || props.scrollAll === true)}
+          scrollHeader={tabs && (props.touch || layout.short || props.scrollAll === true || detailsHeaderScrolls())}
           shortScreen={compact}
         />
       ) : (
