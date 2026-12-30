@@ -511,6 +511,44 @@ export function createSlackInbox(options: {
     await persist();
   }
 
+  /**
+   * Open cards folded before the follow-up rule (several full messages in one): read again from
+   * Slack once each, kept as their first message, the rest handed back as new messages.
+   */
+  async function resplitBursts(token: string, items: SlackItem[]): Promise<RawMessage[]> {
+    const out: RawMessage[] = [];
+    const candidates = items.filter((item) => item.state === "open" && item.splitChecked !== true
+      && item.at - Number(item.id.slice(item.id.indexOf(":") + 1)) * 1000 > 1000).slice(0, BACKFILL_PER_SCAN);
+    for (const item of candidates) {
+      const ts = item.id.slice(item.id.indexOf(":") + 1);
+      const last = (item.at / 1000).toFixed(6);
+      let raw: Array<{ ts: string; user?: string; text?: string; bot_id?: string; files?: RawFile[] }>;
+      try {
+        const result = item.threadTs
+          ? await call("conversations.replies", token, { channel: item.channelId, ts: item.threadTs, oldest: ts, latest: last, inclusive: true, limit: 50 })
+          : await call("conversations.history", token, { channel: item.channelId, oldest: ts, latest: last, inclusive: true, limit: 50 });
+        raw = (result.messages as typeof raw | undefined) ?? [];
+      } catch {
+        continue;
+      }
+      item.splitChecked = true;
+      const own = raw.filter((message) => message.user && !message.bot_id && Number(message.ts) >= Number(ts) - 0.0005 && Number(message.ts) <= Number(last) + 0.0005)
+        .map((message): RawMessage => ({ channelId: item.channelId, where: item.where, user: message.user!, text: withFileNames(message.text, message.files), files: fileRefs(message.files), ts: message.ts, threadTs: item.threadTs, direct: item.direct, incoming: true }));
+      const groups = groupBursts(own);
+      if (groups.length < 2 || `${groups[0]!.channelId}:${groups[0]!.ts}` !== item.id) continue;
+      const first = groups[0]!;
+      for (const id of first.text.matchAll(/<@([A-Z0-9]+)/g)) await userName(token, id[1]!);
+      item.text = plainSlackText(first.text, names).slice(0, FULL_TEXT);
+      item.at = Number(first.lastTs ?? first.ts) * 1000;
+      item.links = reviewLinks(item.text);
+      item.files = first.files ?? [];
+      if (item.kind === "message") item.title = preview(item.text);
+      for (const group of groups.slice(1)) out.push(...own.filter((message) => (group.ids ?? []).includes(`${message.channelId}:${message.ts}`)));
+    }
+    if (candidates.length) await persist();
+    return out;
+  }
+
   async function scanOnce(): Promise<void> {
     const current = await load();
     const token = current.token;
@@ -526,7 +564,8 @@ export function createSlackInbox(options: {
     ]);
     const inThreads = await readThreads(token, me, mine, since, started);
     const known = new Set([...current.seen, ...current.items.map((item) => item.id)]);
-    const fresh: RawMessage[] = [];
+    const fresh: RawMessage[] = await resplitBursts(token, current.items);
+    for (const message of fresh) known.add(`${message.channelId}:${message.ts}`);
     for (const message of [...direct, ...inThreads]) {
       const id = `${message.channelId}:${message.ts}`;
       if (known.has(id)) continue;
@@ -538,7 +577,7 @@ export function createSlackInbox(options: {
     for (const burst of groupBursts(fresh)) {
       const from = await userName(token, burst.user);
       const into = current.items.find((item) => item.state === "open" && item.channelId === burst.channelId && item.from === from
-        && (item.threadTs ?? "") === threadKey(burst) && Number(burst.ts) * 1000 - item.at <= BURST_GAP_MS && Number(burst.ts) * 1000 >= item.at);
+        && (item.threadTs ?? "") === threadKey(burst) && Number(burst.ts) * 1000 - item.at <= BURST_GAP_MS && Number(burst.ts) * 1000 >= item.at && isFollowUp(burst.text));
       if (!into) { bursts.push(burst); continue; }
       into.text = `${into.text}\n${plainSlackText(burst.text, names)}`.slice(0, FULL_TEXT);
       into.at = Number(burst.lastTs ?? burst.ts) * 1000;

@@ -35,6 +35,8 @@ export const slackItemSchema = z.object({
   sentTo: z.string().optional(),
   /** Files attached to the message (a CSV, an image...), by name; fetched from Slack when sent on. */
   files: z.array(z.object({ name: z.string(), type: z.string().optional(), size: z.number().optional() })).optional(),
+  /** Read again once to undo an old fold of several full messages (`server/slack.ts`). */
+  splitChecked: z.boolean().optional(),
 });
 export type SlackItem = z.output<typeof slackItemSchema>;
 
