@@ -48,6 +48,8 @@ const CHANNEL_ANSWER_MS = 6 * 60 * 60_000;
 const THREADS_READ = 30;
 /** Messages from one person in one place this close together are one burst: one item. */
 const BURST_GAP_MS = 5 * 60_000;
+/** Longer than this, a message stands on its own rather than finishing the one before. */
+const FOLLOW_UP_CHARS = 200;
 /** DMs and mentions that ask nothing still show as messages, if this recent. */
 const MESSAGE_LOOKBACK_MS = 24 * 60 * 60_000;
 
@@ -189,6 +191,13 @@ const threadKey = (message: RawMessage) => (message.threadTs && message.threadTs
  * other into one: "the monthly is today", "oh you wrote yesterday", "so it's tomorrow".
  * Sorted oldest first in, oldest first out; the burst keeps its first message's id and its last one's time.
  */
+/** A follow-up of the message before (joined to it): short, and not opening as a new message does, with a greeting. */
+export function isFollowUp(text: string): boolean {
+  const body = text.trim();
+  if (body.length >= FOLLOW_UP_CHARS) return false;
+  return !/^(hi|hey|hello|good (morning|afternoon|evening)|morning|\u05e9\u05dc\u05d5\u05dd|\u05d4\u05d9\u05d9|\u05d1\u05d5\u05e7\u05e8 \u05d8\u05d5\u05d1)(?=[\s,!.:]|$)/iu.test(body);
+}
+
 export function groupBursts(messages: readonly RawMessage[]): RawMessage[] {
   const out: RawMessage[] = [];
   const open = new Map<string, RawMessage>();
@@ -196,7 +205,7 @@ export function groupBursts(messages: readonly RawMessage[]): RawMessage[] {
     const key = `${message.channelId}|${message.user}|${threadKey(message)}`;
     const last = open.get(key);
     const lastAt = last ? Number(last.lastTs ?? last.ts) * 1000 : 0;
-    if (last && Number(message.ts) * 1000 - lastAt <= BURST_GAP_MS) {
+    if (last && Number(message.ts) * 1000 - lastAt <= BURST_GAP_MS && isFollowUp(message.text)) {
       last.text = `${last.text}\n${message.text}`;
       last.lastTs = message.ts;
       last.incoming = last.incoming || message.incoming;

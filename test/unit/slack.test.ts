@@ -172,4 +172,17 @@ describe("slack bursts", () => {
     expect(out[0]).toMatchObject({ ts: at(0), lastTs: at(11) });
     expect(out[0]!.ids).toHaveLength(3);
   });
+
+  it("keeps a second full message apart: a long one, or one that opens with a greeting", () => {
+    const long = `Hi Omer, the first results are up. ${"Could you run the same steps on the next batch too. ".repeat(6)}`;
+    const out = groupBursts([
+      msg("U1", 0, "Hi Omer,\nA long note about something else..."),
+      msg("U1", 100, long),
+      msg("U1", 130, "\u05d4\u05d9\u05d9, \u05e2\u05d5\u05d3 \u05d3\u05d1\u05e8"),
+      msg("U1", 140, "and the files are attached"),
+    ]);
+    expect(out.map((m) => m.text.slice(0, 8))).toEqual(["Hi Omer,", "Hi Omer,", "\u05d4\u05d9\u05d9, \u05e2\u05d5\u05d3"]);
+    expect(out[1]!.text).toBe(long);
+    expect(out[2]!.text).toContain("and the files are attached");
+  });
 });

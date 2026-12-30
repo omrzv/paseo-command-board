@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { createSlackInbox, fileRefs, safeFileName } from "../../server/slack";
 import { slackFilesText } from "../../shared/slack-files-text";
 
-const item = { id: "D1:100.000100", channelId: "D1", where: "@Dana", from: "Dana", text: "please run it", permalink: "https://x.slack.com/p", at: 100_000.1, kind: "request", title: "Run it", links: [], state: "open", replied: false, direct: true };
+const item = { id: "D1:100.000100", channelId: "D1", where: "@dana", from: "Dana", text: "please run it", permalink: "https://x.slack.com/p", at: 100_000.1, kind: "request", title: "Run it", links: [], state: "open", replied: false, direct: true };
 
 describe("Slack files", () => {
   it("names files safely and drops deleted ones", () => {
