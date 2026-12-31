@@ -184,6 +184,8 @@ const MAX_FILES = 10;
 const BACKFILL_PER_SCAN = 15;
 /** Raised when the split check changes, so cards it passed over are read again. */
 const SPLIT_VERSION = 2;
+/** A card closed this recently is split too: the messages folded into it never had a card of their own. */
+const SPLIT_CLOSED_MS = 3 * 24 * 60 * 60_000;
 
 /** The thread a message sits in, or none. */
 const threadKey = (message: RawMessage) => (message.threadTs && message.threadTs !== message.ts ? message.threadTs : "");
@@ -519,7 +521,7 @@ export function createSlackInbox(options: {
    */
   async function resplitBursts(token: string, items: SlackItem[]): Promise<RawMessage[]> {
     const out: RawMessage[] = [];
-    const candidates = items.filter((item) => item.state === "open" && item.splitV !== SPLIT_VERSION
+    const candidates = items.filter((item) => (item.state === "open" || now() - item.at < SPLIT_CLOSED_MS) && item.splitV !== SPLIT_VERSION
       && item.at - Number(item.id.slice(item.id.indexOf(":") + 1)) * 1000 > 1000).slice(0, BACKFILL_PER_SCAN);
     for (const item of candidates) {
       const ts = item.id.slice(item.id.indexOf(":") + 1);
