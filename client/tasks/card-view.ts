@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { Platform } from "react-native";
+import { newLook } from "./look";
 import { readDevicePreference, writeDevicePreference } from "../web";
 
 /**
@@ -16,7 +17,8 @@ let view: CardView | null = null;
 function read(): CardView {
   if (view) return view;
   try {
-    view = Platform.OS === "web" && readDevicePreference(KEY) === "short" ? "short" : "detailed";
+    const kept = Platform.OS === "web" ? readDevicePreference(KEY) : null;
+    view = (kept ?? (newLook() ? "short" : "detailed")) === "short" ? "short" : "detailed";
   } catch {
     view = "detailed";
   }

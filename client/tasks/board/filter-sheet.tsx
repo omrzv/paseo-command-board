@@ -62,6 +62,8 @@ export function FilterSheetBody(props: {
    * scroller at the top until it is dragged up.)
    */
   focus?: "sort";
+  /** This fork's look: the phone's own rows (card size, files, keys), first in the sheet. */
+  lead?: ReactNode;
 }) {
   const { board, theme, options } = props;
   useLaneScrollbar(theme);
@@ -121,6 +123,7 @@ export function FilterSheetBody(props: {
       >
         <View onLayout={(event: LayoutChangeEvent) => (projectsY.current = event.nativeEvent.layout.height)} style={{ paddingHorizontal: inset, paddingTop: sortFirst ? 0 : 4 }}>
           {sortFirst ? <View style={{ paddingBottom: 8 }}>{sort}</View> : null}
+          {props.lead}
           {props.hideSubtasksToggle ? null : (
             <ToggleRow
               icon={resolved.filters.hideSubtasks ? "List" : "Network"}
@@ -498,7 +501,7 @@ function Chip(props: { option: FilterOption; theme: PluginTheme; onPress(): void
 }
 
 /** A filter that is on or off: the whole row is the switch, drawn as the settings page's at its end. */
-function ToggleRow(props: { icon: string; label: string; hint?: string; on: boolean; theme: PluginTheme; onPress(): void; testID?: string }) {
+export function ToggleRow(props: { icon: string; label: string; hint?: string; on: boolean; theme: PluginTheme; onPress(): void; testID?: string }) {
   const colors = props.theme.colors;
   const spaceKeys = useSwitchSpace(props.onPress);
   return (

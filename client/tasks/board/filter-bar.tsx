@@ -35,6 +35,7 @@ import { useTasksLanguage } from "../i18n";
 import { TASK_TOOLBAR_METRICS } from "../toolbar-metrics";
 import { LANES } from "./navigation";
 import { AssistantButton } from "./assistant-panel";
+import { BarIcon } from "./look-bar";
 
 export type FilterMenu = "project" | "workspace" | "agent" | "label" | "sort" | "laneWidth" | `chips:${ChipGroupKind}`;
 
@@ -137,13 +138,18 @@ function DesktopToolbarView(props: {
    * here instead, left of the sidebar's.
    */
   filters?: { count: number; onPress(): void };
+  /**
+   * This fork's look: one row. `lead` and `tail` hold the board's own controls; the search, the filters
+   * (their bar shows below while `filterBar.open`), More and the details switch follow as icons.
+   */
+  slim?: { lead: ReactNode; tail: ReactNode; filterBar: { open: boolean; count: number; onToggle(): void } };
 }) {
-  const { board, theme } = props;
+  const { board, theme, slim } = props;
   const scale = useTasksFontScale();
   const window = useWindowDimensions();
   const colors = theme.colors;
   const strings = board.strings;
-  const inlineSearch = props.width >= 960 * Math.max(1, scale);
+  const inlineSearch = !slim && props.width >= 960 * Math.max(1, scale);
   // The query lives in the field whenever one is on screen: inline on a wide
   // board, or revealed by its button. A chip would repeat it and its clear ×.
   const fieldVisible = inlineSearch || props.searchOpen;
@@ -215,6 +221,51 @@ function DesktopToolbarView(props: {
       <FullConversationSwitch theme={theme} />
       </View>
   );
+  const appliedChips = (
+    <>
+      {chips.map((entry) => isChipGroup(entry) ? (
+        <GroupChip key={entry.key} group={entry} open={props.menu === `chips:${entry.kind}`} onPress={() => toggle(`chips:${entry.kind}`)} onClear={() => board.setParams(entry.clear)} clearLabel={`${strings.clear} ${entry.label}`} theme={theme}>
+          <CascadeMenu sections={chipGroupMenuSections(entry, theme, strings, board.setParams)} theme={theme} width={menuWidth(280, scale, window.width - MENU_EDGE * 2)} top={toolbarButtonSize(scale) + 6} align="left" onClose={() => props.setMenu(null)} testID="chip-group-menu" />
+        </GroupChip>
+      ) : entry.key === "q" ? (
+        <View key={entry.key} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}><SearchQueryChip board={board} theme={theme} /><SearchCoverageItems theme={theme} /></View>
+      ) : <Chip key={entry.key} chip={entry} onClear={() => board.setParams(entry.clear)} clearLabel={`${strings.clear} ${entry.value}`} theme={theme} />)}
+      {queryInField ? <SearchCoverageItems theme={theme} part="notice" /> : null}
+    </>
+  );
+  if (slim) {
+    const filterCount = props.filters ? props.filters.count : slim.filterBar.count;
+    const filtersOn = !props.filters && slim.filterBar.open;
+    return (
+      <>
+        <View testID="desktop-toolbar" style={{ height: 42, flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, zIndex: 12 }}>
+          {slim.lead}
+          <View testID="desktop-toolbar-end" style={{ flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 6 }}>
+            {slim.tail}
+            <BarIcon icon="Search" label={strings.searchButton} tip={`${strings.search} (/)`} theme={theme} active={props.searchOpen || !!board.params.query} onPress={() => props.onSearchOpenChange(!props.searchOpen)} testID="desktop-search-toggle" />
+            <BarIcon icon="ListFilter" label={strings.filters} theme={theme} active={filtersOn} badge={filterCount || undefined} onPress={props.filters ? props.filters.onPress : slim.filterBar.onToggle} testID="toolbar-filters" />
+            {props.sidebar ? <SidebarSwitch open={props.sidebar.open} sheet={!!props.sidebar.sheet} onToggle={props.sidebar.onToggle} theme={theme} label={props.sidebar.open ? strings.sidebar.hide : strings.sidebar.show} /> : null}
+            <MoreActions board={board} theme={theme} items={moreItems} updateAvailable={updateAvailable && !!openSettings} />
+          </View>
+        </View>
+        <ToolbarSearchReveal visible={props.searchOpen}>
+          <View testID="desktop-search-row" style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, paddingBottom: 8 }}>
+            {search}
+            <BarIcon icon="X" label={strings.closeMenu} theme={theme} onPress={() => props.onSearchOpenChange(false)} testID="desktop-search-close" />
+          </View>
+        </ToolbarSearchReveal>
+        {chips.length || queryInField || filtersOn ? (
+          <View testID="desktop-toolbar-search-summary" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, paddingHorizontal: 10, paddingBottom: 6, zIndex: 11 }}>
+            <RollingTotal board={board} style={{ fontSize: F.base, fontWeight: "600", color: colors.foreground, fontVariant: ["tabular-nums"] }} />
+            {appliedChips}
+            {chips.length || queryInField ? <ClearAllButton board={board} theme={theme} /> : null}
+            <View style={{ flex: 1 }} />
+            {filtersOn && props.keyHints ? <KeyHints strings={strings} theme={theme} /> : null}
+          </View>
+        ) : null}
+      </>
+    );
+  }
   return (
     <>
     <View testID="desktop-toolbar" style={{ height: taskControlHeight(48, scale), flexDirection: "row", alignItems: "center", gap: TOOLBAR_GAP, paddingHorizontal: LANES.edge, borderBottomWidth: HAIRLINE, borderBottomColor: colors.border, zIndex: 11 }}>
@@ -322,6 +373,15 @@ function DesktopToolbarView(props: {
     </View>
     </ToolbarSearchReveal> : null}
     </>
+  );
+}
+
+function KeyHints({ strings, theme }: { strings: BoardController["strings"]; theme: PluginTheme }) {
+  const caps: Array<[string[], string]> = [[["J", "K"], strings.keys.move], [["H", "L"], strings.keys.lane], [["\u21b5"], strings.keys.open], [[strings.keys.space], strings.keys.preview], [["/"], strings.keys.search]];
+  return (
+    <View testID="toolbar-key-hints" style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+      {caps.map(([keys, text], index) => <React.Fragment key={text}>{keys.map((key) => <KeyCap key={key} label={key} theme={theme} />)}<KeyHint text={text} theme={theme} last={index === caps.length - 1} /></React.Fragment>)}
+    </View>
   );
 }
 

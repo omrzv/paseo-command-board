@@ -1,10 +1,12 @@
-import React from "react";
-import { Pressable, View } from "react-native";
+import React, { useRef } from "react";
+import { Platform, Pressable, View } from "react-native";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { TaskText as Text, HOST_FONT as F } from "../typography";
 import { taskTokens } from "../cards/tokens";
 import { ProjectIcon } from "../cards/project-icon";
+import { newLook } from "../look";
+import { useHover } from "../../ui/use-hover";
 import type { TasksLanguage } from "../i18n";
 import type { TaskCard } from "../model";
 import type { ReviewFolds, ReviewSection, ReviewTriage } from "./review-triage";
@@ -28,13 +30,27 @@ export function reviewSectionLabel(section: ReviewSection, language: TasksLangua
  */
 export function ReviewCell(props: { card: TaskCard; triage: ReviewTriage | undefined; theme: PluginTheme; language: TasksLanguage; hostId?: string; onClear?(card: TaskCard): void; children: React.ReactNode }) {
   const triage = props.triage;
+  const look = newLook();
+  const rootRef = useRef<View>(null);
+  const { hovered } = useHover(rootRef);
   if (!triage) return <>{props.children}</>;
   const tokens = taskTokens(props.theme);
   const section = SECTION[triage.section];
   const stack = triage.stack;
   // This fork: an update needs nothing: × takes it out of view (not Done) until it has something newer.
   const clear = triage.section === "update" && props.onClear ? props.onClear : null;
-  const card = clear ? (
+  const card = clear && look ? (
+    <View ref={rootRef}>
+      {props.children}
+      {/* Over the card's time, while the pointer is on it (always on touch). */}
+      {hovered || Platform.OS !== "web" ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={props.language === "zh" ? "\u4ece\u89c6\u56fe\u4e2d\u79fb\u9664" : "Remove from view"} testID="review-clear" onPress={() => clear(props.card)} hitSlop={6}
+          style={{ position: "absolute", top: 4, right: 40, width: 20, height: 20, borderRadius: 6, zIndex: 4, alignItems: "center", justifyContent: "center", backgroundColor: tokens.card.background }}>
+          <Icon name="X" size={12} color={tokens.foregroundMuted} />
+        </Pressable>
+      ) : null}
+    </View>
+  ) : clear ? (
     <View>
       {props.children}
       <Pressable accessibilityRole="button" accessibilityLabel={props.language === "zh" ? "从视图中移除" : "Remove from view"} testID="review-clear" onPress={() => clear(props.card)} hitSlop={6}
@@ -43,6 +59,14 @@ export function ReviewCell(props: { card: TaskCard; triage: ReviewTriage | undef
       </Pressable>
     </View>
   ) : props.children;
+  if (look) {
+    return (
+      <View testID="review-cell">
+        {triage.sectionStart ? <Text testID={`review-section-${triage.section}`} style={{ paddingTop: 4, paddingBottom: 5, paddingHorizontal: 2, fontSize: 12.5, fontWeight: "600", color: tokens.foregroundMuted }}>{reviewSectionLabel(triage.section, props.language)}</Text> : null}
+        {card}
+      </View>
+    );
+  }
   return (
     <View testID="review-cell">
       {triage.sectionStart ? (

@@ -1,4 +1,5 @@
 import type { LaneWidth, SidebarCount } from "../../../shared/tasks-settings";
+import { newLook } from "../look";
 import { ACTIVE_LANE_ORDER, type BoardCounts, type LaneId } from "../model";
 
 /**
@@ -207,6 +208,8 @@ export function boardIsCompact(hostCompact: boolean): boolean {
 export interface LaneLayout {
   /** Each expanded lane's width; collapsed lanes are `LANES.collapsed`. */
   laneWidth: number;
+  /** This fork's look: lanes that differ from `laneWidth` (`laneWidthIn`). */
+  widths?: Partial<Record<LaneId, number>>;
   /** The row's full width, edges included. */
   contentWidth: number;
   /** True only when the lanes do not fit at the width they scroll at: then the row scrolls sideways. */
@@ -241,6 +244,34 @@ export function laneLayout(viewport: number, expanded: number, collapsed: number
   return { laneWidth: width, contentWidth, scroll: contentWidth > viewport };
 }
 
+/** An expanded lane's width: its own under this fork's look, else the one they all share. */
+export function laneWidthIn(layout: Pick<LaneLayout, "laneWidth" | "widths">, lane: LaneId): number {
+  return layout.widths?.[lane] ?? layout.laneWidth;
+}
+
+/** This fork's look: what waits for the person gets more of the row than what runs or is done. */
+const LANE_WEIGHT: Readonly<Record<LaneId, number>> = { needs_input: 1.1, review: 1.1, running: 0.95, done: 0.75, archived: 0.75 };
+/** Per weight 1: the narrowest a lane gets before the row scrolls, and the widest it grows. */
+const WEIGHTED_SIZES: Readonly<Record<LaneWidth, { min: number; max: number }>> = {
+  narrow: { min: 176, max: 240 },
+  default: { min: 208, max: 460 },
+  wide: { min: 300, max: 560 },
+};
+
+/** The expanded lanes share the row by `LANE_WEIGHT`; below their narrowest the row scrolls sideways. */
+export function weightedLaneLayout(order: readonly LaneId[], collapsed: readonly LaneId[], size: LaneWidth, boardWidth: number, viewport = boardWidth): LaneLayout {
+  const open = order.filter((id) => !collapsed.includes(id));
+  const fixed = 2 * LANES.edge + Math.max(0, order.length - 1) * LANES.gap + (order.length - open.length) * LANES.collapsed;
+  const total = open.reduce((sum, id) => sum + LANE_WEIGHT[id], 0);
+  const { min, max } = WEIGHTED_SIZES[size];
+  const unit = total > 0 ? Math.max(min, Math.min(max, (boardWidth - fixed) / total)) : 0;
+  const widths: Partial<Record<LaneId, number>> = {};
+  for (const id of open) widths[id] = Math.floor(unit * LANE_WEIGHT[id]);
+  const contentWidth = Math.max(viewport, fixed + open.reduce((sum, id) => sum + widths[id]!, 0));
+  // A lane about to open, or the toolbar's search, sizes by the plain unit.
+  return { laneWidth: Math.floor(unit || min), widths, contentWidth, scroll: contentWidth > viewport };
+}
+
 /**
  * Size lanes from the four active lanes; archived only adds to the row's
  * extent. When all active lanes are folded, size the archived lane as the
@@ -250,6 +281,7 @@ export function laneLayout(viewport: number, expanded: number, collapsed: number
  * another lane, so their cards do not reflow during the fold animation.
  */
 export function boardLaneLayout(boardWidth: number, order: readonly LaneId[], collapsed: readonly LaneId[], size: LaneWidth = "default", viewport = boardWidth, sizing: "fit" | "stable" = "fit"): LaneLayout {
+  if (newLook() && sizing === "fit") return weightedLaneLayout(order, collapsed, size, boardWidth, viewport);
   const activeCollapsed = sizing === "stable" ? 0 : ACTIVE_LANE_ORDER.filter((id) => collapsed.includes(id)).length;
   const activeExpanded = ACTIVE_LANE_ORDER.length - activeCollapsed;
   const { laneWidth } = laneLayout(boardWidth, Math.max(1, activeExpanded), activeCollapsed, size);

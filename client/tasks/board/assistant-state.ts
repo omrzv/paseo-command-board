@@ -57,8 +57,36 @@ export function useAssistantOpen(): boolean {
   return useSyncExternalStore(subscribe, readAssistantOpen, () => false);
 }
 
+/** This fork's look: the open chat as a docked column instead of the corner, for this session. */
+let wide = false;
+
+export function setAssistantWide(next: boolean): void {
+  if (wide === next) return;
+  wide = next;
+  for (const listener of listeners) listener();
+}
+
+export function useAssistantWide(): boolean {
+  return useSyncExternalStore(subscribe, () => wide, () => false);
+}
+
+/** The phone's chat, opened from its bottom bar, for this session. */
+let phoneOpen = false;
+
+export function setPhoneAssistantOpen(next: boolean): void {
+  if (phoneOpen === next) return;
+  phoneOpen = next;
+  for (const listener of listeners) listener();
+}
+
+export function usePhoneAssistantOpen(): boolean {
+  return useSyncExternalStore(subscribe, () => phoneOpen, () => false);
+}
+
 /** Tests: forget the remembered state. */
 export function resetAssistantOpenForTest(): void {
+  phoneOpen = false;
+  wide = false;
   open = null;
 }
 

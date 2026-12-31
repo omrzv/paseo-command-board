@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, TextInput, View, type TextStyle } from "react-native";
+import { Platform, Pressable, ScrollView, TextInput, View, type TextStyle } from "react-native";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
@@ -23,6 +23,10 @@ import {
 const POLL_MS = 30_000;
 const INPUT = { outlineStyle: "none" } as unknown as TextStyle;
 const FILL = { flex: 1, minHeight: 0, paddingLeft: 12, paddingRight: 4, paddingTop: 4 } as const;
+import { newLook } from "../look";
+import { useHover } from "../../ui/use-hover";
+import { COLUMN_COUNT, COLUMN_TITLE, Initials, LookIconButton } from "./look-people";
+
 const STATUS_LABEL: Record<TeamStatus, string> = { todo: "To do", doing: "Doing", blocked: "Blocked", done: "Done" };
 const STATUS_RANK: Record<TeamStatus, number> = { blocked: 0, doing: 1, todo: 2, done: 3 };
 
@@ -135,7 +139,25 @@ export function TeamColumn(props: { theme: PluginTheme; visible: boolean; /** Th
   const openTasks = tasks.filter((task) => task.status !== "done");
   const needsYou = openTasks.filter((task) => task.status === "blocked").length + suggestions.length;
 
-  const header = (
+  const look = newLook();
+  const header = look ? (
+    <View style={{ height: 32, flexDirection: "row", alignItems: "center", gap: 1, paddingLeft: 7 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={props.folded ? "Show the team" : "Team"} disabled={!props.onFold} onPress={() => props.onFold?.(!props.folded)} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <Text style={{ ...COLUMN_TITLE, color: tokens.foreground }}>Team</Text>
+        <Text style={{ ...COLUMN_COUNT, color: tokens.foregroundMuted }}>{openTasks.length}</Text>
+        {needsYou > 0 ? <Text style={{ fontSize: 12.5, fontWeight: "600", color: tokens.status.warning }}>{`${needsYou} need you`}</Text> : null}
+      </Pressable>
+      <View style={{ flex: 1 }} />
+      {props.folded ? null : (
+        <>
+          <LookIconButton icon="UserCog" label="Team members" tokens={tokens} testID="team-manage" active={managing} onPress={() => { setManaging((was) => !was); setAdding(false); }} />
+          {props.onFold ? <LookIconButton icon="ChevronDown" label="Fold the team" tokens={tokens} testID="team-fold" onPress={() => props.onFold?.(true)} /> : null}
+          <LookIconButton icon="Plus" label="Add a team task" tokens={tokens} testID="team-add" active={adding} onPress={() => { setAdding((was) => !was); setManaging(false); }} />
+        </>
+      )}
+      {props.folded && props.onFold ? <LookIconButton icon="ChevronUp" label="Show the team" tokens={tokens} testID="team-fold" onPress={() => props.onFold?.(false)} /> : null}
+    </View>
+  ) : (
     <View style={{ height: 36, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 8 }}>
       <Pressable accessibilityRole="button" accessibilityLabel={props.folded ? "Show the team" : "Team"} disabled={!props.onFold} onPress={() => props.onFold?.(!props.folded)} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <Icon name="Users" size={16} color={tokens.accentText} />
@@ -159,7 +181,7 @@ export function TeamColumn(props: { theme: PluginTheme; visible: boolean; /** Th
   );
 
   if (props.folded) {
-    return <View testID="team-column-folded" style={{ paddingLeft: 12, borderTopWidth: 1, borderTopColor: tokens.card.border }}>{header}</View>;
+    return <View testID="team-column-folded" style={{ paddingLeft: look ? 5 : 12, paddingRight: look ? 5 : 0, borderTopWidth: 1, borderTopColor: tokens.card.border }}>{header}</View>;
   }
 
   const groups: Array<{ id: string | null; name: string; role: string; color: string | null; tasks: TeamTask[] }> = [
@@ -169,10 +191,10 @@ export function TeamColumn(props: { theme: PluginTheme; visible: boolean; /** Th
   const doneCount = tasks.length - openTasks.length;
 
   return (
-    <View testID="team-column" style={props.fill ? FILL : { flex: 1, minHeight: 0, paddingLeft: 12, paddingTop: 2, borderTopWidth: 1, borderTopColor: tokens.card.border }}>
+    <View testID="team-column" style={props.fill ? FILL : { flex: 1, minHeight: 0, paddingLeft: look ? 5 : 12, paddingRight: look ? 5 : 0, paddingTop: 2, borderTopWidth: 1, borderTopColor: tokens.card.border }}>
       {header}
       {error ? <Text style={{ fontSize: F.sm, color: tokens.danger, paddingRight: 8, paddingBottom: 4 }}>{error}</Text> : null}
-      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets scrollEnabled={!drag.dragging} style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingRight: 8, paddingBottom: 16 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets scrollEnabled={!drag.dragging} style={{ flex: 1 }} contentContainerStyle={{ gap: look ? 5 : 8, paddingRight: look ? 0 : 8, paddingBottom: look ? 8 : 16 }}>
         {managing ? (
           <MembersEditor members={members} tokens={tokens}
             search={(query) => rpc.current.people({ query })}
@@ -203,6 +225,21 @@ export function TeamColumn(props: { theme: PluginTheme; visible: boolean; /** Th
           const doneShown = shown.filter((task) => task.status === "done");
           if (group.id === null && shown.length === 0 && !drag.dragging) return null;
           const counts = memberCounts(group.tasks, today);
+          if (look) {
+            return (
+              <View key={groupKey} testID={`team-group-${groupKey}`}>
+                <View ref={drag.header(groupKey) as never} collapsable={false} style={{ flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, backgroundColor: drag.dragging && drag.target?.group === groupKey ? withAlpha(tokens.foreground, 0.08) : "transparent" }}>
+                  {group.id ? <Initials name={group.name} tokens={tokens} size={18} /> : null}
+                  <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 13.5, fontWeight: "600", color: group.id ? tokens.foreground : tokens.foregroundMuted }}>{group.name}</Text>
+                  {group.role ? <Text numberOfLines={1} style={{ flexShrink: 2, fontSize: 12.3, color: tokens.foregroundMuted }}>{group.role}</Text> : null}
+                  <View style={{ flex: 1 }} />
+                  {shown.length === 0 ? <Text style={{ fontSize: 12.3, color: tokens.foregroundMuted }}>Free</Text> : null}
+                  {counts.overdue ? <Text style={{ fontSize: 12.3, fontWeight: "600", color: tokens.status.warning }}>{`${counts.overdue} late`}</Text> : null}
+                </View>
+                {[...withDropLines(openShown, drag, groupKey, tokens.accent, (task) => renderTask(task, true)), ...doneShown.map((task) => renderTask(task, false))]}
+              </View>
+            );
+          }
           return (
             <View key={group.id ?? "none"} testID={`team-group-${group.id ?? "none"}`} style={{ gap: 4 }}>
               <View ref={drag.header(groupKey) as never} collapsable={false} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: 2, borderRadius: 6, backgroundColor: drag.dragging && drag.target?.group === groupKey ? withAlpha(group.color ?? tokens.accent, 0.12) : "transparent" }}>
@@ -307,9 +344,24 @@ function TaskRow(props: {
   const late = task.status !== "done" && task.due !== null && task.due < props.today;
   const last = task.updates.at(-1);
   const color = statusColor(task.status, tokens);
+  const look = newLook();
+  const rootRef = useRef<View | null>(null);
+  const { hovered } = useHover(rootRef);
+  const register = props.drag?.row(task.id, props.group);
   const field = [{ fontSize: F.sm, color: tokens.foreground, paddingVertical: 6, paddingHorizontal: 8, borderRadius: 6, backgroundColor: withAlpha(tokens.foreground, 0.05) }, INPUT];
   return (
-    <View ref={props.drag ? (props.drag.row(task.id, props.group) as never) : undefined} collapsable={false} testID={`team-task-${task.id}`} style={{ borderRadius: 9, borderWidth: 1, borderColor: props.open ? withAlpha(props.tint ?? tokens.accent, 0.7) : tokens.card.border, backgroundColor: tokens.card.background, paddingHorizontal: 8, paddingLeft: 11, paddingVertical: 6, gap: 6, opacity: props.drag?.dragging === task.id ? 0.4 : task.status === "done" && !props.open ? 0.55 : 1, overflow: "hidden" }}>
+    <View ref={(node) => { rootRef.current = node; register?.(node); }} collapsable={false} testID={`team-task-${task.id}`} style={look ? { borderRadius: 7, paddingHorizontal: 7, paddingVertical: 3, gap: 7, opacity: props.drag?.dragging === task.id ? 0.4 : task.status === "done" && !props.open ? 0.55 : 1,
+      backgroundColor: props.open ? (tokens.isDark ? tokens.surface2 : "#ffffff") : hovered ? withAlpha(tokens.foreground, 0.045) : "transparent", ...(props.open && !tokens.isDark ? { boxShadow: "0 0 0 1px rgba(18,22,32,.07), 0 1px 3px rgba(18,22,32,.07)" } : null) } : { borderRadius: 9, borderWidth: 1, borderColor: props.open ? withAlpha(props.tint ?? tokens.accent, 0.7) : tokens.card.border, backgroundColor: tokens.card.background, paddingHorizontal: 8, paddingLeft: 11, paddingVertical: 6, gap: 6, opacity: props.drag?.dragging === task.id ? 0.4 : task.status === "done" && !props.open ? 0.55 : 1, overflow: "hidden" }}>
+      {look ? (
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={props.open ? `Close ${task.title}` : `Open ${task.title}`} onPress={props.onToggle} style={{ flex: 1, minWidth: 0, paddingLeft: 25, flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <Text numberOfLines={props.open ? undefined : 1} style={{ flex: 1, minWidth: 0, fontSize: 13.2, color: tokens.foreground, textDecorationLine: task.status === "done" ? "line-through" : "none" }}>{task.title}</Text>
+            {task.due ? <Text style={{ fontSize: 12.3, color: late ? tokens.danger : tokens.foregroundMuted }}>{dueText(task.due, props.today)}</Text> : null}
+            <Text style={{ fontSize: 12.3, fontWeight: task.status === "blocked" ? "600" : "400", color: task.status === "blocked" ? tokens.danger : tokens.foregroundMuted }}>{STATUS_LABEL[task.status]}</Text>
+          </Pressable>
+          {props.drag ? <View style={Platform.OS === "web" ? { position: "absolute", left: 6, top: 0, bottom: 0, width: 12, opacity: hovered || props.drag.dragging === task.id ? 1 : 0 } : undefined}><DragHandle drag={props.drag} dragKey={task.id} color={tokens.foregroundMuted} /></View> : null}
+        </View>
+      ) : <>
       {props.tint ? <View pointerEvents="none" testID="team-task-tint" style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 4, backgroundColor: props.tint }} /> : null}
       <View style={{ flexDirection: "row", gap: 4 }}>
       {props.drag ? <DragHandle drag={props.drag} dragKey={task.id} color={withAlpha(tokens.foregroundMuted, 0.7)} /> : null}
@@ -328,6 +380,7 @@ function TaskRow(props: {
         ) : null}
       </Pressable>
       </View>
+      </>}
       {props.open ? (
         <View style={{ gap: 7 }}>
           <TextInput value={title} onChangeText={setTitle} onBlur={() => { if (title.trim() && title.trim() !== task.title) props.onPatch({ title: title.trim() }); }} style={field} />
@@ -400,10 +453,10 @@ function AddTask(props: { members: Member[]; tokens: TaskTokens; today: string; 
 function SuggestionRow(props: { suggestion: Suggestion; tokens: TaskTokens; assignee: string | null; onAnswer(accept: boolean): void }) {
   const { suggestion, tokens } = props;
   return (
-    <View testID={`team-suggestion-${suggestion.id}`} style={{ padding: 8, gap: 5, borderRadius: 9, borderWidth: 1, borderColor: withAlpha("#7c3085", 0.6), backgroundColor: withAlpha("#7c3085", 0.08) }}>
+    <View testID={`team-suggestion-${suggestion.id}`} style={{ padding: 8, gap: 5, borderRadius: 9, ...(newLook() ? { backgroundColor: withAlpha(tokens.foreground, 0.055) } : { borderWidth: 1, borderColor: withAlpha("#7c3085", 0.6), backgroundColor: withAlpha("#7c3085", 0.08) }) }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
         <Icon name="MessageSquareText" size={12} color="#7c3085" />
-        <Text style={{ fontSize: F.sm - 1, color: tokens.foregroundMuted }}>{`Suggested from Slack${suggestion.from ? ` · ${suggestion.from}` : ""}${props.assignee ? ` · for ${props.assignee}` : ""}`}</Text>
+        <Text numberOfLines={1} style={{ flex: 1, fontSize: F.sm - 1, color: tokens.foregroundMuted }}>{`Suggested from Slack${suggestion.from ? ` · ${suggestion.from}` : ""}${props.assignee ? ` · for ${props.assignee}` : ""}`}</Text>
       </View>
       <Text style={{ fontSize: F.sm, fontWeight: "600", color: tokens.foreground }}>{suggestion.title}</Text>
       {suggestion.notes ? <Text numberOfLines={3} style={{ fontSize: F.sm - 1, color: tokens.foregroundMuted }}>{suggestion.notes}</Text> : null}

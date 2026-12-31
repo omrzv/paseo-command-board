@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
-import { TasksTypography, HOST_FONT as F, HOST_LINE } from "../typography";
+import { TasksTypography, TasksTypographyScale, HOST_FONT as F, HOST_LINE } from "../typography";
+import { LOOK_FONT_SCALE, newLook } from "../look";
 import { usePaseo, type PluginScreenProps } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useDeviceTasksPreferences } from "../device-preferences";
@@ -100,6 +101,7 @@ function BoardContent(props: PluginScreenProps) {
   const send = useCallback(async (agentId: string, text: string) => { await paseo.agents.ref(agentId).send(text, { activeTurnBehavior: "steer" }); }, [paseo]);
   return (
     <TasksTypography theme={props.theme}>
+      <TasksTypographyScale factor={newLook() && !compact ? LOOK_FONT_SCALE : 1}>
       <View {...pluginRoot} style={{ flex: 1, backgroundColor: props.theme.colors.surface0 }}>
         <SearchCoverageProvider cancelled={board.searchCancelled} setCancelled={board.setSearchCancelled} cancelText={board.strings.cancelSearch} resumeText={board.strings.resumeSearch} stoppedText={board.strings.searchStopped} status={board.searchStatus} historyLoading={board.searchHistoryLoading} historyError={board.tasks.historyError} retryHistory={board.tasks.clearHistoryError} historyLoadingText={board.strings.historyLoading} historyFailedText={board.strings.historyFailed} query={board.params.query} strings={board.fullConversationSearch ? board.strings.conversationSearchCoverage : board.strings.searchCoverage} fullConversation={board.fullConversationSearch} onFullConversationChange={board.setFullConversationSearch} fullConversationLabel={board.strings.fullConversationSearch} fullConversationShortLabel={board.strings.fullConversationShort} fullConversationHint={board.strings.fullConversationHint(board.fullConversationSearch)}>
           <AgentSendContext.Provider value={send}>
@@ -117,6 +119,7 @@ function BoardContent(props: PluginScreenProps) {
           </AgentSendContext.Provider>
         </SearchCoverageProvider>
       </View>
+      </TasksTypographyScale>
     </TasksTypography>
   );
 }

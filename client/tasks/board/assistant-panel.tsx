@@ -23,7 +23,8 @@ import { turnRunning, type TaskCard } from "../model";
 import { TaskText as Text, HOST_FONT as F } from "../typography";
 import { RoundButton } from "./board-parts";
 import { showOverseer } from "./overseer-button";
-import { setAssistantOpen, toggleAssistant, useAssistantKey, useAssistantOpen } from "./assistant-state";
+import { newLook } from "../look";
+import { setAssistantOpen, setAssistantWide, setPhoneAssistantOpen, toggleAssistant, useAssistantKey, useAssistantOpen, useAssistantWide, usePhoneAssistantOpen } from "./assistant-state";
 import type { BoardController } from "./use-board";
 
 /**
@@ -80,18 +81,62 @@ export function TabletAssistantFab(props: { theme: PluginTheme }) {
 export function AssistantColumn(props: { board: BoardController; theme: PluginTheme; touch: boolean }) {
   const open = useAssistantOpen();
   useAssistantKey(props.board.visible && !props.touch);
-  if (!open) return null;
+  const wide = useAssistantWide();
+  // This fork's look: the chat floats in the corner (`AssistantCorner`); this column is its wide form.
+  const corner = newLook() && !props.touch;
+  if (!open || (corner && !wide)) return null;
   const tokens = taskTokens(props.theme);
   return (
     <View testID="assistant-column" style={{ width: ASSISTANT_WIDTH, minHeight: 0, borderLeftWidth: 1, borderLeftColor: tokens.card.border, backgroundColor: mix(props.theme.colors.surface0, panelShade(tokens.isDark, "assistant").toward, panelShade(tokens.isDark, "assistant").amount) }}>
-      <AssistantPanel board={props.board} theme={props.theme} touch={props.touch} onClose={() => setAssistantOpen(false)} />
+      <AssistantPanel board={props.board} theme={props.theme} touch={props.touch} onClose={() => setAssistantOpen(false)} resize={corner ? { wide: true, onPress: () => setAssistantWide(false) } : undefined} />
     </View>
+  );
+}
+
+/** What the Assistant holds for the person: drafts to send, a request to allow, a question. */
+export function useAssistantWaiting(board: BoardController, polling: boolean): number {
+  const { drafts } = useOutbox(polling, BADGE_POLL_MS);
+  const { card } = useAssistantCard(board);
+  return pendingCount(drafts) + (card?.permission ? 1 : 0) + (card?.ask && card.ask.kind !== "done" && card.ask.kind !== "working" ? 1 : 0);
+}
+
+/** This fork's look: a pill in the board's bottom right corner that opens the chat there; beside an open details panel it is a round button. */
+export function AssistantCorner(props: { board: BoardController; theme: PluginTheme; /** How much of the right edge the details cover. */ cover: number }) {
+  const open = useAssistantOpen();
+  const wide = useAssistantWide();
+  const waiting = useAssistantWaiting(props.board, !open);
+  const tokens = taskTokens(props.theme);
+  const catchingUp = useCatchUpOpen();
+  if (catchingUp || (open && wide)) return null;
+  const right = props.cover + 14;
+  if (open) {
+    return (
+      <View testID="assistant-chat" style={{ position: "absolute", right, bottom: 14, width: 340, height: 440, zIndex: 25, borderRadius: 12, overflow: "hidden", borderWidth: 1, borderColor: tokens.card.border, backgroundColor: tokens.isDark ? tokens.surface1 : tokens.surface0, boxShadow: "0 12px 40px rgba(0,0,0,.22), 0 2px 8px rgba(0,0,0,.12)" }}>
+        <AssistantPanel board={props.board} theme={props.theme} touch={false} onClose={() => setAssistantOpen(false)} resize={{ wide: false, onPress: () => setAssistantWide(true) }} />
+      </View>
+    );
+  }
+  const round = props.cover > 0;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`Show the Assistant${waiting ? `, ${waiting} waiting for you` : ""}`} testID="board-assistant-button" onPress={toggleAssistant} {...tipProps("Show the Assistant (`)")}
+      style={{ position: "absolute", right, bottom: 14, zIndex: 25, height: 34, ...(round ? { width: 34 } : { paddingHorizontal: 12 }), borderRadius: 17, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, backgroundColor: tokens.foreground, boxShadow: "0 4px 14px rgba(0,0,0,.25)" }}>
+      <Icon name="Sparkles" size={15} color={tokens.surface0} />
+      {round ? null : <Text style={{ fontSize: 14, fontWeight: "600", color: tokens.surface0 }}>Assistant</Text>}
+      {waiting ? (
+        <View testID="assistant-waiting-count" style={{ ...(round ? { position: "absolute" as const, top: -3, right: -3 } : null), minWidth: 17, height: 17, paddingHorizontal: 4, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: "#dc3a2a" }}>
+          <Text style={{ fontSize: 12, fontWeight: "700", color: "#ffffff" }}>{waiting}</Text>
+        </View>
+      ) : null}
+    </Pressable>
   );
 }
 
 /** The phone's: a round button over every lane, and the panel over the whole board while open. */
 export function PhoneAssistant(props: { board: BoardController; theme: PluginTheme }) {
-  const [open, setOpen] = useState(false);
+  const open = usePhoneAssistantOpen();
+  const setOpen = setPhoneAssistantOpen;
+  // Kept by the module, so the chat does not greet the next time the board opens.
+  useEffect(() => () => setPhoneAssistantOpen(false), []);
   // On Android the button's elevation would draw it over Catch up's deck (and its Back): it waits while the deck is open.
   const catchingUp = useCatchUpOpen();
   // Android's Back closes the Assistant, not the board.
@@ -108,7 +153,7 @@ export function PhoneAssistant(props: { board: BoardController; theme: PluginThe
           </KeyboardRoom>
         </View>
       ) : null}
-      {open || catchingUp ? null : <AssistantFab theme={props.theme} open={false} onPress={() => setOpen(true)} style={{ left: 16, bottom: 24 }} />}
+      {open || catchingUp || newLook() ? null : <AssistantFab theme={props.theme} open={false} onPress={() => setOpen(true)} style={{ left: 16, bottom: 24 }} />}
     </>
   );
 }
@@ -122,7 +167,7 @@ function useAssistantCard(board: BoardController): { id: string | null; card: Ta
 /** An Assistant started before learns its new role the first time the panel shows it (the server does it once). */
 const confirmed = new Set<string>();
 
-export function AssistantPanel(props: { board: BoardController; theme: PluginTheme; touch: boolean; onClose(): void }) {
+export function AssistantPanel(props: { board: BoardController; theme: PluginTheme; touch: boolean; onClose(): void; /** This fork's look: between the corner chat and the docked column. */ resize?: { wide: boolean; onPress(): void } }) {
   const { board, theme } = props;
   const tokens = taskTokens(theme);
   const toast = useToast();
@@ -188,6 +233,12 @@ export function AssistantPanel(props: { board: BoardController; theme: PluginThe
           <Pressable accessibilityRole="button" accessibilityLabel="Show in the details" {...tipProps("Show its card in the details")} onPress={() => showOverseer(id)} hitSlop={6} testID="assistant-show-details"
             style={{ width: 28, height: 28, alignItems: "center", justifyContent: "center" }}>
             <Icon name="Eye" size={15} color={tokens.foregroundMuted} />
+          </Pressable>
+        ) : null}
+        {props.resize ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={props.resize.wide ? "Shrink to the corner" : "Expand the chat"} {...tipProps(props.resize.wide ? "Shrink to the corner" : "Expand")} onPress={props.resize.onPress} hitSlop={4} testID="assistant-resize"
+            style={{ width: 28, height: 28, alignItems: "center", justifyContent: "center" }}>
+            <Icon name={props.resize.wide ? "Minimize2" : "Maximize2"} size={14} color={tokens.foregroundMuted} />
           </Pressable>
         ) : null}
         <Pressable accessibilityRole="button" accessibilityLabel="Close the Assistant" {...tipProps("Close (`)")} onPress={props.onClose} hitSlop={6} testID="assistant-close"

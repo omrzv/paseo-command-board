@@ -10,6 +10,9 @@ import { TaskText as Text, HOST_FONT as F } from "../typography";
 import { taskTokens, type TaskTokens } from "../cards/tokens";
 import { LinkedText } from "../cards/linked-text";
 import { keysChanged } from "./keys-events";
+import { newLook } from "../look";
+import { tipProps } from "../cards/card-hints";
+import { dayBlocks, dayRange } from "./day-line-model";
 import { type CalendarStatus, type Meeting, calendarConnectRpc, calendarTodayRpc } from "../../../shared/calendar-rpc";
 import { type Member, type TeamTask, memberColor, teamListRpc } from "../../../shared/team-rpc";
 
@@ -135,6 +138,22 @@ export function TodayStrip(props: { theme: PluginTheme; visible: boolean }) {
     return member ? memberColor(member, tokens.isDark) : tokens.accent;
   };
 
+  const details = (
+    <Modal title={picked?.title ?? ""} open={picked !== null} onOpenChange={(open) => !open && setPicked(null)}>
+      <Modal.Content>
+        {picked ? <MeetingDetails meeting={picked} tokens={tokens} team={team} now={now} /> : null}
+      </Modal.Content>
+    </Modal>
+  );
+  if (newLook()) {
+    return (
+      <>
+        <DayLine meetings={timed} allDay={allDay} now={now} dayStart={dayStart} dayEnd={dayEnd} focus={focus} error={status.error} tokens={tokens} onPick={setPicked} />
+        {details}
+      </>
+    );
+  }
+
   const next = focus ? (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 }}>
       <Pressable accessibilityRole="button" onPress={() => setPicked(focus.meeting)} style={{ flexShrink: 1 }}>
@@ -167,11 +186,62 @@ export function TodayStrip(props: { theme: PluginTheme; visible: boolean }) {
       </View>
       {folded ? null : <Timeline meetings={timed} now={now} tokens={tokens} colorOf={colorOf} onPick={setPicked} />}
       {status.error && !folded ? <Text style={{ fontSize: F.sm - 1, color: tokens.danger }}>{status.error}</Text> : null}
-      <Modal title={picked?.title ?? ""} open={picked !== null} onOpenChange={(open) => !open && setPicked(null)}>
-        <Modal.Content>
-          {picked ? <MeetingDetails meeting={picked} tokens={tokens} team={team} now={now} /> : null}
-        </Modal.Content>
-      </Modal>
+      {details}
+    </View>
+  );
+}
+
+/** This fork's look: the whole day on one line, each meeting with its time and name; the one on now or next is dark, with how long until it and Join. */
+function DayLine(props: { meetings: Meeting[]; allDay: Meeting[]; now: number; dayStart: number; dayEnd: number; focus: { meeting: Meeting; now: boolean } | null; error: string | null; tokens: TaskTokens; onPick(meeting: Meeting): void }) {
+  const { meetings, now, tokens, focus } = props;
+  const [width, setWidth] = useState(0);
+  const range = dayRange(meetings, props.dayStart);
+  const focusToday = focus && focus.meeting.start < props.dayEnd ? focus : null;
+  const blocks = dayBlocks(meetings, range, width, now, focusToday?.meeting.id ?? null);
+  const at = (ms: number) => ((ms - range.from) / (range.to - range.from)) * width;
+  const hours = Array.from({ length: 25 }, (_, hour) => props.dayStart + hour * HOUR).filter((ms) => ms > range.from && ms < range.to);
+  const small = 12.5;
+  const HEIGHT = 26;
+  return (
+    <View testID="today-strip" style={{ height: HEIGHT, flexShrink: 0, marginHorizontal: 10, marginBottom: 7, flexDirection: "row", alignItems: "center", gap: 6 }}>
+      {props.allDay.map((meeting) => (
+        <Pressable key={meeting.id} accessibilityRole="button" accessibilityLabel={`All day: ${meeting.title}`} testID="today-all-day" onPress={() => props.onPick(meeting)} style={{ flexShrink: 0, maxWidth: 160, height: HEIGHT - 4, paddingHorizontal: 7, borderRadius: 6, justifyContent: "center", backgroundColor: withAlpha(tokens.foreground, 0.07) }}>
+          <Text numberOfLines={1} style={{ fontSize: small, color: tokens.foreground }}>{meeting.title}</Text>
+        </Pressable>
+      ))}
+      <View testID="today-timeline" onLayout={(event) => setWidth(Math.floor(event.nativeEvent.layout.width))} style={{ flex: 1, minWidth: 0, height: HEIGHT, borderRadius: 7, backgroundColor: withAlpha(tokens.foreground, tokens.isDark ? 0.05 : 0.035), overflow: "hidden" }}>
+        {hours.map((ms) => <View key={ms} pointerEvents="none" style={{ position: "absolute", left: at(ms), top: 0, bottom: 0, width: 1, backgroundColor: withAlpha(tokens.foreground, 0.07) }} />)}
+        {meetings.length === 0 ? <Text style={{ fontSize: small, lineHeight: HEIGHT, paddingHorizontal: 8, color: tokens.foregroundMuted }}>No meetings today</Text> : null}
+        {blocks.map((block) => {
+          const { meeting } = block;
+          const unanswered = meeting.myStatus === "tentative" || meeting.myStatus === "needs-action";
+          const ink = block.focus ? tokens.surface0 : block.past ? tokens.foregroundMuted : tokens.foreground;
+          const quiet = block.focus ? withAlpha(tokens.surface0, 0.72) : tokens.foregroundMuted;
+          return (
+            <View key={meeting.id} style={{ position: "absolute", left: block.left, width: block.width, top: 2, height: HEIGHT - 4, flexDirection: "row", alignItems: "center", borderRadius: 6, overflow: "hidden", borderWidth: 1, borderStyle: unanswered ? "dashed" : "solid",
+              borderColor: block.focus ? tokens.foreground : withAlpha(tokens.foreground, unanswered ? 0.4 : 0.1), opacity: block.past ? 0.75 : 1, backgroundColor: block.focus ? tokens.foreground : block.past || unanswered ? "transparent" : tokens.isDark ? withAlpha("#ffffff", 0.1) : "#ffffff" }}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`${clock(meeting.start)} ${meeting.title}`} testID="today-meeting" onPress={() => props.onPick(meeting)} {...tipProps(`${clock(meeting.start)} - ${clock(meeting.end)}  ${meeting.title}${unanswered ? (meeting.myStatus === "tentative" ? " (maybe)" : " (not answered)") : ""}`)}
+                style={{ flex: 1, minWidth: 0, height: "100%", paddingHorizontal: 6, flexDirection: "row", alignItems: "center", gap: 5 }}>
+                {block.showTime ? <Text style={{ flexShrink: 0, fontSize: small, color: quiet, fontVariant: ["tabular-nums"] }}>{clock(meeting.start)}</Text> : null}
+                <Text numberOfLines={1} style={{ flexShrink: 1, minWidth: 0, fontSize: small, fontWeight: block.past ? "400" : "600", color: ink }}>{meeting.title}</Text>
+                {block.focus ? <Text style={{ flexShrink: 0, fontSize: small, color: quiet }}>{focusToday?.now ? `until ${clock(meeting.end)}` : untilText(meeting.start, now).toLowerCase()}</Text> : null}
+              </Pressable>
+              {block.focus && meeting.joinUrl ? (
+                <Pressable accessibilityRole="link" accessibilityLabel="Join the meeting" testID="today-join" onPress={() => openLink(meeting.joinUrl!)} {...tipProps("Join")} style={{ width: 22, height: 16, marginRight: 3, borderRadius: 4, alignItems: "center", justifyContent: "center", backgroundColor: "#16a34a" }}>
+                  <Icon name="Video" size={11} color="#ffffff" />
+                </Pressable>
+              ) : null}
+            </View>
+          );
+        })}
+        {now >= range.from && now <= range.to ? <View pointerEvents="none" testID="today-now" style={{ position: "absolute", left: at(now), top: 0, bottom: 0, width: 2, backgroundColor: tokens.danger }} /> : null}
+      </View>
+      {focus && !focusToday ? (
+        <Pressable accessibilityRole="button" testID="today-tomorrow" onPress={() => props.onPick(focus.meeting)} style={{ flexShrink: 0, maxWidth: 220 }}>
+          <Text numberOfLines={1} style={{ fontSize: small, color: tokens.foregroundMuted }}>{`${untilText(focus.meeting.start, now)} ${focus.meeting.title}`}</Text>
+        </Pressable>
+      ) : null}
+      {props.error ? <View testID="today-error" {...tipProps(props.error)}><Icon name="TriangleAlert" size={13} color={tokens.danger} /></View> : null}
     </View>
   );
 }
@@ -351,5 +421,77 @@ export function PhoneToday(props: { theme: PluginTheme; visible: boolean }) {
         </Modal.Content>
       </Modal>
     </>
+  );
+}
+
+/** This fork's look, on the phone: the whole day as a list, with where now is and the next meeting dark with Join. */
+export function PhoneDay(props: { theme: PluginTheme; visible: boolean }) {
+  const tokens = taskTokens(props.theme);
+  const { status, meetings, team, now, refresh } = useCalendar(props.visible);
+  const [picked, setPicked] = useState<Meeting | null>(null);
+  const { start: dayStart, end: dayEnd } = dayBounds(now);
+  const today = meetings.filter((meeting) => meeting.start < dayEnd && meeting.end > dayStart).sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.start - b.start);
+  const focus = currentOrNext(meetings, now);
+  const focusToday = focus && focus.meeting.start < dayEnd ? focus : null;
+  // The now line stands before the first meeting still to start.
+  const nowBefore = today.find((meeting) => !meeting.allDay && meeting.start > now)?.id ?? null;
+  const nowLine = (
+    <View key="now" testID="phone-day-now" style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 6 }}>
+      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: tokens.danger }} />
+      <Text style={{ fontSize: F.base, fontWeight: "600", color: tokens.danger }}>{`Now, ${clock(now)}`}</Text>
+      <View style={{ flex: 1, height: 1, backgroundColor: withAlpha(tokens.danger, 0.3) }} />
+    </View>
+  );
+  const title = new Date(now).toLocaleDateString("en-US", { weekday: "long" });
+  return (
+    <View testID="phone-day" style={{ flex: 1, minHeight: 0 }}>
+      <Text accessibilityRole="header" style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8, fontSize: 20, fontWeight: "700", color: tokens.foreground }}>{title}</Text>
+      {status && !status.connected ? <ConnectStrip tokens={tokens} onConnected={() => refresh(true)} onHide={() => undefined} /> : null}
+      {status?.connected ? (
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 24 }}>
+          {status.error ? <Text style={{ paddingHorizontal: 12, paddingBottom: 8, fontSize: F.sm, color: tokens.danger }}>{status.error}</Text> : null}
+          {today.length === 0 ? <Text style={{ paddingHorizontal: 12, fontSize: F.base, color: tokens.foregroundMuted }}>No meetings today</Text> : null}
+          {today.map((meeting) => {
+            const on = focusToday?.meeting.id === meeting.id;
+            const past = !meeting.allDay && meeting.end <= now;
+            const ink = on ? tokens.surface0 : past ? tokens.foregroundMuted : tokens.foreground;
+            const quiet = on ? withAlpha(tokens.surface0, 0.72) : tokens.foregroundMuted;
+            const answer = meeting.myStatus === "tentative" ? ", maybe" : meeting.myStatus === "needs-action" ? ", not answered" : "";
+            const when = meeting.allDay ? "All day" : on ? (focusToday!.now ? `Now, until ${clock(meeting.end)}` : `Starts ${untilText(meeting.start, now).toLowerCase()}`) : `until ${clock(meeting.end)}`;
+            return (
+              <React.Fragment key={meeting.id}>
+                {meeting.id === nowBefore ? nowLine : null}
+                <View style={{ flexDirection: "row", alignItems: "center", borderRadius: 10, backgroundColor: on ? tokens.foreground : "transparent" }}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`${meeting.allDay ? "All day" : clock(meeting.start)} ${meeting.title}`} testID="phone-day-meeting" onPress={() => setPicked(meeting)}
+                    style={{ flex: 1, minWidth: 0, minHeight: 50, paddingLeft: 12, paddingRight: 8, paddingVertical: 6, flexDirection: "row", alignItems: "center", gap: 14 }}>
+                    <Text style={{ width: 42, fontSize: F.base, color: quiet, fontVariant: ["tabular-nums"] }}>{meeting.allDay ? "" : clock(meeting.start)}</Text>
+                    <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+                      <Text numberOfLines={1} style={{ fontSize: F.base, fontWeight: past ? "400" : "600", color: ink }}>{meeting.title}</Text>
+                      <Text numberOfLines={1} style={{ fontSize: F.sm, color: quiet }}>{`${when}${answer}`}</Text>
+                    </View>
+                  </Pressable>
+                  {meeting.joinUrl && !past ? (
+                    <Pressable accessibilityRole="link" accessibilityLabel={`Join ${meeting.title}`} testID="phone-day-join" onPress={() => openLink(meeting.joinUrl!)}
+                      style={{ height: 36, marginRight: 8, paddingHorizontal: 12, borderRadius: 9, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: on ? "#16a34a" : withAlpha(tokens.foreground, 0.07) }}>
+                      <Icon name="Video" size={14} color={on ? "#ffffff" : tokens.foreground} />
+                      <Text style={{ fontSize: F.sm, fontWeight: "700", color: on ? "#ffffff" : tokens.foreground }}>Join</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              </React.Fragment>
+            );
+          })}
+          {today.length > 0 && nowBefore === null ? nowLine : null}
+          {focus && !focusToday ? (
+            <Pressable accessibilityRole="button" testID="phone-day-tomorrow" onPress={() => setPicked(focus.meeting)} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 12 }}>
+              <Text numberOfLines={1} style={{ fontSize: F.base, color: tokens.foregroundMuted }}>{`${untilText(focus.meeting.start, now)}: ${focus.meeting.title}`}</Text>
+            </Pressable>
+          ) : null}
+        </ScrollView>
+      ) : null}
+      <Modal title={picked?.title ?? ""} open={picked !== null} onOpenChange={(open) => !open && setPicked(null)}>
+        <Modal.Content>{picked ? <MeetingDetails meeting={picked} tokens={tokens} team={team} now={now} /> : null}</Modal.Content>
+      </Modal>
+    </View>
   );
 }

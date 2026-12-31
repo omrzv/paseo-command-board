@@ -111,6 +111,9 @@ import { detailGutter, detailScrollProps, outsideIndicator } from "./detail-scro
 import { sectionClosed, useSectionChoices, useSearchSectionChoices } from "./detail-collapse";
 import { prepareSubtaskToggle, SubtaskPanel } from "./subtask-panel";
 import { tipProps } from "./card-hints";
+import { useAgentProject } from "../data/checkbacks";
+import { newLook } from "../look";
+import { lookColors } from "../look-colors";
 import { FoldedText } from "./folded-text";
 import type { QuestionContext } from "../data/question-context";
 import { AvailabilityTag } from "./availability-tag";
@@ -1158,7 +1161,12 @@ function stopLabel(props: TaskDetailCardsProps): string | null {
 
 /** The header: status, title, the agent's chips and labels, the actions, then the block the card needs first. */
 function DetailStatusRow(props: Inner & { fixed?: boolean }) {
-  const { card, m, tokens, touch = false } = props;
+  const { card, m, touch = false } = props;
+  // This fork's look: the card's tag colour across the top, its name on it, with white text and icons.
+  const tag = useAgentProject(card.id);
+  const parentTagged = useAgentProject(card.parent?.id);
+  const band = newLook() && props.fixed ? lookColors((tag ?? parentTagged)?.color, props.tokens.isDark).solid : null;
+  const tokens = band ? { ...props.tokens, foreground: "#ffffff", foregroundMuted: "rgba(255,255,255,0.88)", card: { ...props.tokens.card, background: band } } : props.tokens;
   const scale = useTasksFontScale();
   const controls = touch ? TASK_TOOLBAR_METRICS.touch : TASK_TOOLBAR_METRICS.desktop;
   const menuRef = useRef<View>(null);
@@ -1171,13 +1179,24 @@ function DetailStatusRow(props: Inner & { fixed?: boolean }) {
   const rowCentre = props.fixed ? 8 + (m.round - 8) / 2 : 8 + m.round / 2;
   const toCorner = atCorner ? Math.min(0, rowCentre - (m.padH + taskControlHeight(controls.button, scale) / 2)) : 0;
   return (
-    <View testID="detail-status-row" style={[{ minHeight: m.round, flexDirection: "row", alignItems: "center", gap: 6 }, props.fixed ? { paddingHorizontal: m.padH, paddingTop: 8, backgroundColor: tokens.card.background, borderTopLeftRadius: DETAIL_CARD.radius, borderTopRightRadius: DETAIL_CARD.radius } : null]}>
-      <StatusIcon kind={card.stoppedManually ? "stopped" : card.status} size={14} theme={props.theme} />
-      <Text style={{ fontSize: F.sm, fontWeight: "500", color: tokens.foreground }}>
-        {card.stoppedManually ? cardText.details.stoppedTitle : cardText.status[card.status]}
-      </Text>
-      <StatusSub {...props} small={F.sm} />
-      <View style={{ flex: 1 }} />
+    <View testID="detail-status-row" style={[{ minHeight: m.round, flexDirection: "row", alignItems: "center", gap: 6 }, props.fixed ? { paddingHorizontal: m.padH, paddingTop: 8, backgroundColor: tokens.card.background, borderTopLeftRadius: DETAIL_CARD.radius, borderTopRightRadius: DETAIL_CARD.radius } : null, band ? { paddingBottom: 8, marginBottom: 8 } : null]}>
+      {band ? (
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text testID="detail-band-title" numberOfLines={1} style={{ fontSize: F.base, fontWeight: "700", color: tokens.foreground }}>{card.title}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            {tag ?? parentTagged ? <Text testID="detail-tag" numberOfLines={1} style={{ flexShrink: 1, fontSize: F.sm, fontWeight: "600", color: tokens.foreground }}>{(tag ?? parentTagged)!.name}</Text> : null}
+            <Text numberOfLines={1} style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{card.stoppedManually ? cardText.details.stoppedTitle : cardText.status[card.status]}</Text>
+            <StatusSub {...props} tokens={tokens} small={F.sm} />
+          </View>
+        </View>
+      ) : <>
+        <StatusIcon kind={card.stoppedManually ? "stopped" : card.status} size={14} theme={props.theme} />
+        <Text style={{ fontSize: F.sm, fontWeight: "500", color: tokens.foreground }}>
+          {card.stoppedManually ? cardText.details.stoppedTitle : cardText.status[card.status]}
+        </Text>
+        <StatusSub {...props} small={F.sm} />
+      </>}
+      {band ? null : <View style={{ flex: 1 }} />}
       <View testID="detail-header-controls" style={{ flexDirection: "row", alignItems: "center", gap: TASK_TOOLBAR_METRICS.touch.gap, marginRight: toCorner }}>
         {props.onMenu ? <View ref={menuRef} collapsable={false}><RoundIcon icon="MoreVertical" label={props.language === "zh" ? "卡片菜单" : "Card menu"} size={taskControlHeight(controls.button, scale)} iconSize={touch ? controls.icon : taskControlHeight(controls.icon, scale)} tokens={tokens} testID="detail-menu" onPress={() => menuRef.current?.measureInWindow((x, y, width, height) => props.onMenu?.({ x: x + width, y: y + height }))} /></View> : null}
         {props.sheetToggle ? <RoundIcon icon={props.sheetToggle.full ? "Minimize2" : "Maximize2"} label={props.sheetToggle.label} size={taskControlHeight(controls.button, scale)} iconSize={touch ? controls.icon : taskControlHeight(controls.icon, scale)} tokens={tokens} testID="detail-sheet-toggle" onPress={props.sheetToggle.onPress} /> : null}

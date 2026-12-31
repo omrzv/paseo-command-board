@@ -1,4 +1,5 @@
 import type { Ask } from "../../shared/asks";
+import { newLook } from "./look";
 import type { ReviewFolds, ReviewTriage } from "./board/review-triage";
 import type { TaskAvailability } from "../../shared/task-availability";
 
@@ -23,8 +24,13 @@ export const LANE_ORDER: readonly LaneId[] = ["needs_input", "running", "review"
 /** The four lanes a board draws while the archived lane is off. */
 export const ACTIVE_LANE_ORDER: readonly LaneId[] = ["needs_input", "running", "review", "done"];
 
+/** This fork's look: what needs the person first, so review comes before running. */
+const LOOK_LANE_ORDER: readonly LaneId[] = ["needs_input", "review", "running", "done", "archived"];
+const LOOK_ACTIVE_LANE_ORDER: readonly LaneId[] = ["needs_input", "review", "running", "done"];
+
 /** The lanes a board draws, left to right. */
 export function boardLaneOrder(showArchived: boolean): readonly LaneId[] {
+  if (newLook()) return showArchived ? LOOK_LANE_ORDER : LOOK_ACTIVE_LANE_ORDER;
   return showArchived ? LANE_ORDER : ACTIVE_LANE_ORDER;
 }
 

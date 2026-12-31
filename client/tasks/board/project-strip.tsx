@@ -34,17 +34,7 @@ export function ProjectStrip(props: { theme: PluginTheme; visible: boolean }) {
   const hidden = new Set(filter.hiddenProjects);
   const mac = isShortcutMac();
 
-  useEffect(() => {
-    if (Platform.OS !== "web" || typeof window === "undefined" || !props.visible) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.repeat) return;
-      if (event.code !== "KeyJ" || event.shiftKey || event.altKey || !(mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return;
-      event.preventDefault();
-      toggleCardView();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [props.visible, mac]);
+  useCardViewKey(props.visible);
 
   /** A chip that is on or off: a neutral one for "No project" and the agent-started toggle. */
   const toggleChip = (testID: string, label: string, on: boolean, onPress: () => void, tip: string) => (
@@ -116,8 +106,24 @@ export function ProjectStrip(props: { theme: PluginTheme; visible: boolean }) {
   );
 }
 
-/** Rename, recolour or delete a project; with no project, start one. */
-function ProjectEditDialog(props: { theme: PluginTheme; project: BoardProject | null; onClose(): void }) {
+/** Cmd/Ctrl+J: short or detailed cards, while the board is on screen. */
+export function useCardViewKey(visible: boolean): void {
+  const mac = isShortcutMac();
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof window === "undefined" || !visible) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.repeat) return;
+      if (event.code !== "KeyJ" || event.shiftKey || event.altKey || !(mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return;
+      event.preventDefault();
+      toggleCardView();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [visible, mac]);
+}
+
+/** Rename, recolour or delete a tag; with none, start one. */
+export function ProjectEditDialog(props: { theme: PluginTheme; project: BoardProject | null; onClose(): void }) {
   const colors = props.theme.colors;
   const projects = useBoardProjects();
   const used = new Set(projects.filter((entry) => entry.id !== props.project?.id).map((entry) => entry.color.toLowerCase()));
@@ -138,10 +144,10 @@ function ProjectEditDialog(props: { theme: PluginTheme; project: BoardProject | 
   const save = () => run(() => saveProject({ ...(props.project ? { id: props.project.id } : {}), name: name.trim(), color }));
   const canSave = !busy && name.trim().length > 0;
   return (
-    <Modal title={props.project ? "Edit project" : "New project"} open onOpenChange={(open) => { if (!open && !busy) props.onClose(); }}>
+    <Modal title={props.project ? "Edit tag" : "New tag"} open onOpenChange={(open) => { if (!open && !busy) props.onClose(); }}>
       <Modal.Content scrollable>
         <View style={{ gap: 14 }} testID="project-edit-dialog">
-          <TextInput testID="project-edit-name" accessibilityLabel="Project name" placeholder="Project name" value={name} autoFocus
+          <TextInput testID="project-edit-name" accessibilityLabel="Tag name" placeholder="Tag name" value={name} autoFocus
             onChangeText={(value) => { setName(value); setError(null); }} onSubmitEditing={() => { if (canSave) void save(); }} returnKeyType="done"
             style={{ minHeight: 38, paddingHorizontal: 12, borderWidth: 1, borderRadius: 8, borderColor: colors.border, color: colors.foreground, backgroundColor: colors.surface0, fontSize: F.base }} />
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -153,10 +159,10 @@ function ProjectEditDialog(props: { theme: PluginTheme; project: BoardProject | 
           {error ? <Text accessibilityRole="alert" style={{ fontSize: F.sm, color: colors.statusDanger }}>{error}</Text> : null}
           <View style={{ flexDirection: "row", gap: 8 }}>
             {props.project ? (
-              <Pressable testID="project-edit-delete" accessibilityRole="button" accessibilityLabel={confirmDelete ? "Confirm delete" : "Delete project"} disabled={busy}
+              <Pressable testID="project-edit-delete" accessibilityRole="button" accessibilityLabel={confirmDelete ? "Confirm delete" : "Delete tag"} disabled={busy}
                 onPress={() => (confirmDelete ? void run(() => removeProject(props.project!.id)) : setConfirmDelete(true))}
                 style={{ height: 34, paddingHorizontal: 12, justifyContent: "center", borderRadius: 10, backgroundColor: confirmDelete ? colors.statusDanger : colors.surface2 }}>
-                <Text style={{ fontSize: F.base, color: confirmDelete ? "#ffffff" : colors.statusDanger }}>{confirmDelete ? "Delete, its cards keep no project" : "Delete"}</Text>
+                <Text style={{ fontSize: F.base, color: confirmDelete ? "#ffffff" : colors.statusDanger }}>{confirmDelete ? "Delete, its cards keep no tag" : "Delete"}</Text>
               </Pressable>
             ) : null}
             <View style={{ flex: 1 }} />
@@ -164,7 +170,7 @@ function ProjectEditDialog(props: { theme: PluginTheme; project: BoardProject | 
               style={{ height: 34, paddingHorizontal: 14, justifyContent: "center", borderRadius: 10, backgroundColor: colors.surface2 }}>
               <Text style={{ fontSize: F.base, color: colors.foreground }}>Cancel</Text>
             </Pressable>
-            <Pressable testID="project-edit-save" accessibilityRole="button" accessibilityLabel="Save project" disabled={!canSave} onPress={() => void save()}
+            <Pressable testID="project-edit-save" accessibilityRole="button" accessibilityLabel="Save tag" disabled={!canSave} onPress={() => void save()}
               style={{ height: 34, paddingHorizontal: 14, justifyContent: "center", borderRadius: 10, backgroundColor: colors.accent, opacity: canSave ? 1 : 0.5 }}>
               <Text style={{ fontSize: F.base, color: colors.accentForeground }}>{props.project ? "Save" : "Add"}</Text>
             </Pressable>

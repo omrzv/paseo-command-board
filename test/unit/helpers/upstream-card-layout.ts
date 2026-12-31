@@ -2,6 +2,7 @@ import { setLeanCardsForTests } from "../../../client/tasks/cards/lean-cards";
 import { setOpenWaitingOnLoadForTests } from "../../../client/tasks/board/auto-open-flag";
 import { resetBoardFilterForTest } from "../../../client/tasks/board-filter";
 import { setDetailsHeaderScrollsForTests, setDetailsNeedCardForTests, setSummaryWordsForTests } from "../../../client/tasks/board/details-need-card";
+import { setNewLookForTests } from "../../../client/tasks/look";
 import { setArchivedFoldsOnOpenForTests } from "../../../client/tasks/board/archived-fold";
 
 // This fork draws lean cards (the project letter leads, the timer joins the model pill's line). The upstream card
@@ -19,3 +20,6 @@ setArchivedFoldsOnOpenForTests(false);
   setDetailsNeedCardForTests(false);
   setDetailsHeaderScrollsForTests(false);
   setSummaryWordsForTests(false);
+
+// Nor the fork's own look (lane order, one toolbar row, filled cards): its own tests turn it on.
+setNewLookForTests(false);

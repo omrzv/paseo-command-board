@@ -3,6 +3,12 @@ import { useAgentReply } from "../actions/agent-reply";
 import { hideFromReview } from "../actions/review-hidden";
 import { ReviewCell, ReviewFoldRow } from "./review-inbox";
 import { CatchUpButton } from "./catch-up";
+import { newLook } from "../look";
+import { withAlpha } from "../../components/theme-tokens";
+import { setBoardView, useBoardView } from "../board-view";
+import { toggleCardView, useCardView } from "../card-view";
+import { PhoneTabs } from "./phone-tabs";
+import { TagsView } from "./tags-view";
 import { SHEET_DETAIL_CARD_INSET, SHEET_EDGE, sheetIconRowInset } from "../../ui/tokens/sheet";
 import { PreferenceSyncSlot } from "../../state/preference-sync-slot";
 import { selectionWithoutComposer } from "../../components/selection-actions";
@@ -46,7 +52,7 @@ import { useUpdateIndicator } from "./update-indicator";
 import { tasksSettingsOpener } from "./enabled";
 import { SETTINGS_STRINGS } from "../../i18n/settings-page-strings";
 import { useTasksLanguage } from "../i18n";
-import { FilterSheetBody } from "./filter-sheet";
+import { FilterSheetBody, ToggleRow } from "./filter-sheet";
 import { SearchCoverageItems } from "./search-coverage";
 import { SearchQueryChip } from "./filter-bar";
 import { PhoneSearch } from "./phone-search";
@@ -60,7 +66,7 @@ import { TodoColumn } from "./todo-column";
 import { KeysColumn } from "./keys-column";
 import { ArtifactsColumn } from "./artifacts-column";
 import { TeamColumn } from "./team-column";
-import { PhoneToday } from "./today-strip";
+import { PhoneDay, PhoneToday } from "./today-strip";
 import { useOverseerSelect } from "./overseer-button";
 import { useAndroidBack } from "../phone/android-back";
 import { KeyboardRoom } from "../phone/keyboard-room";
@@ -73,6 +79,7 @@ const nativeDriver = Platform.OS !== "web";
 const isNative = () => Platform.OS === "ios" || Platform.OS === "android";
 const ModalContent = Modal.Content as React.ComponentType<React.ComponentProps<typeof Modal.Content> & { footer?: React.ReactNode }>;
 const Separator = () => <View style={{ height: 12 }} />;
+const LookSeparator = () => <View style={{ height: 7 }} />;
 /** A lane list's end space without the scroll shortcuts. */
 const LANE_END_SPACE = 46;
 const SCROLL_ACTION = { size: 48, bottom: 24 } as const;
@@ -91,7 +98,7 @@ const SHEET_FILTER_BODY = { ...SHEET_BODY, flex: 1, minHeight: 0 } as const;
 type Sheet = { kind: "filters"; focus?: "sort" } | { kind: "details"; selection: SidebarSelection; scrollBack: DetailScrollOffsets[]; initialScroll?: DetailScrollOffsets } | null;
 type DetailNavigation = Exclude<SelectionAction, { type: "jump" }> | { type: "jump"; id: string; offsets: DetailScrollOffsets };
 
-type PhoneView = "board" | "slack" | "todos" | "team" | "files" | "keys";
+type PhoneView = "board" | "day" | "slack" | "todos" | "team" | "files" | "keys";
 const VIEWS: { id: PhoneView; label: string; icon: string }[] = [
   { id: "board", label: "Agents", icon: "SquareKanban" },
   { id: "slack", label: "Slack", icon: "Slack" },
@@ -123,6 +130,18 @@ function ViewSwitch(props: { view: PhoneView; onChange(view: PhoneView): void; t
   );
 }
 
+/** A row of the phone's sheet that opens a page. */
+function SheetLink(props: { icon: string; label: string; theme: PluginTheme; onPress(): void; testID: string }) {
+  const colors = props.theme.colors;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={props.label} onPress={props.onPress} testID={props.testID} style={{ minHeight: 48, flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <Icon name={props.icon} size={18} color={colors.foregroundMuted} />
+      <Text style={{ flex: 1, fontSize: F.base, color: colors.foreground }}>{props.label}</Text>
+      <Icon name="ChevronRight" size={16} color={colors.foregroundMuted} />
+    </Pressable>
+  );
+}
+
 /** The phone board (prototype 04): one lane at a time behind a tab bar, swiped or tapped. */
 export function PhoneBoard(props: {
   screen: PluginScreenProps;
@@ -145,6 +164,11 @@ export function PhoneBoard(props: {
   const lane = defaultLane(lanes.needs_input.cards.length, chosen);
   const laneIndex = laneOrder.indexOf(lane);
   const [view, setView] = useState<PhoneView>("board");
+  const look = newLook();
+  const boardView = useBoardView();
+  const cardView = useCardView();
+  const windowWidth = useWindowDimensions().width;
+  const byTag = look && boardView === "tags";
   const [searchOpen, setSearchOpen] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
   // Counted only while the sheet shows them: a filter pressed on the board does not count every card again.
@@ -168,7 +192,8 @@ export function PhoneBoard(props: {
       return { ...current, [id]: { ...box, [part]: { x: layout.x, width: layout.width } } };
     });
   }, []);
-  const overflowing = tabsOverflow(boxes, barWidth, laneOrder.length);
+  // This fork's look: pills as wide as their words, scrolling sideways when they do not fit.
+  const overflowing = look || tabsOverflow(boxes, barWidth, laneOrder.length);
   const tabsRef = useRef<NativeScrollView | null>(null);
   const [initialTabsOffset] = useState(() => isNative() ? rememberedPhoneTabsOffset(hostId) : undefined);
   const initialTab = useRef(lane);
@@ -376,7 +401,7 @@ export function PhoneBoard(props: {
     const node = gridRef.current as unknown as HTMLElement | null;
     // Vertical scrolling stays the browser's; horizontal travel is the lane swipe.
     if (node?.style) node.style.touchAction = "pan-y";
-  }, []);
+  }, [view, byTag]);
   const breathing = useBreathing(!tasks.ready && board.visible);
   // One lane on screen: its cards close the gap a card leaves, and the card fades where it was.
   const motion = useLaneMotion(lanes, { enabled: board.visible && tasks.ready && !reduced, scope: board.scope, flights: false });
@@ -426,16 +451,18 @@ export function PhoneBoard(props: {
   return (
     <KeyboardRoom style={{ flex: 1 }}>
     <View ref={rootRef} collapsable={false} style={{ flex: 1, backgroundColor: colors.surface0 }}>
-      <ViewSwitch view={view} onChange={setView} theme={theme} />
-      <PhoneToday theme={theme} visible={board.visible} />
+      {look ? null : <ViewSwitch view={view} onChange={setView} theme={theme} />}
+      {look ? null : <PhoneToday theme={theme} visible={board.visible} />}
+      {view === "day" ? <PhoneDay theme={theme} visible={board.visible} /> : null}
       {view === "slack" ? <View style={{ flex: 1, minHeight: 0, backgroundColor: palette.panel }}><SlackColumn theme={theme} width={0} visible={board.visible} fill /></View> : null}
       {view === "todos" ? <View style={{ flex: 1, minHeight: 0, backgroundColor: palette.panel }}><TodoColumn theme={theme} width={0} visible={board.visible} fill paseo={board.paseo} onOpenAgent={board.callbacks.onOpen} onOpenWorkspace={board.openWorkspace} /></View> : null}
       {view === "team" ? <View style={{ flex: 1, minHeight: 0, backgroundColor: palette.panel }}><TeamColumn theme={theme} visible={board.visible} fill /></View> : null}
       {view === "keys" ? <View style={{ flex: 1, minHeight: 0, backgroundColor: palette.panel }}><KeysColumn theme={theme} width={0} visible={board.visible} fill /></View> : null}
       {view === "files" ? <View style={{ flex: 1, minHeight: 0, backgroundColor: palette.panel }}><ArtifactsColumn theme={theme} width={0} visible={board.visible} fill /></View> : null}
       {view !== "board" ? null : <>
-      <View style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 6, paddingRight: 6 }}>
-        <RoundButton
+      <View style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: look ? 14 : 6, paddingRight: 6 }}>
+        {look ? <Text accessibilityRole="header" style={{ fontSize: 20, fontWeight: "700", color: colors.foreground }}>Board</Text> : null}
+        {look ? null : <RoundButton
           icon="Search"
           iconSize={22}
           borderless
@@ -443,8 +470,8 @@ export function PhoneBoard(props: {
           active={searchOpen || board.params.query !== ""}
           theme={theme}
           onPress={() => setSearchOpen((open) => !open)}
-        />
-        <Text pointerEvents="none" numberOfLines={1} style={{ flexShrink: 1, marginLeft: -10, fontSize: F.lg, fontWeight: "600", color: colors.foreground, fontVariant: ["tabular-nums"] }}>
+        />}
+        <Text pointerEvents="none" numberOfLines={1} style={{ flexShrink: 1, ...(look ? { fontSize: F.base, color: colors.foregroundMuted } : { marginLeft: -10, fontSize: F.lg, fontWeight: "600" as const, color: colors.foreground }), fontVariant: ["tabular-nums"] }}>
           {strings.total(board.total)}
         </Text>
         {board.params.sort ? (
@@ -477,6 +504,10 @@ export function PhoneBoard(props: {
         ) : null}
         <View style={{ flex: 1 }} />
         <View style={{ flexDirection: "row" }}>
+          {look ? <>
+            <RoundButton icon="Search" iconSize={20} borderless label={strings.searchButton} active={searchOpen || board.params.query !== ""} theme={theme} onPress={() => setSearchOpen((open) => !open)} testID="phone-search" />
+            <RoundButton icon={byTag ? "Columns3" : "Tags"} iconSize={20} borderless style={{ marginLeft: -6 }} label={byTag ? "Board by lane" : "Board by tag"} theme={theme} onPress={() => setBoardView(byTag ? "lanes" : "tags")} testID="phone-board-view" />
+          </> : <>
           <RoundButton
             icon={filters.hideSubtasks ? "List" : "Network"}
             iconSize={22}
@@ -502,6 +533,7 @@ export function PhoneBoard(props: {
             onPress={() => board.setShowArchived(!board.showArchived)}
             testID="phone-archived"
           />
+          </>}
           <View testID="phone-more-container" style={{ width: 44, height: 44, marginLeft: -6 }}>
             <RoundButton icon="MoreVertical" iconSize={22} iconContent={<View style={{ alignItems: "center", gap: 3.5 }}>{[0, 1, 2].map((dot) => <View key={dot} testID="phone-more-dot" style={{ width: 3, height: 3, borderRadius: 1.5, backgroundColor: colors.foreground }} />)}</View>} borderless label={updateAvailable ? `${strings.more}, ${updateLabel}` : strings.more} theme={theme} badge={badge} onPress={() => setSheet({ kind: "filters" })} testID="phone-more" />
             {updateAvailable ? <View testID="phone-more-update-dot" pointerEvents="none" style={{ position: "absolute", bottom: 10, right: 11, width: 4, height: 4, borderRadius: 2, backgroundColor: UPDATE_INDICATOR_COLOR }} /> : null}
@@ -521,9 +553,10 @@ export function PhoneBoard(props: {
         <SearchQueryChip board={board} theme={theme} scrollable={false} />
         <SearchCoverageItems theme={theme} phone />
       </ScrollView> : null}
+      {byTag ? <TagsView board={board} theme={theme} compact width={windowWidth} callbacks={callbacks} /> : <>
       <View
         onLayout={(event: LayoutChangeEvent) => setBarWidth(event.nativeEvent.layout.width)}
-        style={{ borderBottomWidth: HAIRLINE, borderBottomColor: colors.border, zIndex: 5, backgroundColor: palette.panel }}
+        style={look ? { zIndex: 5 } : { borderBottomWidth: HAIRLINE, borderBottomColor: colors.border, zIndex: 5, backgroundColor: palette.panel }}
       >
         <ScrollView
           ref={tabsRef}
@@ -542,7 +575,7 @@ export function PhoneBoard(props: {
             // The status counts as the lane switch, one line each: a segmented
             // control on the panel's track, the shown lane's cell raised as a card.
             return (
-              <HoverControl base={on ? cardLook.background : palette.panel} foreground={colors.foreground} rest={on ? cardLook.background : "transparent"}
+              <HoverControl base={on ? (look ? colors.foreground : cardLook.background) : look ? colors.surface0 : palette.panel} foreground={colors.foreground} rest={on ? (look ? colors.foreground : cardLook.background) : "transparent"}
                 key={id}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: on }}
@@ -563,15 +596,16 @@ export function PhoneBoard(props: {
                   boxShadow: on ? cardLook.shadow : undefined,
                   alignItems: "center",
                   justifyContent: "center",
+                  ...(look ? { flexGrow: 0, flexBasis: "auto", paddingHorizontal: 11, borderWidth: 0, boxShadow: undefined, backgroundColor: on ? colors.foreground : "transparent" } : null),
                 } as object}
               >
                 <View
                   onLayout={(event: LayoutChangeEvent) => measureTab(id, "row", event.nativeEvent.layout)}
                   style={{ flexDirection: "row", alignItems: "center", gap: 5 }}
                 >
-                  <StatusIcon kind={LANE_STATUS[id]} size={13} theme={theme} animated={board.visible} />
+                  {look ? null : <StatusIcon kind={LANE_STATUS[id]} size={13} theme={theme} animated={board.visible} />}
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                    <Text numberOfLines={1} style={{ fontSize: F.base, fontWeight: on ? "600" : "500", color: on ? colors.foreground : colors.foregroundMuted }}>
+                    <Text numberOfLines={1} style={{ fontSize: F.base, fontWeight: on || look ? "600" : "500", color: on ? (look ? colors.surface0 : colors.foreground) : colors.foregroundMuted }}>
                       {strings.tabs[id]}
                     </Text>
                     {tasks.ready ? (
@@ -579,7 +613,7 @@ export function PhoneBoard(props: {
                         <RollingCount
                           value={count}
                           scope={board.scope}
-                          style={{ fontSize: F.base, fontWeight: warn || on ? "600" : "400", fontVariant: ["tabular-nums"], color: warn ? warning : on ? colors.foreground : colors.foregroundMuted }}
+                          style={{ fontSize: F.base, fontWeight: warn || on ? "600" : "400", fontVariant: ["tabular-nums"], color: look ? (on ? withAlpha(colors.surface0, 0.75) : colors.foregroundMuted) : warn ? warning : on ? colors.foreground : colors.foregroundMuted }}
                         />
                         {/* Out of the row's flow, so the labels do not move for it. */}
                         <View pointerEvents="none" style={{ position: "absolute", top: 1, right: -8 }}>
@@ -601,7 +635,7 @@ export function PhoneBoard(props: {
           <WindowSegments value={doneWindow} onChange={(value) => board.setParams((params) => ({ ...params, doneWindow: value }))} theme={theme} strings={strings} large />
         </View>
       ) : null}
-      <View ref={gridRef} collapsable={false} style={{ flex: 1, minHeight: 0, overflow: "hidden", backgroundColor: palette.panel }} {...gesture}>
+      <View ref={gridRef} collapsable={false} style={{ flex: 1, minHeight: 0, overflow: "hidden", backgroundColor: look ? colors.surface0 : palette.panel }} {...gesture}>
         <LaneMotionProvider value={motion}>
           {isNative() ? (
             <LanePager
@@ -655,12 +689,19 @@ export function PhoneBoard(props: {
         </LaneMotionProvider>
       </View>
       </>}
+      </>}
       <BoardNoticeBanner notice={board.notice} theme={theme} onDismiss={board.dismissNotice} testID="phone-board-notice" />
+      {look ? <PhoneTabs board={board} view={view} onChange={setView} theme={theme} /> : null}
       {/* The host draws a sheet in its own portal, outside the board's type scale: each sheet carries its own. */}
       <Modal title={strings.more} open={sheet?.kind === "filters"} onOpenChange={(open) => !open && setSheet(null)}>
         <Modal.Content contentContainerStyle={SHEET_FILTER_BODY} scrollable={false}>
           <TasksTypography theme={theme}>
-            {sheet?.kind === "filters" && options ? <FilterSheetBody board={board} theme={theme} options={options} updateAvailable={updateAvailable} phone hideSubtasksToggle showEmptyGroupsToggle focus={sheet.focus} onDone={() => setSheet(null)} /> : null}
+            {sheet?.kind === "filters" && options ? <FilterSheetBody board={board} theme={theme} options={options} updateAvailable={updateAvailable} phone hideSubtasksToggle={!look} showArchivedToggle={look} showEmptyGroupsToggle focus={sheet.focus} onDone={() => setSheet(null)}
+              lead={look ? <>
+                <ToggleRow icon="Rows3" label="Detailed cards" hint="Off: the name and a few words" on={cardView === "detailed"} theme={theme} onPress={toggleCardView} testID="phone-card-view" />
+                <SheetLink icon="Library" label="Files" theme={theme} onPress={() => { setSheet(null); setView("files"); }} testID="phone-open-files" />
+                <SheetLink icon="KeyRound" label="Keys" theme={theme} onPress={() => { setSheet(null); setView("keys"); }} testID="phone-open-keys" />
+              </> : undefined} /> : null}
           </TasksTypography>
         </Modal.Content>
       </Modal>
@@ -1166,7 +1207,7 @@ const PhoneLane = memo(function PhoneLane(props: {
       keyExtractor={(card) => card.id}
       extraData={extraData}
       renderItem={renderItem}
-      ItemSeparatorComponent={Separator}
+      ItemSeparatorComponent={newLook() ? LookSeparator : Separator}
       contentContainerStyle={{ paddingTop: 12, paddingHorizontal: 12, paddingBottom: endSpace }}
       initialNumToRender={6}
       maxToRenderPerBatch={6}

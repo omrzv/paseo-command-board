@@ -33,6 +33,11 @@ import { identityColor, ProjectIcon, projectViewKey } from "./project-icon";
 import { leanCards } from "./lean-cards";
 import { HoverBox } from "../../components/hover-box";
 import { AskCard } from "./ask-card";
+import { newLook } from "../look";
+import { lookColors } from "../look-colors";
+import { cardStrength } from "../look-card-model";
+import { LookBody, lookCardStyle, useCardShape, type LookShape } from "./look-card";
+import { useAskDismissed } from "../actions/ask-dismissals";
 import { SpinnerRing, StatusIcon, StoppedMark } from "./status-icon";
 import { UnreadIcon } from "./unread-icon";
 import { CardBoardMarks } from "./board-marks";
@@ -64,7 +69,7 @@ import { pillTint, readableOn, taskTokens, type TaskTokens } from "./tokens";
 import { mix, withAlpha } from "../../components/theme-tokens";
 import { projectInk } from "../project-colors";
 import { useTitleUpdateState, type TitleUpdateControl } from "../actions/title-update";
-import { AvailabilityCorner, shownIssue } from "./availability-tag";
+import { AvailabilityCorner, shownIssue, taskIssueText } from "./availability-tag";
 import { taskOperationIssue } from "../availability";
 import { CutCardSurface } from "./cut-card-surface";
 import { TicketHead, TicketTail, type TicketLook } from "./ticket-card-surface";
@@ -618,7 +623,11 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
   const ownProject = useAgentProject(card.id);
   const parentProject = useAgentProject(card.parent?.id);
   const boardProject = ownProject ?? parentProject;
-  const short = useCardView() === "short";
+  const cardShape = useCardShape();
+  const short = useCardView() === "short" || cardShape === "lines";
+  const askDismissed = useAskDismissed(card.id, card.ask?.at ?? 0);
+  // This fork's look: a short card is drawn by how much it needs the person (`look-card.tsx`).
+  const lookShape: LookShape | null = newLook() && short ? (cardShape === "lines" ? "row" : cardStrength(card, askDismissed)) : null;
   const shownTitle = useRevealedTitle(streamedTitle || (titleUpdate.state === "done" ? titleUpdate.title : card.title),
     Boolean(streamedTitle) || titleUpdate.state === "done", props.animated !== false);
   const updatingTitle = titleUpdate.state === "running" || titleUpdate.state === "done" && shownTitle !== titleUpdate.title;
@@ -1816,7 +1825,8 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
     rule: props.highlighted || props.current || failed ? borderColor : look.buttonBorder,
   };
   // A ticket's sections paint its surface; the card itself only lays the rows out.
-  const rootStyle = scheduled ? [cardStyle, { backgroundColor: "transparent", borderColor: "transparent", boxShadow: "none" } as ViewStyle] : cardStyle;
+  const lookPaint = lookShape ? lookColors(boardProject?.color, tokens.isDark) : null;
+  const rootStyle = lookShape && lookPaint ? [lookCardStyle({ shape: lookShape, colors: lookPaint, tokens, compact, hovered: lit, current: props.current === true, focused: props.focused, highlighted: props.highlighted, done: card.lane === "done" || card.lane === "archived" }), { zIndex: menuOpen || searchOpen ? 30 : hovered ? 2 : 1 }] : scheduled ? [cardStyle, { backgroundColor: "transparent", borderColor: "transparent", boxShadow: "none" } as ViewStyle] : cardStyle;
 
   return (
     <>
@@ -1840,6 +1850,24 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
         style={rootStyle}
         testID={`task-card-${card.id}`}
       >
+        {lookShape && lookPaint ? (
+          <>
+            <LookBody card={card} shape={lookShape} colors={lookPaint} tokens={tokens} theme={theme} compact={compact} language={language}
+              name={mark(boardName ?? shownTitle)} tag={boardProject?.name ?? null} dismissed={askDismissed} todo={fields.plan ? props.todo : null} hovered={hovered} animated={props.animated}
+              now={props.now} clock={props.clock} buttons={props.permissionButtons} permissionDisabled={!!taskOperationIssue(card, "permission")}
+              onPermission={props.onPermission ? (button) => props.onPermission?.(card, button) : undefined}
+              onCheck={canRead ? read.onPress : undefined} checkLabel={strings.markRead} checkPending={readPending || read.disabled}
+              onPlan={permission?.body ? () => setPlanOpen(permission.requestId) : undefined} issue={issue ? taskIssueText(issue, language) : null}
+              onParent={card.parent ? () => props.onReveal(card.parent!.id) : undefined}
+              timeHint={hintProps(hint("timer", () => timerHint(card, props.clock?.now() ?? props.now ?? Date.now(), language)))} />
+            {titleUpdate.state === "error" ? <Text accessibilityRole="alert" numberOfLines={3} testID="task-title-update-error" style={text(F.sm, HOST_LINE.sm, lookShape === "solid" ? "#ffffff" : tokens.danger)}>{strings.autoTitleFailed(titleUpdate.error)}</Text> : null}
+            <View pointerEvents="box-none" style={{ position: "absolute", right: 4, top: 3 }}>
+              <TitleUndo agentId={card.id} control={props.titleUpdates} tokens={tokens} language={language} touch={compact || TOUCH} fadeColor={background} />
+            </View>
+            {hiddenHitsRow}
+          </>
+        ) : null}
+        {lookShape ? null : <>
         {projectColor && !card.subagent ? <View pointerEvents="none" testID="task-card-project-stripe" style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: tokens.isDark ? 4 : 5, backgroundColor: boardProject?.color ?? projectColor, borderTopLeftRadius: CARD_RADIUS, borderBottomLeftRadius: CARD_RADIUS }} /> : null}
         {scheduled ? (
           <>
@@ -1867,6 +1895,7 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
             {tailRows}
           </>
         )}
+        </>}
         {WEB ? <CardHints root={rootRef} texts={hintTexts} theme={theme} color={tokens.foreground} /> : null}
       </Pressable>
       {planOpen !== null && planOpen === permission?.requestId && permission.body ? (

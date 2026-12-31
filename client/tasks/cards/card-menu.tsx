@@ -27,7 +27,7 @@ export const CARD_MENU_WIDTH = 280;
 export interface CardMenuActions {
   open?(): void;
   rename?(): void;
-  /** This fork: "Project…", which moves the agent to a board project. */
+  /** This fork: "Tag…", which moves the agent to a board project. */
   project?(): void;
   autoTitle?(): void;
   autoTitlePending?: boolean;
@@ -95,7 +95,7 @@ export function cardMenuSections(card: TaskCard, strings: ReturnType<typeof card
       items: [
         ...(actions.open ? [{ key: "open", label: strings.openTab, icon: "ArrowUpRight", shortcut: "Enter", onSelect: actions.open }] : []),
         ...(!card.subagent && actions.rename ? [{ key: "rename", label: strings.renameTitle, icon: "Pencil", shortcut: "R", keepOpen: true, onSelect: actions.rename }] : []),
-        ...(!card.subagent && actions.project ? [{ key: "project", label: "Project…", icon: "Folder", shortcut: "M", keepOpen: true, onSelect: actions.project }] : []),
+        ...(!card.subagent && actions.project ? [{ key: "project", label: "Tag…", icon: "Tag", shortcut: "M", keepOpen: true, onSelect: actions.project }] : []),
         ...(!card.subagent && actions.autoTitle ? [{ key: "auto-title", label: actions.autoTitlePending ? strings.autoTitlePending : strings.autoTitle, icon: "Sparkles", shortcut: "T", leading: actions.autoTitleLeading, disabled: actions.autoTitlePending, onSelect: actions.autoTitle }] : []),
         ...(actions.openParent ? [{ key: "open-parent", label: strings.openParent, icon: "CornerLeftUp", shortcut: "O", onSelect: actions.openParent }] : []),
         ...(actions.revealParent ? [{ key: "reveal-parent", label: strings.revealParentCard, icon: "LocateFixed", shortcut: "B", onSelect: actions.revealParent }] : []),
