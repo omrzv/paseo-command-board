@@ -2,22 +2,9 @@ import { settledAt, turnRunning, type TaskCard } from "./model";
 import { shortState } from "./short-state";
 
 /**
- * This fork's look: how strongly a card is drawn, and its few words. Kept
- * apart from the drawing (no React Native here), so node tests can use it.
+ * This fork: the few words of a cell in the table by tag. Kept apart from the
+ * drawing (no React Native here), so node tests can use it.
  */
-
-/** `solid`: it waits for an answer. `wash`: finished, for the person to look at. `line`: nothing needed. */
-export type CardStrength = "solid" | "wash" | "line";
-
-/** The ask has one question with options, so a press on the card answers it. */
-export function answerableDecision(card: Pick<TaskCard, "lane" | "ask">, dismissed: boolean): boolean {
-  return card.lane === "review" && !dismissed && card.ask?.kind === "decision";
-}
-
-export function cardStrength(card: Pick<TaskCard, "lane" | "ask">, dismissed = false): CardStrength {
-  if (card.lane === "needs_input" || answerableDecision(card, dismissed)) return "solid";
-  return card.lane === "review" ? "wash" : "line";
-}
 
 const capital = (text: string) => (text ? text[0]!.toUpperCase() + text.slice(1) : text);
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();

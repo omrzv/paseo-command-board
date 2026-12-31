@@ -35,8 +35,8 @@ import { HoverBox } from "../../components/hover-box";
 import { AskCard } from "./ask-card";
 import { newLook } from "../look";
 import { lookColors } from "../look-colors";
-import { cardStrength } from "../look-card-model";
-import { LookBody, lookCardStyle, useCardShape, type LookShape } from "./look-card";
+import { TagPill } from "../board/tag-pill";
+import { LookBody, lookCardStyle, useCardShape } from "./look-card";
 import { useAskDismissed } from "../actions/ask-dismissals";
 import { SpinnerRing, StatusIcon, StoppedMark } from "./status-icon";
 import { UnreadIcon } from "./unread-icon";
@@ -624,10 +624,11 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
   const parentProject = useAgentProject(card.parent?.id);
   const boardProject = ownProject ?? parentProject;
   const cardShape = useCardShape();
-  const short = useCardView() === "short" || cardShape === "cells";
   const askDismissed = useAskDismissed(card.id, card.ask?.at ?? 0);
-  // This fork's look: a short card is drawn by how much it needs the person (`look-card.tsx`).
-  const lookShape: LookShape | null = newLook() && short ? (cardShape === "cells" ? "cell" : cardStrength(card, askDismissed)) : null;
+  // The table by tag draws its own small cells (`look-card.tsx`); a lane's card keeps every row it always had.
+  const cell = newLook() && cardShape === "cells";
+  const short = useCardView() === "short" || cell;
+  const dressed = newLook();
   const shownTitle = useRevealedTitle(streamedTitle || (titleUpdate.state === "done" ? titleUpdate.title : card.title),
     Boolean(streamedTitle) || titleUpdate.state === "done", props.animated !== false);
   const updatingTitle = titleUpdate.state === "running" || titleUpdate.state === "done" && shownTitle !== titleUpdate.title;
@@ -828,7 +829,7 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
   const raised = menuAt !== null || cardLift.shadow;
   const lined = menuAt !== null || cardLift.line;
   const hued = props.highlighted || props.current || failed;
-  const borderColor = props.highlighted ? tokens.accent : props.current ? look.currentBorder : failed ? look.failedBorder : lined ? tokens.borderStrong : look.border;
+  const borderColor = props.highlighted ? tokens.accent : props.current ? look.currentBorder : failed ? look.failedBorder : dressed && boardProject ? withAlpha(boardProject.color, lined ? 0.85 : tokens.isDark ? 0.45 : 0.55) : lined ? tokens.borderStrong : look.border;
   // A hued line keeps its colour; on a dark theme, where the shadow does not read, it gains a line inside.
   const shadows = [...(lined && hued && tokens.isDark ? [`inset 0 0 0 1px ${borderColor}`] : []), raised ? look.shadowHover : look.shadow];
   // Focus is neutral and outside the card; selection owns the accent fill and hairline.
@@ -1075,11 +1076,20 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
             style={[text(m.titleSize, m.titleLine, tokens.foreground, "600"), WEB ? ({ overflowWrap: "anywhere" } as TextStyle) : null]}>
             {mark(boardName ?? shownTitle)}
           </Text>
-          <Text numberOfLines={1} ellipsizeMode="tail" testID={short ? "task-card-state" : "task-card-subtitle"}
+          {dressed ? (
+            <View style={{ marginTop: 2, flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
+              {boardProject ? <TagPill testID="task-card-project-name" label={boardProject.name} color={lookColors(boardProject.color, tokens.isDark).solid} /> : null}
+              {/* A card to review says its whole state; elsewhere it stays on one line. */}
+              <Text numberOfLines={short && card.lane === "review" ? undefined : 1} ellipsizeMode="tail" testID={short ? "task-card-state" : "task-card-subtitle"}
+                style={[text(m.metaSize, m.metaLine, tokens.foregroundMuted, "400"), { flex: 1, minWidth: 0, marginTop: boardProject ? 1.5 : 0 }, WEB ? ({ overflowWrap: "anywhere" } as TextStyle) : null]}>
+                {short ? shortState(card) : mark(shownTitle)}
+              </Text>
+            </View>
+          ) : <Text numberOfLines={1} ellipsizeMode="tail" testID={short ? "task-card-state" : "task-card-subtitle"}
             style={[text(m.metaSize, m.metaLine, tokens.foregroundMuted, "400"), WEB ? ({ overflowWrap: "anywhere" } as TextStyle) : null]}>
             {boardProject ? <Text testID="task-card-project-name" style={{ color: projectInk(boardProject.color, tokens.isDark), fontWeight: "600" }}>{boardProject.name}{" \u00b7 "}</Text> : null}
             {short ? shortState(card) : mark(shownTitle)}
-          </Text>
+          </Text>}
         </View>
       ) : (
       <>
@@ -1825,8 +1835,8 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
     rule: props.highlighted || props.current || failed ? borderColor : look.buttonBorder,
   };
   // A ticket's sections paint its surface; the card itself only lays the rows out.
-  const lookPaint = lookShape ? lookColors(boardProject?.color, tokens.isDark) : null;
-  const rootStyle = lookShape && lookPaint ? [lookCardStyle({ shape: lookShape, colors: lookPaint, tokens, compact, hovered: lit, current: props.current === true, focused: props.focused, highlighted: props.highlighted, done: card.lane === "done" || card.lane === "archived" }), { zIndex: menuOpen || searchOpen ? 30 : hovered ? 2 : 1 }] : scheduled ? [cardStyle, { backgroundColor: "transparent", borderColor: "transparent", boxShadow: "none" } as ViewStyle] : cardStyle;
+  const lookPaint = cell ? lookColors(boardProject?.color, tokens.isDark) : null;
+  const rootStyle = lookPaint ? [lookCardStyle({ colors: lookPaint, tokens, compact, hovered: lit, current: props.current === true, focused: props.focused, highlighted: props.highlighted }), { zIndex: menuOpen || searchOpen ? 30 : hovered ? 2 : 1 }] : scheduled ? [cardStyle, { backgroundColor: "transparent", borderColor: "transparent", boxShadow: "none" } as ViewStyle] : cardStyle;
 
   return (
     <>
@@ -1850,24 +1860,24 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
         style={rootStyle}
         testID={`task-card-${card.id}`}
       >
-        {lookShape && lookPaint ? (
+        {lookPaint ? (
           <>
-            <LookBody card={card} shape={lookShape} colors={lookPaint} tokens={tokens} theme={theme} compact={compact} language={language}
-              name={mark(boardName ?? shownTitle)} tag={boardProject?.name ?? null} dismissed={askDismissed} todo={fields.plan ? props.todo : null} hovered={hovered} animated={props.animated}
+            <LookBody card={card} colors={lookPaint} tokens={tokens} theme={theme} compact={compact} language={language}
+              name={mark(boardName ?? shownTitle)} dismissed={askDismissed} todo={fields.plan ? props.todo : null} hovered={hovered} animated={props.animated}
               now={props.now} clock={props.clock} buttons={props.permissionButtons} permissionDisabled={!!taskOperationIssue(card, "permission")}
               onPermission={props.onPermission ? (button) => props.onPermission?.(card, button) : undefined}
               onCheck={canRead ? read.onPress : undefined} checkLabel={strings.markRead} checkPending={readPending || read.disabled}
               onPlan={permission?.body ? () => setPlanOpen(permission.requestId) : undefined} issue={issue ? taskIssueText(issue, language) : null}
               onParent={card.parent ? () => props.onReveal(card.parent!.id) : undefined}
               timeHint={hintProps(hint("timer", () => timerHint(card, props.clock?.now() ?? props.now ?? Date.now(), language)))} />
-            {titleUpdate.state === "error" ? <Text accessibilityRole="alert" numberOfLines={3} testID="task-title-update-error" style={text(F.sm, HOST_LINE.sm, lookShape === "solid" ? "#ffffff" : tokens.danger)}>{strings.autoTitleFailed(titleUpdate.error)}</Text> : null}
+            {titleUpdate.state === "error" ? <Text accessibilityRole="alert" numberOfLines={3} testID="task-title-update-error" style={text(F.sm, HOST_LINE.sm, tokens.danger)}>{strings.autoTitleFailed(titleUpdate.error)}</Text> : null}
             <View pointerEvents="box-none" style={{ position: "absolute", right: 4, top: 3 }}>
               <TitleUndo agentId={card.id} control={props.titleUpdates} tokens={tokens} language={language} touch={compact || TOUCH} fadeColor={background} />
             </View>
             {hiddenHitsRow}
           </>
         ) : null}
-        {lookShape ? null : <>
+        {lookPaint ? null : <>
         {projectColor && !card.subagent ? <View pointerEvents="none" testID="task-card-project-stripe" style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: tokens.isDark ? 4 : 5, backgroundColor: boardProject?.color ?? projectColor, borderTopLeftRadius: CARD_RADIUS, borderBottomLeftRadius: CARD_RADIUS }} /> : null}
         {scheduled ? (
           <>

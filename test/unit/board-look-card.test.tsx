@@ -7,7 +7,7 @@ vi.mock("react-native", () => import("./helpers/rn-mock"));
 vi.mock("@getpaseo/plugin/client/ui", async () => ({ ...await import("./helpers/rn-mock"), Icon: (props: object) => React.createElement("Icon", props) }));
 
 import type { PermissionButton } from "../../client/tasks/actions";
-import { LookBody, type LookShape } from "../../client/tasks/cards/look-card";
+import { LookBody } from "../../client/tasks/cards/look-card";
 import { taskTokens } from "../../client/tasks/cards/tokens";
 import { lookColors } from "../../client/tasks/look-colors";
 import type { TaskCard } from "../../client/tasks/model";
@@ -23,19 +23,19 @@ const buttons = [
 let renderer: ReturnType<typeof TestRenderer.create> | undefined;
 afterEach(() => { act(() => renderer?.unmount()); renderer = undefined; });
 
-function draw(shape: LookShape, card: Record<string, unknown>, over: Record<string, unknown> = {}) {
+function draw(card: Record<string, unknown>, over: Record<string, unknown> = {}) {
   const full = { id: "a", title: "Parser fuzzing", status: "idle", children: [], location: {}, timing: { updatedAt: "2026-12-31T11:00:00Z" }, ...card } as unknown as TaskCard;
-  const props = { card: full, shape, colors: lookColors("#8ed14f", false), tokens: taskTokens(theme), theme, compact: false, name: full.title, tag: "Lab", buttons: [], now, language: "en", checkLabel: "Mark as read", ...over };
+  const props = { card: full, colors: lookColors("#8ed14f", false), tokens: taskTokens(theme), theme, compact: false, name: full.title, buttons: [], now, language: "en", checkLabel: "Mark as read", ...over };
   act(() => { renderer = TestRenderer.create(React.createElement(LookBody, props as unknown as React.ComponentProps<typeof LookBody>)); });
   const find = (id: string) => renderer!.root.findAll((node) => typeof node.type === "string" && node.props.testID === id);
   const press = (id: string) => act(() => { renderer!.root.findAll((node) => node.props.testID === id && typeof node.props.onPress === "function")[0]!.props.onPress(); });
   return { find, press };
 }
 
-describe("a short card in the board's look", () => {
+describe("a cell in the table by tag", () => {
   it("answers a request on the card", () => {
     const onPermission = vi.fn();
-    const { find, press } = draw("solid", { lane: "needs_input", permission: { kind: "tool", title: "Bash", summary: "make fuzz", remaining: 0 } }, { buttons, onPermission });
+    const { find, press } = draw({ lane: "needs_input", permission: { kind: "tool", title: "Bash", summary: "make fuzz", remaining: 0 } }, { buttons, onPermission });
     expect(find("task-card-answers")).toHaveLength(1);
     press("task-card-answer-allow");
     press("task-card-answer-deny");
@@ -44,31 +44,31 @@ describe("a short card in the board's look", () => {
 
   it("offers a waiting plan to read", () => {
     const onPlan = vi.fn();
-    draw("solid", { lane: "needs_input", permission: { kind: "plan", title: "Plan", summary: "New board", remaining: 0 } }, { buttons, onPlan }).press("task-card-view-plan");
+    draw({ lane: "needs_input", permission: { kind: "plan", title: "Plan", summary: "New board", remaining: 0 } }, { buttons, onPlan }).press("task-card-view-plan");
     expect(onPlan).toHaveBeenCalledOnce();
   });
 
   it("marks a finished card read with its check, and gives a running one none", () => {
     const onCheck = vi.fn();
-    draw("wash", { lane: "review" }, { onCheck }).press("task-card-read");
+    draw({ lane: "review" }, { onCheck }).press("task-card-read");
     expect(onCheck).toHaveBeenCalledOnce();
     act(() => renderer?.unmount());
-    const running = draw("line", { lane: "running", status: "running" }, { animated: false });
+    const running = draw({ lane: "running", status: "running" }, { animated: false });
     expect(running.find("task-card-read")).toHaveLength(0);
     expect(running.find("task-card-answers")).toHaveLength(0);
   });
 
   it("shows a review card's whole sentence and what it asks, never cut", () => {
     const summary = "Thirty two findings sorted, twenty eight are ready to send; INDEX.md lists them all in order.";
-    const { find } = draw("wash", { lane: "review", ask: { kind: "action", ask: "Read the list and pick the ones to send", decisions: [] }, insight: { agentTitle: "", generatedAt: 0, summary: `${summary} More detail.` } }, { onCheck: vi.fn() });
+    const { find } = draw({ lane: "review", ask: { kind: "action", ask: "Read the list and pick the ones to send", decisions: [] }, insight: { agentTitle: "", generatedAt: 0, summary: `${summary} More detail.` } }, { onCheck: vi.fn() });
     const sentence = find("task-card-sentence")[0]!;
     expect(sentence.props.children).toBe(summary);
     expect(sentence.props.numberOfLines).toBeUndefined();
     expect(find("task-card-ask")[0]!.props.numberOfLines).toBeUndefined();
   });
 
-  it("keeps the answers on the card in the table, without the tag the row already names", () => {
-    const { find } = draw("cell", { lane: "needs_input", permission: { kind: "tool", title: "Bash", summary: "make fuzz", remaining: 0 } }, { buttons });
+  it("does not repeat the tag its row already names", () => {
+    const { find } = draw({ lane: "needs_input", permission: { kind: "tool", title: "Bash", summary: "make fuzz", remaining: 0 } }, { buttons });
     expect(find("task-card-answer-allow").length).toBeGreaterThan(0);
     expect(find("task-card-project-name")).toHaveLength(0);
   });

@@ -1,7 +1,8 @@
 /**
  * This fork's own look of the board (2026-12-31): small text, one toolbar row,
- * a one-line day, cards filled with their tag's colour, the Assistant in the
- * bottom right corner. On by default. The upstream tests describe the earlier
+ * a one-line day, colour by tag, the table by tag, the Assistant in the bottom
+ * right corner. What the lanes, cards, Slack, My tasks and Team say is the same
+ * with and without it. On by default. The upstream tests describe the earlier
  * drawing, so they switch it off (`test/unit/helpers/upstream-card-layout.ts`).
  */
 let on = true;

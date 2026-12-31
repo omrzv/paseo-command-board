@@ -79,7 +79,7 @@ const nativeDriver = Platform.OS !== "web";
 const isNative = () => Platform.OS === "ios" || Platform.OS === "android";
 const ModalContent = Modal.Content as React.ComponentType<React.ComponentProps<typeof Modal.Content> & { footer?: React.ReactNode }>;
 const Separator = () => <View style={{ height: 12 }} />;
-const LookSeparator = () => <View style={{ height: 7 }} />;
+const LookSeparator = () => <View style={{ height: 8 }} />;
 /** A lane list's end space without the scroll shortcuts. */
 const LANE_END_SPACE = 46;
 const SCROLL_ACTION = { size: 48, bottom: 24 } as const;

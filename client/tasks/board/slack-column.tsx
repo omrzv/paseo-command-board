@@ -29,8 +29,7 @@ import { SlackAgentPicker, slackFilesText, slackOrigin, useSlackForward } from "
 import { ChannelLinksSection } from "./channel-links";
 import type { TaskCard } from "../model";
 import { newLook } from "../look";
-import { useHover } from "../../ui/use-hover";
-import { COLUMN_COUNT, COLUMN_TITLE, Initials, LookButton, LookIconButton, personColor, useTeamColors } from "./look-people";
+import { TagPill } from "./tag-pill";
 
 const POLL_MS = 30_000;
 const COLLAPSED_WIDTH = 40;
@@ -152,42 +151,6 @@ export function SlackColumn(props: { theme: PluginTheme; width: number; visible:
     );
   }
 
-  const cardOf = (item: SlackItem) => <SlackCard key={item.id} item={item} tokens={tokens} touch={props.fill === true || Platform.OS !== "web"} onState={change} emoji={customEmoji} {...(item.state === "open" ? { onMakeTask: makeTask, onSentToAgent: sentToAgent } : null)} />;
-  if (newLook()) {
-    return (
-      <View testID="slack-column" style={props.fill ? { flex: 1, minHeight: 0, paddingHorizontal: 6 } : { width: props.width, paddingHorizontal: 5, borderRightWidth: 1, borderRightColor: tokens.card.border }}>
-        <View style={{ height: 32, flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 7 }}>
-          <Text style={{ ...COLUMN_TITLE, color: tokens.foreground }}>Slack</Text>
-          <Text style={{ ...COLUMN_COUNT, color: tokens.foregroundMuted }}>{status.connected ? open.length : ""}</Text>
-          <View style={{ flex: 1 }} />
-          {status.connected ? <LookIconButton icon="Hash" label={linksOpen ? "Hide channel links" : "Channels to agents"} tokens={tokens} active={linksOpen} onPress={() => setLinksOpen((open) => !open)} /> : null}
-          {status.connected ? (
-            <LookIconButton icon={status.scanning ? "Loader" : "RefreshCw"} label={status.scanning ? "Scanning Slack" : "Scan Slack now"} tokens={tokens} onPress={() => { void rpc.current.scan({}).then((result) => setStatus(result.status)); }} />
-          ) : props.fill ? null : <LookIconButton icon="X" label="Hide until the board reopens" tokens={tokens} onPress={() => setHidden(true)} />}
-          {props.fill ? null : <LookIconButton icon="PanelLeftClose" label="Collapse" tokens={tokens} onPress={() => setCollapsed(true)} />}
-        </View>
-        {!status.connected ? (
-          <View style={{ paddingLeft: 7 }}><ConnectForm tokens={tokens} onConnected={(next) => { setStatus(next); refresh(); }} /></View>
-        ) : (
-          <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={{ gap: 5, paddingTop: 2, paddingBottom: 16 }}>
-            {linksOpen ? <ChannelLinksSection tokens={tokens} tint={SLACK_COLOR} /> : null}
-            {status.error ? <Text style={{ fontSize: F.sm, paddingHorizontal: 7, color: tokens.danger }}>{status.error}</Text> : null}
-            {open.length === 0 && messages.length === 0 ? (
-              <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted, padding: 7 }}>
-                {status.lastScanAt ? `Nothing waiting on you. Scanned ${formatRelative(Date.now() - status.lastScanAt, "en")}.` : "Scanning your DMs and mentions\u2026"}
-              </Text>
-            ) : null}
-            {open.map(cardOf)}
-            {messages.length > 0 ? <Text testID="slack-messages-label" style={{ marginTop: open.length > 0 ? 8 : 0, paddingHorizontal: 7, fontSize: 12.5, fontWeight: "600", color: tokens.foregroundMuted }}>{`Messages ${messages.length}`}</Text> : null}
-            {messages.map(cardOf)}
-            {closed.length > 0 ? <Text style={{ marginTop: 8, paddingHorizontal: 7, fontSize: 12.5, fontWeight: "600", color: tokens.foregroundMuted }}>Closed today</Text> : null}
-            {closed.map(cardOf)}
-          </ScrollView>
-        )}
-      </View>
-    );
-  }
-
   return (
     <View testID="slack-column" style={props.fill ? FILL : { width: props.width, paddingLeft: 12, paddingTop: 4, borderRightWidth: 1, borderRightColor: tokens.card.border }}>
       <View style={{ height: 36, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 8 }}>
@@ -234,121 +197,29 @@ function HeaderButton(props: { icon: string; label: string; tokens: TaskTokens; 
   );
 }
 
-/** "12m", "3h", "2d". */
-function shortAge(at: number): string {
-  const minutes = Math.max(0, Math.floor((Date.now() - at) / 60_000));
-  return minutes < 1 ? "now" : minutes < 60 ? `${minutes}m` : minutes < 1440 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / 1440)}d`;
-}
-
-function SlackCard(props: { /** No pointer to hover with: the buttons stay out. */ touch?: boolean; item: SlackItem; tokens: TaskTokens; onState(item: SlackItem, state: SlackItem["state"]): void; onMakeTask?(item: SlackItem): void; onSentToAgent?(item: SlackItem, agent: TaskCard): void; emoji?: Readonly<Record<string, string>> }) {
+function SlackCard(props: { item: SlackItem; tokens: TaskTokens; onState(item: SlackItem, state: SlackItem["state"]): void; onMakeTask?(item: SlackItem): void; onSentToAgent?(item: SlackItem, agent: TaskCard): void; emoji?: Readonly<Record<string, string>> }) {
   const { item, tokens } = props;
   const closed = item.state !== "open";
   const [expanded, setExpanded] = useState(false);
   // This fork: the agent picker under the buttons, open after Agent.
   const forward = useSlackForward();
   const [picking, setPicking] = useState(false);
-  useTeamColors();
+  const tint = item.kind === "review" ? (newLook() && tokens.isDark ? tokens.success : tokens.accent) : item.kind === "question" ? tokens.status.warning : item.kind === "message" ? tokens.foregroundMuted : newLook() && tokens.isDark ? "#c07acb" : SLACK_COLOR;
   const look = newLook();
-  const tint = item.kind === "review" ? tokens.accent : item.kind === "question" ? tokens.status.warning : item.kind === "message" ? tokens.foregroundMuted : look && tokens.isDark ? "#c07acb" : SLACK_COLOR;
   // A plain message has no task title: its own words are the card.
   const plain = item.kind === "message";
-  const rootRef = useRef<View>(null);
-  const { hovered } = useHover(rootRef);
-  if (newLook()) {
-    const raised = expanded || picking;
-    const words = (text: string) => props.emoji ? customEmojiParts(slackEmoji(text), props.emoji).map((part) => part.text).join("") : slackEmoji(text);
-    const button = props.touch ? 34 : 22;
-    const icons = (
-      <>
-        {closed ? <LookIconButton size={button} icon="Undo2" label="Reopen" tokens={tokens} onPress={() => props.onState(item, "open")} /> : (
-          <>
-            <LookIconButton size={button} icon="Reply" label="Reply" tokens={tokens} onPress={() => setExpanded(true)} />
-            {forward && props.onSentToAgent ? <LookIconButton size={button} icon="Bot" label="Send to an agent" tokens={tokens} active={picking} onPress={() => setPicking((was) => !was)} /> : null}
-            {props.onMakeTask ? <LookIconButton size={button} icon="ListPlus" label="Make it a task" tokens={tokens} onPress={() => props.onMakeTask?.(item)} /> : null}
-          </>
-        )}
-        <LookIconButton size={button} icon="ExternalLink" label="Open in Slack" tokens={tokens} onPress={() => openLink(item.permalink)} />
-        {closed ? null : (
-          <>
-            {plain ? null : <LookIconButton size={button} icon="X" label="Not a task" tokens={tokens} onPress={() => props.onState(item, "dismissed")} />}
-            <LookIconButton size={button} icon="Check" label="Done" tokens={tokens} color={tokens.success} onPress={() => props.onState(item, "done")} />
-          </>
-        )}
-      </>
-    );
-    return (
-      <View ref={rootRef} testID={`slack-card-${item.id}`}
-        style={{ borderRadius: 9, paddingVertical: props.touch ? 9 : 7, paddingRight: 8, paddingLeft: 11, gap: 5, overflow: "hidden", opacity: closed && !expanded ? 0.55 : 1, backgroundColor: mix(raised && tokens.isDark ? tokens.surface2 : tokens.card.background, tint, (plain ? 0.05 : tokens.isDark ? 0.2 : 0.1) + (hovered && !raised ? 0.04 : 0)), ...(raised && !tokens.isDark ? { boxShadow: "0 0 0 1px rgba(18,22,32,.07), 0 1px 3px rgba(18,22,32,.07)" } : null) }}>
-        <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 4, backgroundColor: tint }} />
-        <Pressable accessibilityRole="button" accessibilityLabel={expanded ? "Collapse message" : "Show the whole message"} onPress={() => setExpanded((was) => !was)} style={{ flexDirection: "row", gap: 8 }}>
-          <Initials name={item.from} tokens={tokens} size={props.touch ? 26 : 21} color={personColor(item.from, tokens.isDark)} />
-          <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-              <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: "60%", fontSize: 13.5, fontWeight: "600", color: tokens.foreground }}>{item.from}</Text>
-              <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, fontSize: 12.5, color: tokens.foregroundMuted }}>{item.direct ? "Direct message" : item.where}</Text>
-              <Text style={{ fontSize: 12.5, color: tokens.foregroundMuted }}>{shortAge(item.at)}</Text>
-            </View>
-            <View testID="slack-kind" style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 4, marginVertical: 1, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, backgroundColor: mix(tint, "#000000", tokens.isDark ? 0.35 : 0.06) }}>
-              <Icon name={KIND_ICON[item.kind]} size={10} color="#ffffff" />
-              <Text style={{ fontSize: 12, fontWeight: "600", color: "#ffffff" }}>{KIND_LABEL[item.kind]}</Text>
-            </View>
-            {plain ? null : <Text numberOfLines={expanded ? undefined : 2} style={{ fontSize: 13.8, fontWeight: "600", color: tokens.foreground, textDecorationLine: closed ? "line-through" : "none" }}>{words(item.title)}</Text>}
-            <LinkedText text={slackEmoji(item.text)} emoji={props.emoji} linkColor={tokens.accentText} numberOfLines={expanded ? undefined : plain ? 3 : 2} selectable={expanded && Platform.OS !== "android"}
-              style={{ fontSize: 13.2, lineHeight: 18, color: plain || expanded ? tokens.foreground : tokens.foregroundMuted }} />
-          </View>
-        </Pressable>
-        {item.files?.length || item.links.length || item.sentTo || item.replied ? (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, paddingLeft: props.touch ? 34 : 29 }}>
-            {(item.files ?? []).map((file, index) => (
-              <Pressable key={`${file.name}-${index}`} testID="slack-files" accessibilityRole="link" accessibilityLabel={`${file.name} in Slack`} onPress={() => openLink(item.permalink)}
-                style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, height: props.touch ? 28 : 19, borderRadius: 5, backgroundColor: withAlpha(tokens.foreground, 0.07), maxWidth: "100%" }}>
-                <Icon name="Paperclip" size={10} color={tokens.foregroundMuted} />
-                <Text numberOfLines={1} style={{ fontSize: 12.5, color: tokens.foreground, flexShrink: 1 }}>{file.name}</Text>
-              </Pressable>
-            ))}
-            {item.links.map((url) => (
-              <Pressable key={url} accessibilityRole="link" accessibilityLabel={url} onPress={() => openLink(url)}
-                style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, height: props.touch ? 28 : 19, borderRadius: 5, backgroundColor: withAlpha(tokens.foreground, 0.07) }}>
-                <Icon name="Link" size={10} color={tokens.foregroundMuted} />
-                <Text style={{ fontSize: 12.5, color: tokens.foreground }}>{linkLabel(url)}</Text>
-              </Pressable>
-            ))}
-            {item.sentTo ? <Text testID="slack-sent-to" numberOfLines={1} style={{ flexShrink: 1, fontSize: 12.5, color: tokens.success }}>{`Sent to ${item.sentTo}`}</Text>
-              : item.replied && !closed ? <Text style={{ fontSize: 12.5, color: tokens.success }}>You replied</Text> : null}
-          </View>
-        ) : null}
-        {raised && !closed && !props.touch ? (
-          <View testID="slack-actions" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4 }}>
-            {expanded ? null : <LookButton label="Reply" primary tokens={tokens} onPress={() => setExpanded(true)} />}
-            {forward && props.onSentToAgent ? <LookButton icon="Bot" label="Agent" tokens={tokens} onPress={() => setPicking((was) => !was)} /> : null}
-            {props.onMakeTask ? <LookButton icon="ListPlus" label="Task" tokens={tokens} onPress={() => props.onMakeTask?.(item)} /> : null}
-            <LookIconButton icon="ExternalLink" label="Open in Slack" tokens={tokens} onPress={() => openLink(item.permalink)} />
-            {plain ? null : <LookIconButton icon="X" label="Not a task" tokens={tokens} onPress={() => props.onState(item, "dismissed")} />}
-            <LookIconButton icon="Check" label="Done" tokens={tokens} color={tokens.success} onPress={() => props.onState(item, "done")} />
-          </View>
-        ) : props.touch ? <View testID="slack-actions" style={{ flexDirection: "row", justifyContent: "space-between", paddingLeft: 26 }}>{icons}</View>
-          : hovered ? (
-            // Over the corner, so the messages below do not jump as the pointer passes.
-            <View testID="slack-hover-actions" style={{ position: "absolute", top: 3, right: 4, flexDirection: "row", padding: 1, borderRadius: 7, backgroundColor: tokens.isDark ? tokens.surface2 : "#ffffff", boxShadow: "0 0 0 1px rgba(18,22,32,.08), 0 2px 6px rgba(18,22,32,.12)" }}>{icons}</View>
-          ) : null}
-        {picking && forward && !closed ? (
-          <SlackAgentPicker item={item} tokens={tokens} tint={SLACK_COLOR} agents={forward.agents} send={forward.send} onCancel={() => setPicking(false)}
-            onSent={(agent) => { setPicking(false); props.onSentToAgent?.(item, agent); }} />
-        ) : null}
-        {expanded && item.state === "open" ? <SlackReply item={item} tokens={tokens} tint={SLACK_COLOR} onSent={() => props.onState({ ...item, replied: true }, "done")} /> : null}
-      </View>
-    );
-  }
   return (
     // Only the message itself toggles the card: the links, buttons and reply box below take their own presses.
     <View testID={`slack-card-${item.id}`}
-      style={{ borderRadius: 10, borderWidth: 1, borderColor: expanded ? tint : tokens.card.border, backgroundColor: tokens.card.background, padding: 10, paddingLeft: 13, gap: 5, opacity: closed && !expanded ? 0.55 : 1, overflow: "hidden" }}>
+      style={{ borderRadius: 10, borderWidth: 1, borderColor: expanded ? tint : look ? withAlpha(tint, plain ? 0.22 : 0.4) : tokens.card.border, backgroundColor: look ? mix(tokens.card.background, tint, plain ? 0.04 : tokens.isDark ? 0.16 : 0.09) : tokens.card.background, padding: 10, paddingLeft: 13, gap: 5, opacity: closed && !expanded ? 0.55 : 1, overflow: "hidden" }}>
       <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 4, backgroundColor: tint }} />
       <Pressable accessibilityRole="button" accessibilityLabel={expanded ? "Collapse message" : "Show the whole message"} onPress={() => setExpanded((was) => !was)} style={{ gap: 5 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-        <Icon name={KIND_ICON[item.kind]} size={13} color={tint} />
-        <Text style={{ fontSize: F.sm, fontWeight: "600", color: tint }}>{KIND_LABEL[item.kind]}</Text>
-        <Text numberOfLines={1} style={{ flex: 1, fontSize: F.sm, color: tokens.foregroundMuted }}>{` · ${item.from} · ${item.where}`}</Text>
+        {look ? <TagPill testID="slack-kind" icon={KIND_ICON[item.kind]} label={KIND_LABEL[item.kind]} color={mix(tint, "#000000", tokens.isDark ? 0.35 : 0.06)} /> : <>
+          <Icon name={KIND_ICON[item.kind]} size={13} color={tint} />
+          <Text style={{ fontSize: F.sm, fontWeight: "600", color: tint }}>{KIND_LABEL[item.kind]}</Text>
+        </>}
+        <Text numberOfLines={1} style={{ flex: 1, fontSize: F.sm, color: tokens.foregroundMuted }}>{look ? `${item.from} · ${item.where}` : ` · ${item.from} · ${item.where}`}</Text>
         <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{formatRelative(Date.now() - item.at, "en")}</Text>
       </View>
       {plain ? null : <Text numberOfLines={2} style={{ fontSize: F.base, fontWeight: "600", color: tokens.foreground, textDecorationLine: closed ? "line-through" : "none" }}>{props.emoji ? customEmojiParts(slackEmoji(item.title), props.emoji).map((part) => part.text).join("") : slackEmoji(item.title)}</Text>}
@@ -468,7 +339,7 @@ function CardButton(props: { icon: string; label: string; tokens: TaskTokens; st
   const { tokens } = props;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={props.label} onPress={props.onPress}
-      style={{ flexDirection: "row", alignItems: "center", gap: 4, height: 26, paddingHorizontal: props.strong ? 9 : 7, borderRadius: 6, borderWidth: 1, borderColor: props.strong ? tokens.success : tokens.card.border }}>
+      style={{ flexDirection: "row", alignItems: "center", gap: 4, height: 26, paddingHorizontal: props.strong ? 9 : 7, borderRadius: 6, borderWidth: 1, borderColor: props.strong ? tokens.success : tokens.card.border, ...(newLook() ? { backgroundColor: tokens.isDark ? withAlpha("#ffffff", 0.05) : tokens.card.background } : null) }}>
       <Icon name={props.icon} size={13} color={props.strong ? tokens.success : tokens.foregroundMuted} />
       {props.strong ? <Text style={{ fontSize: F.sm, fontWeight: "600", color: tokens.success }}>{props.label}</Text> : props.labelled ? <Text style={{ fontSize: F.sm, color: tokens.foreground }}>{props.label}</Text> : null}
     </Pressable>

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Platform, Pressable, ScrollView, TextInput, View, type TextStyle } from "react-native";
+import { Pressable, ScrollView, TextInput, View, type TextStyle } from "react-native";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
@@ -20,8 +20,7 @@ import { type Todo, todosAddRpc, todosDeleteRpc, todosListRpc, todosReorderRpc, 
 import { type Member, memberColor, teamListRpc, teamSaveTaskRpc } from "../../../shared/team-rpc";
 import { newLook } from "../look";
 import { lookColors } from "../look-colors";
-import { useHover } from "../../ui/use-hover";
-import { COLUMN_COUNT, COLUMN_TITLE, LookIconButton } from "./look-people";
+import { TagPill } from "./tag-pill";
 import { DragHandle, useDragReorder, withDropLines, type DragReorder } from "./drag-reorder";
 import { teamChanged } from "./team-events";
 
@@ -35,14 +34,6 @@ function dueLabel(due: string, today: string, tomorrow: string): string {
   if (due === tomorrow) return "Tomorrow";
   const [year, month, day] = due.split("-").map(Number);
   return new Date(year!, month! - 1, day!).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
-}
-
-/** Short enough for the end of a row: "Fri" within a week, else "4 Jan". */
-function shortDue(due: string, today: string, tomorrow: string): string {
-  if (due <= tomorrow) return dueLabel(due, today, tomorrow);
-  const [year, month, day] = due.split("-").map(Number);
-  const date = new Date(year!, month! - 1, day!);
-  return due < localDay(7) ? date.toLocaleDateString(undefined, { weekday: "short" }) : date.toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
 /**
@@ -68,9 +59,6 @@ export function TodoColumn(props: { theme: PluginTheme; width: number; visible: 
   const [members, setMembers] = useState<Member[]>([]);
   const [todos, setTodos] = useState<Todo[] | null>(null);
   const [draft, setDraft] = useState("");
-  const look = newLook();
-  /** This look: the add box opens with +. */
-  const [adding, setAdding] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [startedNote, setStartedNote] = useState<string | null>(null);
   useEffect(() => {
@@ -151,25 +139,16 @@ export function TodoColumn(props: { theme: PluginTheme; width: number; visible: 
   if (collapsed && !props.fill) {
     return (
       <Pressable accessibilityRole="button" accessibilityLabel="Show my tasks" onPress={() => setCollapsed(false)} testID="todo-column-collapsed"
-        style={look ? { height: 32, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12 } : { width: COLLAPSED_WIDTH, alignItems: "center", paddingTop: 12, gap: 8, borderRightWidth: 1, borderRightColor: tokens.card.border }}>
-        {look ? <Text style={{ ...COLUMN_TITLE, color: tokens.foreground }}>My tasks</Text> : <Icon name="ListChecks" size={18} color={tokens.accentText} />}
+        style={{ width: COLLAPSED_WIDTH, alignItems: "center", paddingTop: 12, gap: 8, borderRightWidth: 1, borderRightColor: tokens.card.border }}>
+        <Icon name="ListChecks" size={18} color={tokens.accentText} />
         {openTodos.length > 0 ? <Text style={{ fontSize: F.sm, fontWeight: "700", color: urgent ? tokens.status.warning : tokens.foregroundMuted }}>{openTodos.length}</Text> : null}
       </Pressable>
     );
   }
 
   return (
-    <View testID="todo-column" style={props.fill ? FILL : look ? { width: props.width, flex: 3, minHeight: 0, paddingLeft: 5, paddingRight: 5 } : { width: props.width, paddingLeft: 12, paddingTop: 4, borderRightWidth: 1, borderRightColor: tokens.card.border }}>
-      {look ? (
-        <View style={{ height: 32, flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 7 }}>
-          <Text style={{ ...COLUMN_TITLE, color: tokens.foreground }}>My tasks</Text>
-          <Text style={{ ...COLUMN_COUNT, color: tokens.foregroundMuted }}>{openTodos.length}</Text>
-          <View style={{ flex: 1 }} />
-          {props.paseo ? <LookIconButton icon="FolderPlus" label="New workspace" testID="new-workspace" tokens={tokens} onPress={() => setNewWorkspace(true)} /> : null}
-          {props.fill ? null : <LookIconButton icon="ChevronUp" label="Fold My tasks" tokens={tokens} onPress={() => setCollapsed(true)} />}
-          <LookIconButton icon="Plus" label="Add a task" testID="todo-add-open" tokens={tokens} active={adding} onPress={() => setAdding((was) => !was)} />
-        </View>
-      ) : <View style={{ height: 36, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 8 }}>
+    <View testID="todo-column" style={props.fill ? FILL : { width: props.width, paddingLeft: 12, paddingTop: 4, borderRightWidth: 1, borderRightColor: tokens.card.border }}>
+      <View style={{ height: 36, flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 8 }}>
         <Icon name="ListChecks" size={16} color={tokens.accentText} />
         <Text style={{ fontSize: F.base, fontWeight: "600", color: tokens.foreground }}>My tasks</Text>
         <Text style={{ fontSize: F.base, color: tokens.foregroundMuted }}>{openTodos.length}</Text>
@@ -193,8 +172,8 @@ export function TodoColumn(props: { theme: PluginTheme; width: number; visible: 
             <Icon name="PanelLeftClose" size={14} color={tokens.foregroundMuted} />
           </Pressable>
         )}
-      </View>}
-      {look && !adding && !props.fill ? null : <View style={look ? { marginHorizontal: 4, marginBottom: 5, flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 7, height: props.fill ? 38 : 26, borderRadius: 7, backgroundColor: withAlpha(tokens.foreground, 0.06) } : { marginRight: 8, marginBottom: 8, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, height: 38, borderRadius: 10, borderWidth: 1.5, borderColor: withAlpha(tokens.accent, 0.55), backgroundColor: withAlpha(tokens.accent, tokens.isDark ? 0.1 : 0.05) }}>
+      </View>
+      <View style={{ marginRight: 8, marginBottom: 8, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, height: 38, borderRadius: 10, borderWidth: 1.5, borderColor: withAlpha(tokens.accent, 0.55), backgroundColor: withAlpha(tokens.accent, tokens.isDark ? 0.1 : 0.05) }}>
         <Icon name="Plus" size={15} color={tokens.accentText} />
         <TextInput
           testID="todo-add-input"
@@ -205,14 +184,11 @@ export function TodoColumn(props: { theme: PluginTheme; width: number; visible: 
           returnKeyType="done"
           placeholder="Add a task, press Enter"
           placeholderTextColor={tokens.foregroundMuted}
-          autoFocus={look && adding}
-          onBlur={() => { if (look && !draft.trim()) setAdding(false); }}
-          onKeyPress={(event) => { if (look && event.nativeEvent.key === "Escape") { setDraft(""); setAdding(false); } }}
-          style={[{ flex: 1, minWidth: 0, height: look && !props.fill ? 24 : 36, fontSize: look && !props.fill ? 12 : F.base, color: tokens.foreground }, INPUT]}
+          style={[{ flex: 1, height: 36, fontSize: F.base, color: tokens.foreground }, INPUT]}
         />
-      </View>}
+      </View>
       {startedNote ? <Text testID="todo-started-note" numberOfLines={2} style={{ marginRight: 8, marginBottom: 6, fontSize: F.sm, color: tokens.success }}>{startedNote}</Text> : null}
-      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets scrollEnabled={!drag.dragging} style={{ flex: 1 }} contentContainerStyle={look ? { gap: 4, paddingBottom: 12 } : { gap: 6, paddingRight: 8, paddingBottom: 16 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets scrollEnabled={!drag.dragging} style={{ flex: 1 }} contentContainerStyle={{ gap: 6, paddingRight: 8, paddingBottom: 16 }}>
         {openTodos.length === 0 ? <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted, paddingVertical: 8 }}>Nothing to remember. Add anything above.</Text> : null}
         {withDropLines(openTodos, drag, "todos", tokens.accent, (todo) => (
           <TodoRow key={todo.id} todo={todo} tokens={tokens} open={open === todo.id} today={today} tomorrow={tomorrow} drag={drag} members={members} onGive={(memberId) => give(todo, memberId)}
@@ -296,35 +272,8 @@ function TodoRow(props: {
     { label: "Next week", value: localDay(7) },
     { label: "No date", value: null },
   ];
-  const look = newLook();
-  const rootRef = useRef<View | null>(null);
-  const { hovered } = useHover(rootRef);
-  const register = props.drag?.row(todo.id, "todos");
-  const paint = lookColors(project?.color, tokens.isDark);
-  const boxColor = overdue && !project ? tokens.danger : paint.dot;
   return (
-    <View ref={(node) => { rootRef.current = node; register?.(node); }} collapsable={false} testID={`todo-${todo.id}`} style={look ? { borderRadius: 8, paddingRight: 8, paddingLeft: props.drag && Platform.OS === "web" ? 20 : 10, paddingVertical: 5, gap: 7, overflow: "hidden", opacity: props.drag?.dragging === todo.id ? 0.4 : todo.done && !props.open ? 0.6 : 1,
-      backgroundColor: mix(props.open ? (tokens.isDark ? tokens.surface2 : "#ffffff") : tokens.card.background, project ? paint.solid : tokens.foreground, (project ? (tokens.isDark ? 0.24 : 0.15) : 0.03) + (hovered && !props.open ? 0.04 : 0)), ...(props.open && !tokens.isDark ? { boxShadow: "0 0 0 1px rgba(18,22,32,.07), 0 1px 3px rgba(18,22,32,.07)" } : null) } : { borderRadius: 10, borderWidth: 1, borderColor: props.open ? withAlpha(tokens.accent, 0.6) : project ? withAlpha(project.color, tokens.isDark ? 0.45 : 0.6) : tokens.card.border, backgroundColor: project ? mix(tokens.card.background, project.color, tokens.isDark ? 0.15 : 0.2) : tokens.card.background, padding: 8, paddingLeft: props.drag ? 2 : 8, overflow: "hidden", gap: 6, opacity: props.drag?.dragging === todo.id ? 0.4 : todo.done && !props.open ? 0.6 : 1 }}>
-      {look ? <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 3.5, backgroundColor: project ? paint.solid : withAlpha(tokens.foreground, 0.2) }} /> : null}
-      {look ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: todo.done }} accessibilityLabel={todo.done ? "Mark not done" : "Mark done"} onPress={() => props.onPatch({ done: !todo.done })} hitSlop={8}
-            style={{ width: 14, height: 14, borderRadius: 4, borderWidth: 1.5, borderColor: todo.done ? tokens.success : boxColor, backgroundColor: todo.done ? tokens.success : withAlpha(boxColor, 0.16), alignItems: "center", justifyContent: "center" }}>
-            {todo.done ? <Icon name="Check" size={10} color="#ffffff" /> : null}
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={props.open ? "Close task" : "Open task"} onPress={props.onToggleOpen} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text numberOfLines={props.open ? undefined : 2} style={{ fontSize: 13.8, color: tokens.foreground, textDecorationLine: todo.done ? "line-through" : "none" }}>{todo.title}</Text>
-              {project ? <View style={{ alignSelf: "flex-start", maxWidth: "100%", marginTop: 2, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, backgroundColor: paint.solid }}><Text testID="todo-project-name" numberOfLines={1} style={{ fontSize: 12, fontWeight: "600", color: "#ffffff" }}>{project.name}</Text></View> : null}
-            </View>
-            {todo.notes && !props.open ? <Icon name="StickyNote" size={11} color={tokens.foregroundMuted} /> : null}
-            {todo.agentId ? <Icon name="Bot" size={11} color={tokens.foregroundMuted} /> : null}
-            {todo.due ? <Text style={{ fontSize: 12.5, color: dueColor, fontWeight: overdue || dueToday ? "600" : "400" }}>{shortDue(todo.due, props.today, props.tomorrow)}</Text> : null}
-          </Pressable>
-          {/* The grip comes out under the pointer, over the row's end; a finger always has it. */}
-          {props.drag ? <View style={Platform.OS === "web" ? { position: "absolute", left: -17, top: 0, bottom: 0, width: 16, opacity: hovered || props.drag.dragging === todo.id ? 1 : 0 } : undefined}><DragHandle drag={props.drag} dragKey={todo.id} color={tokens.foregroundMuted} /></View> : null}
-        </View>
-      ) : <>
+    <View ref={props.drag ? (props.drag.row(todo.id, "todos") as never) : undefined} collapsable={false} testID={`todo-${todo.id}`} style={{ borderRadius: 10, borderWidth: 1, borderColor: props.open ? withAlpha(tokens.accent, 0.6) : project ? withAlpha(project.color, tokens.isDark ? 0.45 : 0.6) : tokens.card.border, backgroundColor: project ? mix(tokens.card.background, project.color, tokens.isDark ? 0.15 : 0.2) : tokens.card.background, padding: 8, paddingLeft: props.drag ? 2 : 8, overflow: "hidden", gap: 6, opacity: props.drag?.dragging === todo.id ? 0.4 : todo.done && !props.open ? 0.6 : 1 }}>
       {project ? <View pointerEvents="none" testID="todo-project-stripe" style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: tokens.isDark ? 4 : 5, backgroundColor: project.color }} /> : null}
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
         {props.drag ? <DragHandle drag={props.drag} dragKey={todo.id} color={withAlpha(tokens.foregroundMuted, 0.7)} /> : null}
@@ -336,7 +285,7 @@ function TodoRow(props: {
           <Text style={{ fontSize: F.base, color: tokens.foreground, textDecorationLine: todo.done ? "line-through" : "none" }}>{todo.title}</Text>
           {todo.due || project || (todo.notes && !props.open) ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              {project ? <Text testID="todo-project-name" numberOfLines={1} style={{ fontSize: F.sm, fontWeight: "700", color: projectInk(project.color, tokens.isDark) }}>{project.name}</Text> : null}
+              {project && newLook() ? <TagPill testID="todo-project-name" label={project.name} color={lookColors(project.color, tokens.isDark).solid} /> : project ? <Text testID="todo-project-name" numberOfLines={1} style={{ fontSize: F.sm, fontWeight: "700", color: projectInk(project.color, tokens.isDark) }}>{project.name}</Text> : null}
               {todo.due ? (
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
                   <Icon name="Calendar" size={11} color={dueColor} />
@@ -348,9 +297,8 @@ function TodoRow(props: {
           ) : null}
         </Pressable>
       </View>
-      </>}
       {props.open ? (
-        <View style={{ gap: 8, paddingLeft: look ? 0 : 26 }}>
+        <View style={{ gap: 8, paddingLeft: 26 }}>
           <TextInput value={title} onChangeText={setTitle} onBlur={() => { if (title.trim() && title.trim() !== todo.title) props.onPatch({ title: title.trim() }); }}
             placeholder="Title" placeholderTextColor={tokens.foregroundMuted}
             style={[{ fontSize: F.base, color: tokens.foreground, paddingVertical: 6, paddingHorizontal: 8, borderRadius: 6, backgroundColor: withAlpha(tokens.foreground, 0.04) }, INPUT]} />

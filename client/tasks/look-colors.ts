@@ -88,6 +88,3 @@ export function lookColors(color: string | null | undefined, isDark: boolean): L
   cache.set(key, out);
   return out;
 }
-
-/** How much of the solid colour a review card's wash takes. */
-export const WASH = { light: 0.2, dark: 0.3 } as const;

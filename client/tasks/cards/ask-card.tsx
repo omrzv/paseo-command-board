@@ -8,6 +8,7 @@ import { selectionColorProps } from "../../components/text-selection";
 import { flushAnswer, queueAnswer, undoAnswer, useAgentSend, usePendingAnswer } from "../actions/pending-answers";
 import { TaskText as Text, HOST_FONT as F } from "../typography";
 import type { TasksLanguage } from "../i18n";
+import { newLook } from "../look";
 import type { TaskTokens } from "./tokens";
 import { GrowingInput } from "../../components/growing-input";
 import { DictateInline } from "./dictate-button";
@@ -114,7 +115,7 @@ export function AskCard(props: { ask: Ask; agentId: string; tokens: TaskTokens; 
   const headerFor = (expanded: boolean) => (
     <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
       <View style={{ paddingTop: 2 }}><Icon name={askKindIcon(ask.kind)} size={13} color={color} /></View>
-      <Text numberOfLines={props.compact && !expanded ? 2 : undefined} style={{ flex: 1, fontSize: props.compact ? F.sm : F.base, fontWeight: "600", color: tokens.foreground }}>
+      <Text numberOfLines={props.compact && !expanded && !newLook() ? 2 : undefined} style={{ flex: 1, fontSize: props.compact ? F.sm : F.base, fontWeight: "600", color: tokens.foreground }}>
         {props.compact ? null : <Text style={{ fontSize: F.sm, fontWeight: "700", color }}>{askKindLabel(ask.kind, language)}{" · "}</Text>}
         {ask.ask}
       </Text>

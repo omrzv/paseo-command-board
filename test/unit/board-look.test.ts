@@ -3,12 +3,12 @@ import type { Meeting } from "../../shared/calendar-rpc";
 import type { BoardProject } from "../../shared/projects-rpc";
 import { setNewLookForTests } from "../../client/tasks/look";
 import { contrastRatio, lookColors, SOLID_CONTRAST } from "../../client/tasks/look-colors";
-import { answerableDecision, cardAge, cardStrength, firstSentence, reviewSentence, stateWords } from "../../client/tasks/look-card-model";
+import { cardAge, firstSentence, reviewSentence, stateWords } from "../../client/tasks/look-card-model";
 import { dayBlocks, dayRange } from "../../client/tasks/board/day-line-model";
 import { tagsThatFit } from "../../client/tasks/board/tag-fit";
 import { TABLE_LANES, tableLayout, tagCardOrder, tagRows } from "../../client/tasks/board/tags-model";
 import { tagIcon } from "../../client/tasks/board/tag-icon";
-import { boardLaneLayout, laneWidthIn } from "../../client/tasks/board/navigation";
+import { boardLaneLayout } from "../../client/tasks/board/navigation";
 import { boardLaneOrder, type LaneId, type TaskCard } from "../../client/tasks/model";
 
 const NOW = Date.parse("2026-12-31T11:05:00");
@@ -32,17 +32,6 @@ describe("the board's look: colours", () => {
 });
 
 describe("the board's look: cards", () => {
-  it("fills what waits for an answer, washes what is to look at, and draws the rest as lines", () => {
-    const decision = { ask: { kind: "decision", ask: "Which one?" } };
-    expect(cardStrength(card({ lane: "needs_input" }))).toBe("solid");
-    expect(cardStrength(card(decision))).toBe("solid");
-    expect(cardStrength(card(decision), true)).toBe("wash");
-    expect(answerableDecision(card({ ...decision, lane: "done" }), false)).toBe(false);
-    expect(cardStrength(card({}))).toBe("wash");
-    expect(cardStrength(card({ lane: "running" }))).toBe("line");
-    expect(cardStrength(card({ lane: "done" }))).toBe("line");
-  });
-
   it("says what a waiting card wants in one line", () => {
     const wants = (permission: object) => stateWords(card({ lane: "needs_input", permission: { remaining: 0, title: "", ...permission } }));
     expect(wants({ kind: "tool", summary: "make\n fuzz" })).toEqual({ text: "Wants to run", strong: "make fuzz" });
@@ -69,15 +58,17 @@ describe("the board's look: lanes", () => {
     expect(boardLaneOrder(false)).toEqual(["needs_input", "running", "review", "done"]);
   });
 
-  it("gives waiting and review the most room, fits a normal window and scrolls a narrow one", () => {
-    const order = boardLaneOrder(false);
-    const layout = boardLaneLayout(1130, order, []);
-    expect(layout.scroll).toBe(false);
-    expect(laneWidthIn(layout, "review")).toBeGreaterThan(laneWidthIn(layout, "running"));
-    expect(laneWidthIn(layout, "running")).toBeGreaterThan(laneWidthIn(layout, "done"));
-    expect(boardLaneLayout(600, order, []).scroll).toBe(true);
-    expect(laneWidthIn(boardLaneLayout(1130, order, ["done"]), "review")).toBeGreaterThan(laneWidthIn(layout, "review"));
-    expect(laneWidthIn(boardLaneLayout(1130, order, [], "wide"), "review")).toBeGreaterThan(laneWidthIn(layout, "review"));
+  it("keeps every lane as wide as before the look, at each lane width", () => {
+    for (const size of ["narrow", "default", "wide"] as const) {
+      for (const [width, folded] of [[1130, []], [1600, ["needs_input", "done", "archived"]], [600, []]] as const) {
+        setNewLookForTests(true);
+        const look = boardLaneLayout(width, boardLaneOrder(true), folded as readonly LaneId[], size);
+        setNewLookForTests(false);
+        expect(look).toEqual(boardLaneLayout(width, boardLaneOrder(true), folded as readonly LaneId[], size));
+      }
+    }
+    // Two open lanes of a "narrow" board fill to 280 each, not less.
+    expect(boardLaneLayout(1600, boardLaneOrder(true), ["needs_input", "done", "archived"], "narrow").laneWidth).toBe(280);
   });
 });
 
