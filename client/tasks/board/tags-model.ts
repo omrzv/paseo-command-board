@@ -48,12 +48,23 @@ export const TABLE = { tile: 104, gap: 7, pad: 7, edge: 10 } as const;
 const WEIGHT: Readonly<Record<TableLane, number>> = { needs_input: 1.05, review: 1.15, running: 0.9, done: 0.8 };
 /** Per weight 1: the narrowest a column gets before the table scrolls sideways. */
 const MIN_UNIT = 136;
+/** The widest: past it a card only spreads the same words apart. */
+const MAX_UNIT = 320;
 
-/** The columns' widths and the table's, which is wider than `width` only when the columns would get too narrow. */
-export function tableLayout(width: number): { columns: Record<TableLane, number>; total: number } {
+/** How far the table scrolls so that a card's column is in view, `visible` wide from `x`; null when it is already. */
+export function columnScroll(columns: Record<TableLane, number>, lane: TableLane, x: number, visible: number): number | null {
+  const start = TABLE.edge + TABLE.pad + TABLE.tile + TABLE.gap;
+  const left = start + TABLE_LANES.slice(0, TABLE_LANES.indexOf(lane)).reduce((all, id) => all + columns[id] + TABLE.gap, 0);
+  const right = left + columns[lane] + TABLE.pad;
+  if (left >= x && right <= x + visible) return null;
+  return Math.max(0, Math.min(left - TABLE.pad, right - visible));
+}
+
+/** The columns, sized for `sizing` and so the same whatever sidebar is open, and the table: at least `width`, and wider (it scrolls) when the columns need it. */
+export function tableLayout(width: number, sizing = width): { columns: Record<TableLane, number>; total: number } {
   const fixed = 2 * TABLE.edge + 2 * TABLE.pad + TABLE.tile + TABLE_LANES.length * TABLE.gap;
   const sum = TABLE_LANES.reduce((all, lane) => all + WEIGHT[lane], 0);
-  const unit = Math.max(MIN_UNIT, (width - fixed) / sum);
+  const unit = Math.min(MAX_UNIT, Math.max(MIN_UNIT, (sizing - fixed) / sum));
   const columns = Object.fromEntries(TABLE_LANES.map((lane) => [lane, Math.floor(unit * WEIGHT[lane])])) as Record<TableLane, number>;
   return { columns, total: Math.max(width, fixed + TABLE_LANES.reduce((all, lane) => all + columns[lane], 0)) };
 }

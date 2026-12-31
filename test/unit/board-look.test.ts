@@ -6,9 +6,9 @@ import { contrastRatio, lookColors, SOLID_CONTRAST } from "../../client/tasks/lo
 import { cardAge, firstSentence, reviewSentence, stateWords } from "../../client/tasks/look-card-model";
 import { dayBlocks, dayRange } from "../../client/tasks/board/day-line-model";
 import { tagsThatFit } from "../../client/tasks/board/tag-fit";
-import { TABLE_LANES, tableLayout, tagCardOrder, tagRows } from "../../client/tasks/board/tags-model";
+import { columnScroll, TABLE_LANES, tableLayout, tagCardOrder, tagRows } from "../../client/tasks/board/tags-model";
 import { tagIcon } from "../../client/tasks/board/tag-icon";
-import { boardLaneLayout } from "../../client/tasks/board/navigation";
+import { boardLaneLayout, steadyWidth } from "../../client/tasks/board/navigation";
 import { boardLaneOrder, type LaneId, type TaskCard } from "../../client/tasks/model";
 
 const NOW = Date.parse("2026-12-31T11:05:00");
@@ -132,6 +132,25 @@ describe("the board's look: tags", () => {
     expect(TABLE_LANES.reduce((sum, lane) => sum + columns[lane], 0)).toBeLessThan(total);
     expect(columns.review).toBeGreaterThan(columns.done);
     expect(tableLayout(500).total).toBeGreaterThan(500);
+  });
+
+  it("keeps the columns' widths when a sidebar takes or gives back room", () => {
+    const sizing = steadyWidth(1600, 560);
+    const [closed, details, wide] = [1040, 690, 1600].map((room) => tableLayout(room, sizing));
+    expect(details!.columns).toEqual(closed!.columns);
+    expect(wide!.columns).toEqual(closed!.columns);
+    expect([closed!.total, details!.total > 690, wide!.total]).toEqual([1040, true, 1600]);
+    const lane = (viewport: number) => boardLaneLayout(sizing, boardLaneOrder(true), ["archived"], "default", viewport).laneWidth;
+    expect(new Set([lane(1040), lane(690), lane(1600)]).size).toBe(1);
+  });
+
+  it("scrolls an opened card's column out from under the details, and only when it is not in view", () => {
+    const { columns } = tableLayout(690, 1040);
+    expect(columnScroll(columns, "needs_input", 0, 690)).toBeNull();
+    const x = columnScroll(columns, "done", 0, 690)!;
+    expect(x).toBeGreaterThan(0);
+    expect(columnScroll(columns, "done", x, 690)).toBeNull();
+    expect(columnScroll(columns, "needs_input", x, 690)).toBeLessThan(x);
   });
 
   it("gives every tag a picture, the same one each time", () => {

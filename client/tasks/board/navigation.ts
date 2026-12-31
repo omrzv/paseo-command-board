@@ -242,6 +242,15 @@ export function laneLayout(viewport: number, expanded: number, collapsed: number
 }
 
 /**
+ * This fork's look: the width cards are sized for, from the window alone: what
+ * Slack and My tasks leave, whether or not they show. The details, the side
+ * panels and those columns open and close without a card changing its width.
+ */
+export function steadyWidth(windowWidth: number, peopleWidth: number): number {
+  return Math.max(640, windowWidth - peopleWidth);
+}
+
+/**
  * Size lanes from the four active lanes; archived only adds to the row's
  * extent. When all active lanes are folded, size the archived lane as the
  * sole expanded lane beside their strips. The sidebar only reduces the

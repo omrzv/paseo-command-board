@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, View } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import type { PluginTheme } from "@getpaseo/plugin";
@@ -12,15 +12,18 @@ import type { TaskCard } from "../model";
 import { TaskText as Text } from "../typography";
 import { CardCell, laneHue } from "./board-parts";
 import { tagIcon } from "./tag-icon";
-import { DONE_SHOWN, TABLE, TABLE_LANES, tableLayout, tagRows, type TableLane, type TagRow } from "./tags-model";
+import { columnScroll, DONE_SHOWN, TABLE, TABLE_LANES, tableLayout, tagRows, type TableLane, type TagRow } from "./tags-model";
 import type { BoardController } from "./use-board";
+
+/** The details have slid in beside the board, and it has its new width. */
+export const DETAILS_SETTLED_MS = 420;
 
 /**
  * This fork: the board as a table. A row per tag on its own colour, the tag's
  * block at the left, a column per lane, and white cards in the cells. On a
  * phone each tag is a coloured block with its cards one under another.
  */
-export function TagsView(props: { board: BoardController; theme: PluginTheme; compact?: boolean; width: number; callbacks: CardCallbacks; focusId?: string | null; currentId?: string | null; coverRoom?: number }) {
+export function TagsView(props: { board: BoardController; theme: PluginTheme; compact?: boolean; width: number; /** What the columns are sized for, when not the room there is now. */ sizingWidth?: number; callbacks: CardCallbacks; focusId?: string | null; currentId?: string | null; coverRoom?: number }) {
   const { board, theme, compact = false } = props;
   const tokens = taskTokens(theme);
   const tags = useBoardProjects();
@@ -29,7 +32,24 @@ export function TagsView(props: { board: BoardController; theme: PluginTheme; co
   const { rows, quiet } = useMemo(() => tagRows(tags, tagOf, lanes), [tags, tagOf, lanes]);
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const toggle = (key: string) => setOpened((was) => { const next = new Set(was); if (next.has(key)) next.delete(key); else next.add(key); return next; });
-  const layout = tableLayout(props.width);
+  const layout = tableLayout(props.width, props.sizingWidth);
+  // The card whose details open comes out from under them, as a lane's does.
+  const cover = props.coverRoom ?? 0;
+  const scroller = useRef<ScrollView>(null);
+  const scrolled = useRef(0);
+  const openLane = props.currentId ? TABLE_LANES.find((lane) => lanes[lane].cards.some((card) => card.id === props.currentId)) ?? null : null;
+  const latest = useRef({ columns: layout.columns, visible: props.width - cover });
+  latest.current = { columns: layout.columns, visible: props.width - cover };
+  useEffect(() => {
+    if (compact || !openLane) return;
+    const show = () => {
+      const x = columnScroll(latest.current.columns, openLane, scrolled.current, latest.current.visible);
+      if (x !== null) scroller.current?.scrollTo({ x, animated: true });
+    };
+    // After the render that gives the table its room to scroll, and again once details beside it have slid in.
+    const timers = [setTimeout(show, 50), setTimeout(show, DETAILS_SETTLED_MS)];
+    return () => timers.forEach(clearTimeout);
+  }, [compact, openLane, props.currentId, props.width, cover]);
   const keyOf = (row: TagRow) => row.tag?.id ?? "none";
   const cardOf = (card: TaskCard) => (
     <CardCell key={card.id} board={board} card={card} theme={theme} compact={compact} fresh={false} focused={props.focusId === card.id} current={props.currentId === card.id} callbacks={props.callbacks} />
@@ -105,10 +125,9 @@ export function TagsView(props: { board: BoardController; theme: PluginTheme; co
     );
   }
 
-  const cover = props.coverRoom ?? 0;
   return (
     <CardShape.Provider value="cells">
-      <ScrollView testID="tags-view" horizontal scrollEnabled={layout.total > props.width || cover > 0} showsHorizontalScrollIndicator={layout.total > props.width || cover > 0} style={{ flex: 1 }} contentContainerStyle={{ width: layout.total + cover, paddingRight: cover }}>
+      <ScrollView ref={scroller} onScroll={(event) => { scrolled.current = event.nativeEvent.contentOffset.x; }} scrollEventThrottle={16} testID="tags-view" horizontal scrollEnabled={layout.total > props.width || cover > 0} showsHorizontalScrollIndicator={layout.total > props.width || cover > 0} style={{ flex: 1 }} contentContainerStyle={{ width: layout.total + cover, paddingRight: cover }}>
         <View style={{ width: layout.total, minHeight: 0 }}>
           <View style={{ height: 30, flexDirection: "row", alignItems: "center", gap: TABLE.gap, paddingHorizontal: TABLE.edge + TABLE.pad }}>
             <View style={{ width: TABLE.tile }} />

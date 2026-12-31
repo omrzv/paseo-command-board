@@ -45,12 +45,12 @@ import { DesktopFilterBar, DesktopToolbar, KEY_HINTS_MIN_WIDTH, type EmptyLanes,
 import { TabletToolbar } from "./tablet-toolbar";
 import { buildFilterOptions } from "./filter-options";
 import { SWITCH_MS } from "../../ui/switch-track";
-import { LANES, boardKeyReducer, clampFocus, boardLaneLayout, type BoardFocus, type LaneShape } from "./navigation";
+import { LANES, boardKeyReducer, clampFocus, boardLaneLayout, steadyWidth, type BoardFocus, type LaneShape } from "./navigation";
 import { newLook } from "../look";
 import { useCardView } from "../card-view";
 import { setBoardView, useBoardView } from "../board-view";
 import { BarIcon, LookLead, LookTail } from "./look-bar";
-import { TagsView } from "./tags-view";
+import { DETAILS_SETTLED_MS, TagsView } from "./tags-view";
 import { useCardViewKey } from "./project-strip";
 import { tagCardOrder, tagRows } from "./tags-model";
 import { menuChrome } from "../../ui/menu/menu-model";
@@ -378,16 +378,18 @@ export function DesktopBoard(props: {
     : sidebarWidth(boardWidth, dragWidth ?? preferredWidth, narrow || floating ? "floating" : "inline", sidebarMin);
   const lanesWidth = Math.max(0, boardWidth - (inline ? panelWidth + SIDEBAR.gap : 0));
   const laneSizing = touch ? "stable" : "fit";
-  const laneWidth = boardLaneLayout(boardWidth, laneOrder, collapsed, board.laneWidth, lanesWidth, laneSizing).laneWidth;
-  // What the user sized the lanes with: a change to it eases the lanes to their new widths.
-  const sizing = `${collapsedState.filter((id) => id !== "archived").join()}|${board.laneWidth}`;
-  const archivedSwitch = useArchivedSwitch(laneOrder, lanes.archived, laneWidth, board.visible);
-  // An outgoing lane still occupies its slot until the complete panel has slid out.
-  const layout = boardLaneLayout(boardWidth, archivedSwitch.drawn, collapsedState, board.laneWidth, lanesWidth, laneSizing);
   // From the window, never from the lanes: the lanes get what these columns leave, so sizing these by the
   // lanes fed back (narrower lanes, narrower columns, wider lanes…) and the columns shook.
   const slackWidth = sideColumnWidth(windowWidth, 0.18, 260, 340);
   const todoWidth = sideColumnWidth(windowWidth, 0.17, 250, 320);
+  // This fork's look: no sidebar changes a card's width; the row scrolls or leaves room instead.
+  const sizingWidth = look && !touch ? steadyWidth(windowWidth, slackWidth + todoWidth) : boardWidth;
+  const laneWidth = boardLaneLayout(sizingWidth, laneOrder, collapsed, board.laneWidth, lanesWidth, laneSizing).laneWidth;
+  // What the user sized the lanes with: a change to it eases the lanes to their new widths.
+  const sizing = `${collapsedState.filter((id) => id !== "archived").join()}|${board.laneWidth}`;
+  const archivedSwitch = useArchivedSwitch(laneOrder, lanes.archived, laneWidth, board.visible);
+  // An outgoing lane still occupies its slot until the complete panel has slid out.
+  const layout = boardLaneLayout(sizingWidth, archivedSwitch.drawn, collapsedState, board.laneWidth, lanesWidth, laneSizing);
   const keysWidth = sideColumnWidth(windowWidth, 0.16, 240, 300);
   // A floating panel covers the lanes' right side: the row scrolls far enough for the last lane to come out from under it.
   const coverRoom = floating && !inSheet ? panelWidth + (tabletFloating ? 0 : SIDEBAR.gap) : 0;
@@ -439,8 +441,8 @@ export function DesktopBoard(props: {
   const tags = useBoardProjects();
   const tagOf = useProjectMap();
   const tagOrder = useMemo(() => (byTag ? tagCardOrder(tagRows(tags, tagOf, lanes).rows) : []), [byTag, tags, tagOf, lanes]);
-  const latest = useRef({ board, live, emptyLanesSwitch, focus, shapes, menu, searchExpanded, selection, floating, open, narrow, preferred: preference.open, toggleSidebar, boardWidth, lanesWidth, inSheet, floatWidth, laneWidth: layout.laneWidth, collapsed, byTag, tagOrder });
-  latest.current = { board, live, emptyLanesSwitch, focus, shapes, menu, searchExpanded, selection, floating, open, narrow, preferred: preference.open, toggleSidebar, boardWidth, lanesWidth, inSheet, floatWidth, laneWidth: layout.laneWidth, collapsed, byTag, tagOrder };
+  const latest = useRef({ board, live, emptyLanesSwitch, focus, shapes, menu, searchExpanded, selection, floating, open, narrow, preferred: preference.open, toggleSidebar, boardWidth, sizingWidth, lanesWidth, inSheet, floatWidth, laneWidth: layout.laneWidth, collapsed, byTag, tagOrder });
+  latest.current = { board, live, emptyLanesSwitch, focus, shapes, menu, searchExpanded, selection, floating, open, narrow, preferred: preference.open, toggleSidebar, boardWidth, sizingWidth, lanesWidth, inSheet, floatWidth, laneWidth: layout.laneWidth, collapsed, byTag, tagOrder };
   const sheetMode = mode === "sheet";
   const sheetModeRef = useRef(sheetMode);
   sheetModeRef.current = sheetMode;
@@ -462,7 +464,7 @@ export function DesktopBoard(props: {
   dragViewRef.current = (width: number) => {
     if (floating) return lanesInView(laneOrder, collapsed, layout.laneWidth, rowScrollX.current, lanesWidth - sidebarWidth(boardWidth, width, "floating", sidebarMin) - SIDEBAR.gap);
     const viewport = Math.max(0, boardWidth - sidebarWidth(boardWidth, width, "inline", sidebarMin) - SIDEBAR.gap);
-    const lanes = boardLaneLayout(boardWidth, archivedSwitch.drawn, collapsedState, board.laneWidth, viewport, laneSizing);
+    const lanes = boardLaneLayout(sizingWidth, archivedSwitch.drawn, collapsedState, board.laneWidth, viewport, laneSizing);
     return `${lanes.scroll}${lanesInView(laneOrder, collapsed, lanes.laneWidth, rowScrollX.current, viewport)}`;
   };
   // The same for the tablet's floating panel, which covers the lanes' right side.
@@ -505,7 +507,7 @@ export function DesktopBoard(props: {
   // sheet covers no lane's side (`cover` 0), but a lane clicked at the
   // board's edge still comes into view whole.
   // `laneWidth` is the lanes' width once a lane about to open has opened. True when the row scrolls.
-  const uncover = useCallback((lane: LaneId, cover: number, laneWidth = latest.current.laneWidth) => {
+  const uncover = useCallback((lane: LaneId, cover: number, laneWidth = latest.current.laneWidth, delay = 50) => {
     const now = latest.current;
     const order = now.board.laneOrder;
     const index = order.indexOf(lane);
@@ -516,7 +518,7 @@ export function DesktopBoard(props: {
     if (right - x <= visible && left - LANES.edge >= x) return false;
     const target = Math.max(0, Math.min(left - LANES.edge, right - visible));
     // After the render that gives the row its room to scroll under the panel.
-    setTimeout(() => rowRef.current?.scrollTo({ x: target, animated: true }), 50);
+    setTimeout(() => rowRef.current?.scrollTo({ x: target, animated: true }), delay);
     return true;
   }, []);
 
@@ -530,7 +532,7 @@ export function DesktopBoard(props: {
       const now = latest.current;
       const folded = now.collapsed.includes(lane);
       if (folded) setCollapsed((current) => current.filter((id) => id !== lane));
-      const laneWidth = folded ? boardLaneLayout(now.boardWidth, now.board.laneOrder, now.collapsed.filter((id) => id !== lane), now.board.laneWidth, now.lanesWidth, laneSizing).laneWidth : now.laneWidth;
+      const laneWidth = folded ? boardLaneLayout(now.sizingWidth, now.board.laneOrder, now.collapsed.filter((id) => id !== lane), now.board.laneWidth, now.lanesWidth, laneSizing).laneWidth : now.laneWidth;
       const cover = now.inSheet ? LANES.edge : now.floating ? now.floatWidth + (touch ? SIDEBAR.gap : 2 * SIDEBAR.gap) : now.boardWidth - now.lanesWidth;
       const scrolled = uncover(lane, cover, laneWidth);
       setFlash((was) => ({ lane, key: (was?.key ?? 0) + 1, delay: scrolled ? LANE_FLASH.afterScrollMs : 0 }));
@@ -571,7 +573,11 @@ export function DesktopBoard(props: {
       dispatch({ type: "click", id: card.id, parent });
       const now = latest.current;
       if (!now.open) setShown("card");
-      if (!now.narrow && now.preferred) return;
+      if (!now.narrow && now.preferred) {
+        // This fork's look: the lanes keep their width, so the card's lane scrolls to where the details beside it leave room.
+        if (look && !touch && !now.byTag) uncover(card.lane, now.floatWidth + SIDEBAR.gap, now.laneWidth, now.open ? 50 : DETAILS_SETTLED_MS);
+        return;
+      }
       if (sheetModeRef.current && touch) {
         // The sheet covers the lanes' lower part: the card's list brings it to the top, above the sheet.
         const location = findCard(now.board.lanes, card.id);
@@ -581,7 +587,7 @@ export function DesktopBoard(props: {
         uncover(card.lane, now.floatWidth + (touch ? SIDEBAR.gap : 2 * SIDEBAR.gap));
       }
     },
-    [touch, uncover, scrollTo],
+    [touch, uncover, scrollTo, look],
   );
   // This fork: the toolbar's Overseer button shows the Overseer's card, as a click does.
   useOverseerSelect(board.cardById, showCard);
@@ -974,7 +980,7 @@ export function DesktopBoard(props: {
         <View style={{ flex: 1, minWidth: 0, minHeight: 0 }} {...(touch ? null : blankPress)}>
           <LaneMotionProvider value={motion}>
             {boardWidth > 0 && byTag ? (
-              <TagsView board={board} theme={theme} width={lanesWidth} callbacks={callbacks} focusId={focus ? lanes[focus.lane].cards[focus.index]?.id : null} currentId={open ? selection.id : null} coverRoom={coverRoom} />
+              <TagsView board={board} theme={theme} width={lanesWidth} sizingWidth={sizingWidth} callbacks={callbacks} focusId={focus ? lanes[focus.lane].cards[focus.index]?.id : null} currentId={open ? selection.id : null} coverRoom={coverRoom} />
             ) : boardWidth > 0 ? (
               <ScrollView
                 ref={rowRef}
