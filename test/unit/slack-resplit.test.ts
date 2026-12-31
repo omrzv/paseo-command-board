@@ -23,8 +23,9 @@ describe("slack re-split", () => {
       if (method === "users.info") return { ok: true, user: { profile: { display_name: "dana" } } };
       if (method === "search.messages") return { ok: true, messages: { matches: [] } };
       if (method === "conversations.history") return { ok: true, messages: [
-        { ts: t2, user: "U1", text: second, files: [{ name: "batch.csv", filetype: "csv", size: 5 }] },
-        { ts: t1, user: "U1", text: first },
+        { ts: t2, user: "U1", bot_id: "B1", text: second, files: [{ name: "batch.csv", filetype: "csv", size: 5 }] },
+        { ts: t1, user: "U1", bot_id: "B1", text: first },
+        { ts: ((Number(t1) + 30)).toFixed(6), user: "U9", text: "someone else" },
       ] };
       throw new Error(`unexpected ${method}`);
     };

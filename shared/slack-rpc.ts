@@ -37,6 +37,7 @@ export const slackItemSchema = z.object({
   files: z.array(z.object({ name: z.string(), type: z.string().optional(), size: z.number().optional() })).optional(),
   /** Read again once to undo an old fold of several full messages (`server/slack.ts`). */
   splitChecked: z.boolean().optional(),
+  splitV: z.number().optional(),
 });
 export type SlackItem = z.output<typeof slackItemSchema>;
 

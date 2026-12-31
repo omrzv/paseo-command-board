@@ -182,6 +182,8 @@ export function safeFileName(name: string): string {
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_FILES = 10;
 const BACKFILL_PER_SCAN = 15;
+/** Raised when the split check changes, so cards it passed over are read again. */
+const SPLIT_VERSION = 2;
 
 /** The thread a message sits in, or none. */
 const threadKey = (message: RawMessage) => (message.threadTs && message.threadTs !== message.ts ? message.threadTs : "");
@@ -517,7 +519,7 @@ export function createSlackInbox(options: {
    */
   async function resplitBursts(token: string, items: SlackItem[]): Promise<RawMessage[]> {
     const out: RawMessage[] = [];
-    const candidates = items.filter((item) => item.state === "open" && item.splitChecked !== true
+    const candidates = items.filter((item) => item.state === "open" && item.splitV !== SPLIT_VERSION
       && item.at - Number(item.id.slice(item.id.indexOf(":") + 1)) * 1000 > 1000).slice(0, BACKFILL_PER_SCAN);
     for (const item of candidates) {
       const ts = item.id.slice(item.id.indexOf(":") + 1);
@@ -531,8 +533,10 @@ export function createSlackInbox(options: {
       } catch {
         continue;
       }
-      item.splitChecked = true;
-      const own = raw.filter((message) => message.user && !message.bot_id && Number(message.ts) >= Number(ts) - 0.0005 && Number(message.ts) <= Number(last) + 0.0005)
+      item.splitV = SPLIT_VERSION;
+      // The sender is whoever wrote the card's first message (people posting through an app carry a bot_id too).
+      const sender = raw.find((message) => message.ts === ts)?.user;
+      const own = raw.filter((message) => message.user && message.user === sender && Number(message.ts) >= Number(ts) - 0.0005 && Number(message.ts) <= Number(last) + 0.0005)
         .map((message): RawMessage => ({ channelId: item.channelId, where: item.where, user: message.user!, text: withFileNames(message.text, message.files), files: fileRefs(message.files), ts: message.ts, threadTs: item.threadTs, direct: item.direct, incoming: true }));
       const groups = groupBursts(own);
       if (groups.length < 2 || `${groups[0]!.channelId}:${groups[0]!.ts}` !== item.id) continue;
