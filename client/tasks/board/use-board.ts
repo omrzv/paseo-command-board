@@ -46,6 +46,7 @@ import {
 import { BOARD_STRINGS, type BoardStrings } from "./strings";
 import { useBoardClock, useBoardVisible } from "./visibility";
 import { useTaskAvailability } from "../availability";
+import { useFilledRange } from "./fill-range";
 import { useSearchHistory } from "./search-history";
 import { taskIssueText } from "../cards/availability-tag";
 import type { TaskOperation } from "../../../shared/task-availability";
@@ -330,6 +331,7 @@ export function useBoard(
   const visible = useBoardVisible(rootRef, compact);
   const availability = useTaskAvailability(useCarriedTasks(hostId, options, useTasks(paseo, options, lingerBoard)), visible, hostId);
   const tasks = availability.tasks;
+  useFilledRange(tasks, doneWindow, newLook() && visible && !searching);
   const searchHistoryLoading = useSearchHistory(tasks, filters.query, visible, searchCancelled);
   useEffect(() => {
     if (tasks.error) toast.error(tasks.error);

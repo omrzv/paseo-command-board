@@ -10,7 +10,7 @@ import { useBoardProjects, useProjectMap } from "../data/checkbacks";
 import { lookColors, type LookColors } from "../look-colors";
 import type { TaskCard } from "../model";
 import { TaskText as Text } from "../typography";
-import { CardCell, laneHue } from "./board-parts";
+import { CardCell, LoadMoreRow, WindowSegments, laneHue } from "./board-parts";
 import { tagIcon } from "./tag-icon";
 import { columnScroll, DONE_SHOWN, TABLE, TABLE_LANES, tableLayout, tagRows, type TableLane, type TagRow } from "./tags-model";
 import type { BoardController } from "./use-board";
@@ -61,7 +61,8 @@ export function TagsView(props: { board: BoardController; theme: PluginTheme; co
     const first = compact ? 0 : DONE_SHOWN;
     return (
       <>
-        {(open ? all : all.slice(0, first)).map(cardOf)}
+        {/* The card whose details are open stays in sight, folded or not. */}
+        {(open ? all : all.filter((card, index) => index < first || card.id === props.currentId)).map(cardOf)}
         {all.length > first ? (
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} testID={`tag-done-${keyOf(row)}`} onPress={() => toggle(keyOf(row))} hitSlop={compact ? 6 : 2} style={{ minHeight: compact ? 32 : 20, paddingHorizontal: 6, flexDirection: "row", alignItems: "center", gap: 4 }}>
             <Icon name={open ? "ChevronUp" : "ChevronDown"} size={11} color={tokens.foregroundMuted} />
@@ -72,8 +73,10 @@ export function TagsView(props: { board: BoardController; theme: PluginTheme; co
     );
   };
   const band = (colors: LookColors) => mix(tokens.surface0, colors.solid, tokens.isDark ? 0.24 : 0.17);
+  const range = board.params.doneWindow ?? board.defaults.doneWindow;
   const footer = (
     <>
+      {!board.params.query.trim() && (lanes.done.hasMore || lanes.done.loading) ? <LoadMoreRow shown={lanes.done.cards.length} loading={lanes.done.loading} onPress={board.tasks.loadMoreDone} theme={theme} strings={board.strings} large={compact} /> : null}
       {lanes.archived.cards.length ? (
         <View style={{ gap: 6 }}>
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: opened.has("archived") }} testID="table-archived" onPress={() => toggle("archived")} style={{ minHeight: compact ? 40 : 26, paddingHorizontal: 6, flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -136,6 +139,9 @@ export function TagsView(props: { board: BoardController; theme: PluginTheme; co
                 <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: laneHue(theme, lane) }} />
                 <Text accessibilityRole="header" style={{ fontSize: 14.2, fontWeight: "600", color: tokens.foreground }}>{board.strings.lanes[lane]}</Text>
                 <Text style={{ fontSize: 14.2, color: tokens.foregroundMuted }}>{lanes[lane].cards.length}</Text>
+                <View style={{ flex: 1 }} />
+                {lane === "review" && !board.params.query.trim() ? <Text style={{ marginRight: 8, fontSize: 12.5, color: tokens.foregroundMuted }}>{board.strings.windows[range]}</Text> : null}
+                {lane === "done" ? <WindowSegments value={range} onChange={(doneWindow) => board.setParams((params) => ({ ...params, doneWindow }))} theme={theme} strings={board.strings} tip={board.strings.tips.doneWindow} marks /> : null}
               </View>
             ))}
           </View>

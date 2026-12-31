@@ -111,7 +111,7 @@ import { detailGutter, detailScrollProps, outsideIndicator } from "./detail-scro
 import { sectionClosed, useSectionChoices, useSearchSectionChoices } from "./detail-collapse";
 import { prepareSubtaskToggle, SubtaskPanel } from "./subtask-panel";
 import { tipProps } from "./card-hints";
-import { useAgentProject } from "../data/checkbacks";
+import { useAgentName, useAgentProject } from "../data/checkbacks";
 import { newLook } from "../look";
 import { lookColors } from "../look-colors";
 import { FoldedText } from "./folded-text";
@@ -1165,6 +1165,8 @@ function DetailStatusRow(props: Inner & { fixed?: boolean }) {
   // This fork's look: the card's tag colour across the top, its name on it, with white text and icons.
   const tag = useAgentProject(card.id);
   const parentTagged = useAgentProject(card.parent?.id);
+  // The name its card shows, not the agent's own title.
+  const name = useAgentName(card.id) ?? card.title;
   const band = newLook() && props.fixed ? lookColors((tag ?? parentTagged)?.color, props.tokens.isDark).solid : null;
   const tokens = band ? { ...props.tokens, foreground: "#ffffff", foregroundMuted: "rgba(255,255,255,0.88)", card: { ...props.tokens.card, background: band } } : props.tokens;
   const scale = useTasksFontScale();
@@ -1182,7 +1184,7 @@ function DetailStatusRow(props: Inner & { fixed?: boolean }) {
     <View testID="detail-status-row" style={[{ minHeight: m.round, flexDirection: "row", alignItems: "center", gap: 6 }, props.fixed ? { paddingHorizontal: m.padH, paddingTop: 8, backgroundColor: tokens.card.background, borderTopLeftRadius: DETAIL_CARD.radius, borderTopRightRadius: DETAIL_CARD.radius } : null, band ? { paddingBottom: 8, marginBottom: 8 } : null]}>
       {band ? (
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text testID="detail-band-title" numberOfLines={1} style={{ fontSize: F.base, fontWeight: "700", color: tokens.foreground }}>{card.title}</Text>
+          <Text testID="detail-band-title" numberOfLines={1} style={{ fontSize: F.base, fontWeight: "700", color: tokens.foreground }}>{name}</Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             {tag ?? parentTagged ? <Text testID="detail-tag" numberOfLines={1} style={{ flexShrink: 1, fontSize: F.sm, fontWeight: "600", color: tokens.foreground }}>{(tag ?? parentTagged)!.name}</Text> : null}
             <Text numberOfLines={1} style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>{card.stoppedManually ? cardText.details.stoppedTitle : cardText.status[card.status]}</Text>
