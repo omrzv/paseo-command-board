@@ -5,7 +5,7 @@ import { DictateInline } from "../cards/dictate-button";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { withAlpha } from "../../components/theme-tokens";
+import { mix, withAlpha } from "../../components/theme-tokens";
 import { openLink } from "../../components/open-link";
 import { TaskText as Text, HOST_FONT as F } from "../typography";
 import { customEmojiParts, slackEmoji } from "../../../shared/slack-emoji";
@@ -30,7 +30,7 @@ import { ChannelLinksSection } from "./channel-links";
 import type { TaskCard } from "../model";
 import { newLook } from "../look";
 import { useHover } from "../../ui/use-hover";
-import { COLUMN_COUNT, COLUMN_TITLE, Initials, LookButton, LookIconButton } from "./look-people";
+import { COLUMN_COUNT, COLUMN_TITLE, Initials, LookButton, LookIconButton, personColor, useTeamColors } from "./look-people";
 
 const POLL_MS = 30_000;
 const COLLAPSED_WIDTH = 40;
@@ -169,7 +169,7 @@ export function SlackColumn(props: { theme: PluginTheme; width: number; visible:
         {!status.connected ? (
           <View style={{ paddingLeft: 7 }}><ConnectForm tokens={tokens} onConnected={(next) => { setStatus(next); refresh(); }} /></View>
         ) : (
-          <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={{ gap: 2, paddingTop: 2, paddingBottom: 16 }}>
+          <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ flex: 1 }} contentContainerStyle={{ gap: 5, paddingTop: 2, paddingBottom: 16 }}>
             {linksOpen ? <ChannelLinksSection tokens={tokens} tint={SLACK_COLOR} /> : null}
             {status.error ? <Text style={{ fontSize: F.sm, paddingHorizontal: 7, color: tokens.danger }}>{status.error}</Text> : null}
             {open.length === 0 && messages.length === 0 ? (
@@ -247,7 +247,9 @@ function SlackCard(props: { /** No pointer to hover with: the buttons stay out. 
   // This fork: the agent picker under the buttons, open after Agent.
   const forward = useSlackForward();
   const [picking, setPicking] = useState(false);
-  const tint = item.kind === "review" ? tokens.accent : item.kind === "question" ? tokens.status.warning : item.kind === "message" ? tokens.foregroundMuted : SLACK_COLOR;
+  useTeamColors();
+  const look = newLook();
+  const tint = item.kind === "review" ? tokens.accent : item.kind === "question" ? tokens.status.warning : item.kind === "message" ? tokens.foregroundMuted : look && tokens.isDark ? "#c07acb" : SLACK_COLOR;
   // A plain message has no task title: its own words are the card.
   const plain = item.kind === "message";
   const rootRef = useRef<View>(null);
@@ -276,14 +278,19 @@ function SlackCard(props: { /** No pointer to hover with: the buttons stay out. 
     );
     return (
       <View ref={rootRef} testID={`slack-card-${item.id}`}
-        style={{ borderRadius: 9, paddingVertical: props.touch ? 9 : 6, paddingHorizontal: 7, gap: 5, opacity: closed && !expanded ? 0.55 : 1, backgroundColor: raised ? (tokens.isDark ? tokens.surface2 : "#ffffff") : hovered ? withAlpha(tokens.foreground, 0.045) : "transparent", ...(raised && !tokens.isDark ? { boxShadow: "0 0 0 1px rgba(18,22,32,.07), 0 1px 3px rgba(18,22,32,.07)" } : null) }}>
+        style={{ borderRadius: 9, paddingVertical: props.touch ? 9 : 7, paddingRight: 8, paddingLeft: 11, gap: 5, overflow: "hidden", opacity: closed && !expanded ? 0.55 : 1, backgroundColor: mix(raised && tokens.isDark ? tokens.surface2 : tokens.card.background, tint, (plain ? 0.05 : tokens.isDark ? 0.2 : 0.1) + (hovered && !raised ? 0.04 : 0)), ...(raised && !tokens.isDark ? { boxShadow: "0 0 0 1px rgba(18,22,32,.07), 0 1px 3px rgba(18,22,32,.07)" } : null) }}>
+        <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 4, backgroundColor: tint }} />
         <Pressable accessibilityRole="button" accessibilityLabel={expanded ? "Collapse message" : "Show the whole message"} onPress={() => setExpanded((was) => !was)} style={{ flexDirection: "row", gap: 8 }}>
-          <Initials name={item.from} tokens={tokens} size={props.touch ? 26 : 21} />
+          <Initials name={item.from} tokens={tokens} size={props.touch ? 26 : 21} color={personColor(item.from, tokens.isDark)} />
           <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
               <Text numberOfLines={1} style={{ flexShrink: 0, maxWidth: "60%", fontSize: 13.5, fontWeight: "600", color: tokens.foreground }}>{item.from}</Text>
               <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, fontSize: 12.5, color: tokens.foregroundMuted }}>{item.direct ? "Direct message" : item.where}</Text>
               <Text style={{ fontSize: 12.5, color: tokens.foregroundMuted }}>{shortAge(item.at)}</Text>
+            </View>
+            <View testID="slack-kind" style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 4, marginVertical: 1, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, backgroundColor: mix(tint, "#000000", tokens.isDark ? 0.35 : 0.06) }}>
+              <Icon name={KIND_ICON[item.kind]} size={10} color="#ffffff" />
+              <Text style={{ fontSize: 12, fontWeight: "600", color: "#ffffff" }}>{KIND_LABEL[item.kind]}</Text>
             </View>
             {plain ? null : <Text numberOfLines={expanded ? undefined : 2} style={{ fontSize: 13.8, fontWeight: "600", color: tokens.foreground, textDecorationLine: closed ? "line-through" : "none" }}>{words(item.title)}</Text>}
             <LinkedText text={slackEmoji(item.text)} emoji={props.emoji} linkColor={tokens.accentText} numberOfLines={expanded ? undefined : plain ? 3 : 2} selectable={expanded && Platform.OS !== "android"}

@@ -117,6 +117,21 @@ describe("the Slack card's Agent button", () => {
     expect(renderer!.root.findAll((node) => node.props.testID === "slack-agent-picker")).toHaveLength(0);
   });
 
+  it("offers only the person's own agents, not a subagent or one another agent started", async () => {
+    agents.push(
+      { ...card("a-sub", "Helper", "review", "2026-12-08T11:50:00Z"), subagent: { subtitle: "", type: "x" } } as unknown as TaskCard,
+      { ...card("a-child", "Started by another", "review", "2026-12-08T11:55:00Z"), parent: { id: "a-new", title: "Fix the deploy pipeline" } } as unknown as TaskCard,
+    );
+    try {
+      await mount(vi.fn(async () => {}));
+      await act(async () => button("Agent").props.onPress());
+      const options = renderer!.root.findAll((node) => typeof node.type === "string" && String(node.props.testID ?? "").startsWith("slack-agent-option-"));
+      expect(options.map((node) => node.props.testID)).toEqual(["slack-agent-option-a-new", "slack-agent-option-a-old"]);
+    } finally {
+      agents.length = 3;
+    }
+  });
+
   it("keeps the picker and shows the error when the send fails", async () => {
     const send = vi.fn(async () => { throw new Error("agent is gone"); });
     const { setState } = await mount(send);

@@ -3,7 +3,7 @@ import { Platform, Pressable, ScrollView, TextInput, View, type TextStyle } from
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { withAlpha } from "../../components/theme-tokens";
+import { mix, withAlpha } from "../../components/theme-tokens";
 import { openLink } from "../../components/open-link";
 import { TaskText as Text, HOST_FONT as F } from "../typography";
 import { taskTokens, type TaskTokens } from "../cards/tokens";
@@ -24,8 +24,9 @@ const POLL_MS = 30_000;
 const INPUT = { outlineStyle: "none" } as unknown as TextStyle;
 const FILL = { flex: 1, minHeight: 0, paddingLeft: 12, paddingRight: 4, paddingTop: 4 } as const;
 import { newLook } from "../look";
+import { lookColors } from "../look-colors";
 import { useHover } from "../../ui/use-hover";
-import { COLUMN_COUNT, COLUMN_TITLE, Initials, LookIconButton } from "./look-people";
+import { COLUMN_COUNT, COLUMN_TITLE, Initials, LookIconButton, rememberTeam } from "./look-people";
 
 const STATUS_LABEL: Record<TeamStatus, string> = { todo: "To do", doing: "Doing", blocked: "Blocked", done: "Done" };
 const STATUS_RANK: Record<TeamStatus, number> = { blocked: 0, doing: 1, todo: 2, done: 3 };
@@ -101,6 +102,7 @@ export function TeamColumn(props: { theme: PluginTheme; visible: boolean; /** Th
     void rpc.current.list({}).then((result) => {
       if (!Array.isArray(result?.members)) return;
       setMembers(result.members);
+      rememberTeam(result.members);
       setTasks(result.tasks);
       setSuggestions(result.suggestions);
       setManager(result.manager ?? null);
@@ -227,16 +229,16 @@ export function TeamColumn(props: { theme: PluginTheme; visible: boolean; /** Th
           const counts = memberCounts(group.tasks, today);
           if (look) {
             return (
-              <View key={groupKey} testID={`team-group-${groupKey}`}>
+              <View key={groupKey} testID={`team-group-${groupKey}`} style={{ gap: 3 }}>
                 <View ref={drag.header(groupKey) as never} collapsable={false} style={{ flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, backgroundColor: drag.dragging && drag.target?.group === groupKey ? withAlpha(tokens.foreground, 0.08) : "transparent" }}>
-                  {group.id ? <Initials name={group.name} tokens={tokens} size={18} /> : null}
-                  <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 13.5, fontWeight: "600", color: group.id ? tokens.foreground : tokens.foregroundMuted }}>{group.name}</Text>
+                  {group.id ? <Initials name={group.name} tokens={tokens} size={18} color={group.color ?? undefined} /> : null}
+                  <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 13.8, fontWeight: "700", color: group.color ? lookColors(group.color, tokens.isDark).ink : tokens.foregroundMuted }}>{group.name}</Text>
                   {group.role ? <Text numberOfLines={1} style={{ flexShrink: 2, fontSize: 12.3, color: tokens.foregroundMuted }}>{group.role}</Text> : null}
                   <View style={{ flex: 1 }} />
                   {shown.length === 0 ? <Text style={{ fontSize: 12.3, color: tokens.foregroundMuted }}>Free</Text> : null}
                   {counts.overdue ? <Text style={{ fontSize: 12.3, fontWeight: "600", color: tokens.status.warning }}>{`${counts.overdue} late`}</Text> : null}
                 </View>
-                {[...withDropLines(openShown, drag, groupKey, tokens.accent, (task) => renderTask(task, true)), ...doneShown.map((task) => renderTask(task, false))]}
+                {[...withDropLines(openShown, drag, groupKey, group.color ?? tokens.accent, (task) => renderTask(task, true)), ...doneShown.map((task) => renderTask(task, false))]}
               </View>
             );
           }
@@ -350,16 +352,17 @@ function TaskRow(props: {
   const register = props.drag?.row(task.id, props.group);
   const field = [{ fontSize: F.sm, color: tokens.foreground, paddingVertical: 6, paddingHorizontal: 8, borderRadius: 6, backgroundColor: withAlpha(tokens.foreground, 0.05) }, INPUT];
   return (
-    <View ref={(node) => { rootRef.current = node; register?.(node); }} collapsable={false} testID={`team-task-${task.id}`} style={look ? { borderRadius: 7, paddingHorizontal: 7, paddingVertical: 3, gap: 7, opacity: props.drag?.dragging === task.id ? 0.4 : task.status === "done" && !props.open ? 0.55 : 1,
-      backgroundColor: props.open ? (tokens.isDark ? tokens.surface2 : "#ffffff") : hovered ? withAlpha(tokens.foreground, 0.045) : "transparent", ...(props.open && !tokens.isDark ? { boxShadow: "0 0 0 1px rgba(18,22,32,.07), 0 1px 3px rgba(18,22,32,.07)" } : null) } : { borderRadius: 9, borderWidth: 1, borderColor: props.open ? withAlpha(props.tint ?? tokens.accent, 0.7) : tokens.card.border, backgroundColor: tokens.card.background, paddingHorizontal: 8, paddingLeft: 11, paddingVertical: 6, gap: 6, opacity: props.drag?.dragging === task.id ? 0.4 : task.status === "done" && !props.open ? 0.55 : 1, overflow: "hidden" }}>
+    <View ref={(node) => { rootRef.current = node; register?.(node); }} collapsable={false} testID={`team-task-${task.id}`} style={look ? { borderRadius: 7, paddingRight: 7, paddingLeft: 9, paddingVertical: 4, gap: 7, overflow: "hidden", opacity: props.drag?.dragging === task.id ? 0.4 : task.status === "done" && !props.open ? 0.55 : 1,
+      backgroundColor: mix(props.open && tokens.isDark ? tokens.surface2 : tokens.card.background, props.tint ? lookColors(props.tint, tokens.isDark).solid : tokens.foreground, (props.tint ? (tokens.isDark ? 0.24 : 0.14) : 0.03) + (hovered && !props.open ? 0.04 : 0)), ...(props.open && !tokens.isDark ? { boxShadow: "0 0 0 1px rgba(18,22,32,.07), 0 1px 3px rgba(18,22,32,.07)" } : null) } : { borderRadius: 9, borderWidth: 1, borderColor: props.open ? withAlpha(props.tint ?? tokens.accent, 0.7) : tokens.card.border, backgroundColor: tokens.card.background, paddingHorizontal: 8, paddingLeft: 11, paddingVertical: 6, gap: 6, opacity: props.drag?.dragging === task.id ? 0.4 : task.status === "done" && !props.open ? 0.55 : 1, overflow: "hidden" }}>
+      {look && props.tint ? <View pointerEvents="none" testID="team-task-tint" style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 3.5, backgroundColor: lookColors(props.tint, tokens.isDark).solid }} /> : null}
       {look ? (
         <View style={{ flexDirection: "row", alignItems: "center" }}>
-          <Pressable accessibilityRole="button" accessibilityLabel={props.open ? `Close ${task.title}` : `Open ${task.title}`} onPress={props.onToggle} style={{ flex: 1, minWidth: 0, paddingLeft: 25, flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={props.open ? `Close ${task.title}` : `Open ${task.title}`} onPress={props.onToggle} style={{ flex: 1, minWidth: 0, paddingLeft: props.drag && Platform.OS === "web" ? 13 : 3, flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Text numberOfLines={props.open ? undefined : 1} style={{ flex: 1, minWidth: 0, fontSize: 13.2, color: tokens.foreground, textDecorationLine: task.status === "done" ? "line-through" : "none" }}>{task.title}</Text>
             {task.due ? <Text style={{ fontSize: 12.3, color: late ? tokens.danger : tokens.foregroundMuted }}>{dueText(task.due, props.today)}</Text> : null}
-            <Text style={{ fontSize: 12.3, fontWeight: task.status === "blocked" ? "600" : "400", color: task.status === "blocked" ? tokens.danger : tokens.foregroundMuted }}>{STATUS_LABEL[task.status]}</Text>
+            <View style={{ borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, backgroundColor: withAlpha(color, tokens.isDark ? 0.3 : 0.16) }}><Text style={{ fontSize: 11.8, fontWeight: "600", color: tokens.isDark ? tokens.foreground : color }}>{STATUS_LABEL[task.status]}</Text></View>
           </Pressable>
-          {props.drag ? <View style={Platform.OS === "web" ? { position: "absolute", left: 6, top: 0, bottom: 0, width: 12, opacity: hovered || props.drag.dragging === task.id ? 1 : 0 } : undefined}><DragHandle drag={props.drag} dragKey={task.id} color={tokens.foregroundMuted} /></View> : null}
+          {props.drag ? <View style={Platform.OS === "web" ? { position: "absolute", left: -4, top: 0, bottom: 0, width: 16, opacity: hovered || props.drag.dragging === task.id ? 1 : 0 } : undefined}><DragHandle drag={props.drag} dragKey={task.id} color={tokens.foregroundMuted} /></View> : null}
         </View>
       ) : <>
       {props.tint ? <View pointerEvents="none" testID="team-task-tint" style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 4, backgroundColor: props.tint }} /> : null}

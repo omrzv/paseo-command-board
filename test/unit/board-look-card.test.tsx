@@ -58,9 +58,18 @@ describe("a short card in the board's look", () => {
     expect(running.find("task-card-answers")).toHaveLength(0);
   });
 
-  it("keeps the answers on the row in the Tags view", () => {
-    const { find } = draw("row", { lane: "needs_input", permission: { kind: "tool", title: "Bash", summary: "make fuzz", remaining: 0 } }, { buttons });
-    expect(find("task-card-line")).toHaveLength(1);
+  it("shows a review card's whole sentence and what it asks, never cut", () => {
+    const summary = "Thirty two findings sorted, twenty eight are ready to send; INDEX.md lists them all in order.";
+    const { find } = draw("wash", { lane: "review", ask: { kind: "action", ask: "Read the list and pick the ones to send", decisions: [] }, insight: { agentTitle: "", generatedAt: 0, summary: `${summary} More detail.` } }, { onCheck: vi.fn() });
+    const sentence = find("task-card-sentence")[0]!;
+    expect(sentence.props.children).toBe(summary);
+    expect(sentence.props.numberOfLines).toBeUndefined();
+    expect(find("task-card-ask")[0]!.props.numberOfLines).toBeUndefined();
+  });
+
+  it("keeps the answers on the card in the table, without the tag the row already names", () => {
+    const { find } = draw("cell", { lane: "needs_input", permission: { kind: "tool", title: "Bash", summary: "make fuzz", remaining: 0 } }, { buttons });
     expect(find("task-card-answer-allow").length).toBeGreaterThan(0);
+    expect(find("task-card-project-name")).toHaveLength(0);
   });
 });

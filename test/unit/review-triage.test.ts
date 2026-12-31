@@ -114,4 +114,14 @@ describe("subagents have no card of their own (this fork)", () => {
     expect(withoutSubagentCards(lanes).running.cards.map((c) => c.id)).toEqual(["parent"]);
     expect(withoutSubagentCards(lanes).review).toBe(lanes.review);
   });
+
+  it("with a time range shows every card inside it, none folded as older, and leaves out what is past it", () => {
+    const day = 24 * 60;
+    const cards = [card("new", "review", "web", 5), card("five-days", "action", "web", 5 * day), card("two-weeks", "review", "web", 14 * day)];
+    const lanes = Object.fromEntries(LANE_ORDER.map((id) => [id, { id, cards: id === "review" ? cards : [], hasMore: false, loading: false }])) as unknown as Record<(typeof LANE_ORDER)[number], LaneModel>;
+    const shown = (ms: number | null) => { const review = withReviewInbox(lanes, false, NOW, { update: false, older: false }, { ms }).review; expect(review.reviewFolds?.older).toBe(0); return review.cards.map((item) => item.id); };
+    expect(shown(7 * day * 60_000)).toEqual(["five-days", "new"]);
+    expect(shown(day * 60_000)).toEqual(["new"]);
+    expect(shown(null)).toEqual(["five-days", "new", "two-weeks"]);
+  });
 });

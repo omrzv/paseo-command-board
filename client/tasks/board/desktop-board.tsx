@@ -22,7 +22,7 @@ import { detailsNeedCard } from "./details-need-card";
 import { useOverseerSelect } from "./overseer-button";
 import { useAutoOpenWaiting } from "./auto-open-waiting";
 import { useBoardProjects, useOverseerId, useProjectMap } from "../data/checkbacks";
-import { AssistantColumn, AssistantCorner, TabletAssistantFab } from "./assistant-panel";
+import { ASSISTANT_CORNER_ROOM, AssistantColumn, AssistantCorner, TabletAssistantFab } from "./assistant-panel";
 import { isShortcutMac } from "../open-shortcut";
 import { PeopleHideStrip, PeopleRail, readPeopleHidden, writePeopleHidden } from "./people-rail";
 import { hideFromReview } from "../actions/review-hidden";
@@ -50,9 +50,9 @@ import { newLook } from "../look";
 import { useCardView } from "../card-view";
 import { setBoardView, useBoardView } from "../board-view";
 import { BarIcon, LookLead, LookTail } from "./look-bar";
-import { TagsView, tagLineOrder } from "./tags-view";
+import { TagsView } from "./tags-view";
 import { useCardViewKey } from "./project-strip";
-import { tagColumnsFor, tagGroups } from "./tags-model";
+import { tagCardOrder, tagRows } from "./tags-model";
 import { menuChrome } from "../../ui/menu/menu-model";
 import { DetailsSidebar } from "./details-sidebar";
 import { SidebarFileBleed } from "../../details/file-preview";
@@ -442,7 +442,7 @@ export function DesktopBoard(props: {
   const floatWidth = touch ? tabletSidebarWidth(boardWidth, preference.floatingWidth) : sidebarWidth(boardWidth, preferredWidth, "floating");
   const tags = useBoardProjects();
   const tagOf = useProjectMap();
-  const tagOrder = useMemo(() => (byTag ? tagLineOrder(tagGroups(tags, tagOf, lanes).groups, tagColumnsFor(lanesWidth)) : []), [byTag, tags, tagOf, lanes, lanesWidth]);
+  const tagOrder = useMemo(() => (byTag ? tagCardOrder(tagRows(tags, tagOf, lanes).rows) : []), [byTag, tags, tagOf, lanes]);
   const latest = useRef({ board, live, emptyLanesSwitch, focus, shapes, menu, searchExpanded, selection, floating, open, narrow, preferred: preference.open, toggleSidebar, boardWidth, lanesWidth, inSheet, floatWidth, laneWidth: layout as LaneWidths, collapsed, byTag, tagOrder });
   latest.current = { board, live, emptyLanesSwitch, focus, shapes, menu, searchExpanded, selection, floating, open, narrow, preferred: preference.open, toggleSidebar, boardWidth, lanesWidth, inSheet, floatWidth, laneWidth: layout as LaneWidths, collapsed, byTag, tagOrder };
   const sheetMode = mode === "sheet";
@@ -1091,7 +1091,7 @@ export function DesktopBoard(props: {
       </View>
       {/* A tablet's toolbar has no Assistant button: a round one floats instead. */}
       {touch ? <TabletAssistantFab theme={theme} /> : null}
-      {look ? <AssistantCorner board={board} theme={theme} cover={open && !inSheet ? panelWidth + SIDEBAR.gap : 0} /> : null}
+      {look ? <AssistantCorner board={board} theme={theme} /> : null}
       {menu ? (
         <Pressable
           accessibilityLabel={strings.closeMenu}
@@ -1441,7 +1441,8 @@ function SidebarColumn(props: {
         paddingLeft: pad.left,
         paddingRight: pad.right,
         paddingTop: 4,
-        paddingBottom: 12,
+        // This fork's look: room under the panel for the Assistant's button, which keeps its corner.
+        paddingBottom: newLook() && Platform.OS === "web" ? ASSISTANT_CORNER_ROOM : 12,
         minHeight: 0,
         ...(Platform.OS === "web" ? sidebarSurface(props.theme.colors.surface0, taskTokens(props.theme).isDark) : { backgroundColor: props.theme.colors.surface0 }),
         zIndex: 1,
@@ -1833,7 +1834,6 @@ function PanelIcon(props: { theme: PluginTheme; icon: string; label: string; fol
   return <BarIcon theme={props.theme} icon={props.icon} label={`Hide ${props.label}`} active onPress={() => props.onFold(true)} testID={`panel-${props.label}`} />;
 }
 
-const LineSeparator = () => <View style={{ height: 2 }} />;
 const CardSeparator = () => <View style={{ height: 6 }} />;
 
 /** A lane draws again only when its own cards, its size or what its cards show changed, not when another lane did. */
@@ -1845,9 +1845,8 @@ function DesktopLaneView(props: DesktopLaneProps) {
   const scale = useTasksFontScale();
   const colors = theme.colors;
   const flashOpacity = useFlash(props.flash?.key ?? 0, props.flash?.delay ?? 0);
-  const short = useCardView() === "short";
   const look = newLook() && Platform.OS === "web";
-  const palette = look ? { ...boardPalette(theme), panel: "transparent" } : boardPalette(theme);
+  const palette = boardPalette(theme);
   const strings = board.strings;
   const ready = board.tasks.ready;
   const name = strings.lanes[lane.id];
@@ -1944,6 +1943,8 @@ function DesktopLaneView(props: DesktopLaneProps) {
         <LaneSwap key={props.collapsed ? "strip" : "list"} fade={resized.moving} width={shown}>
           {content}
         </LaneSwap>
+        {/* This fork's look: a clear edge around each state. */}
+        {look ? <View pointerEvents="none" style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderRadius: PANEL_RADIUS, borderWidth: 1, borderColor: taskTokens(theme).isDark ? "rgba(255,255,255,0.11)" : "rgba(18,22,32,0.1)" }} /> : null}
       </Animated.View>
     </Animated.View>
   );
@@ -1987,10 +1988,10 @@ function DesktopLaneView(props: DesktopLaneProps) {
         {...headerTap.pressIn}
         onPress={headerTap.tap(props.onBlank)}
         testID={`lane-header-${lane.id}`}
-        style={{ height: look ? 32 : taskControlHeight(40, scale), flexDirection: "row", alignItems: "center", gap: look ? 6 : 8, paddingLeft: look ? 6 : 14, paddingRight: look ? 2 : 8 }}
+        style={{ height: look ? 34 : taskControlHeight(40, scale), flexDirection: "row", alignItems: "center", gap: look ? 6 : 8, paddingLeft: look ? 10 : 14, paddingRight: look ? 5 : 8, ...(look ? { borderTopWidth: 2.5, borderTopColor: laneHue(theme, lane.id) } : null) }}
       >
-        {look ? null : <StatusIcon kind={LANE_STATUS[lane.id]} size={14} theme={theme} animated={board.visible} />}
-        <Text style={{ fontSize: titleSize, fontWeight: look ? "600" : "500", color: look && lane.id !== "needs_input" && lane.id !== "review" ? colors.foregroundMuted : colors.foreground }}>{name}</Text>
+        {<StatusIcon kind={LANE_STATUS[lane.id]} size={look ? 13 : 14} theme={theme} animated={board.visible} />}
+        <Text style={{ fontSize: titleSize, fontWeight: look ? "600" : "500", color: colors.foreground }}>{name}</Text>
         {ready ? (
           <RollingCount value={count} scope={board.scope} style={countStyle} />
         ) : (
@@ -1998,7 +1999,8 @@ function DesktopLaneView(props: DesktopLaneProps) {
         )}
         <View style={{ flex: 1 }} />
         {lane.id === "review" && !look ? <CatchUpButton count={count} theme={theme} language={board.language} /> : null}
-        {isHistoryLane(lane.id) ? (
+        {/* This look's Review follows the time range too, so it says which. */}
+        {isHistoryLane(lane.id) || (look && lane.id === "review" && !board.params.query.trim()) ? (
           <Text style={{ fontSize: F.sm, color: colors.foregroundMuted }}>{strings.windows[board.params.doneWindow ?? board.defaults.doneWindow]}</Text>
         ) : null}
         <HoverPressable hoverTheme={theme}
@@ -2044,8 +2046,8 @@ function DesktopLaneView(props: DesktopLaneProps) {
           keyExtractor={(card) => card.id}
           extraData={extraData}
           renderItem={renderItem}
-          ItemSeparatorComponent={!look ? Separator : lane.id === "needs_input" || lane.id === "review" || !short ? CardSeparator : LineSeparator}
-          contentContainerStyle={{ ...(look ? { paddingLeft: 4, paddingRight: 4 } : LANE_PAD), paddingTop: Platform.OS === "web" ? 4 : 2, paddingBottom: 8, ...(props.onBlank ? { flexGrow: 1 } : null) }}
+          ItemSeparatorComponent={look ? CardSeparator : Separator}
+          contentContainerStyle={{ ...(look ? { paddingLeft: 7, paddingRight: 7 } : LANE_PAD), paddingTop: Platform.OS === "web" ? 4 : 2, paddingBottom: 8, ...(props.onBlank ? { flexGrow: 1 } : null) }}
           initialNumToRender={8}
           maxToRenderPerBatch={LANE_BATCH}
           windowSize={7}

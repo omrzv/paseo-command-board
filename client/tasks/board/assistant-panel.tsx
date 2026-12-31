@@ -100,30 +100,30 @@ export function useAssistantWaiting(board: BoardController, polling: boolean): n
   return pendingCount(drafts) + (card?.permission ? 1 : 0) + (card?.ask && card.ask.kind !== "done" && card.ask.kind !== "working" ? 1 : 0);
 }
 
-/** This fork's look: a pill in the board's bottom right corner that opens the chat there; beside an open details panel it is a round button. */
-export function AssistantCorner(props: { board: BoardController; theme: PluginTheme; /** How much of the right edge the details cover. */ cover: number }) {
+/** This fork's look: a pill in the board's bottom right corner that opens the chat there. It never moves: an open details panel ends above it (`ASSISTANT_CORNER_ROOM`). */
+export const ASSISTANT_CORNER_ROOM = 54;
+
+export function AssistantCorner(props: { board: BoardController; theme: PluginTheme }) {
   const open = useAssistantOpen();
   const wide = useAssistantWide();
   const waiting = useAssistantWaiting(props.board, !open);
   const tokens = taskTokens(props.theme);
   const catchingUp = useCatchUpOpen();
   if (catchingUp || (open && wide)) return null;
-  const right = props.cover + 14;
   if (open) {
     return (
-      <View testID="assistant-chat" style={{ position: "absolute", right, bottom: 14, width: 340, height: 440, zIndex: 25, borderRadius: 12, overflow: "hidden", borderWidth: 1, borderColor: tokens.card.border, backgroundColor: tokens.isDark ? tokens.surface1 : tokens.surface0, boxShadow: "0 12px 40px rgba(0,0,0,.22), 0 2px 8px rgba(0,0,0,.12)" }}>
+      <View testID="assistant-chat" style={{ position: "absolute", right: 14, bottom: 14, width: 340, height: 440, zIndex: 25, borderRadius: 12, overflow: "hidden", borderWidth: 1, borderColor: tokens.card.border, backgroundColor: tokens.isDark ? tokens.surface1 : tokens.surface0, boxShadow: "0 12px 40px rgba(0,0,0,.22), 0 2px 8px rgba(0,0,0,.12)" }}>
         <AssistantPanel board={props.board} theme={props.theme} touch={false} onClose={() => setAssistantOpen(false)} resize={{ wide: false, onPress: () => setAssistantWide(true) }} />
       </View>
     );
   }
-  const round = props.cover > 0;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`Show the Assistant${waiting ? `, ${waiting} waiting for you` : ""}`} testID="board-assistant-button" onPress={toggleAssistant} {...tipProps("Show the Assistant (`)")}
-      style={{ position: "absolute", right, bottom: 14, zIndex: 25, height: 34, ...(round ? { width: 34 } : { paddingHorizontal: 12 }), borderRadius: 17, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, backgroundColor: tokens.foreground, boxShadow: "0 4px 14px rgba(0,0,0,.25)" }}>
+      style={{ position: "absolute", right: 14, bottom: 11, zIndex: 25, height: 34, paddingHorizontal: 12, borderRadius: 17, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, backgroundColor: tokens.foreground, boxShadow: "0 4px 14px rgba(0,0,0,.25)" }}>
       <Icon name="Sparkles" size={15} color={tokens.surface0} />
-      {round ? null : <Text style={{ fontSize: 14, fontWeight: "600", color: tokens.surface0 }}>Assistant</Text>}
+      <Text style={{ fontSize: 14, fontWeight: "600", color: tokens.surface0 }}>Assistant</Text>
       {waiting ? (
-        <View testID="assistant-waiting-count" style={{ ...(round ? { position: "absolute" as const, top: -3, right: -3 } : null), minWidth: 17, height: 17, paddingHorizontal: 4, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: "#dc3a2a" }}>
+        <View testID="assistant-waiting-count" style={{ minWidth: 17, height: 17, paddingHorizontal: 4, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: "#dc3a2a" }}>
           <Text style={{ fontSize: 12, fontWeight: "700", color: "#ffffff" }}>{waiting}</Text>
         </View>
       ) : null}

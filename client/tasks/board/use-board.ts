@@ -10,11 +10,12 @@ import type { PaseoApi } from "@getpaseo/client";
 import { useOverseerId, useProjectMap, useSpawned } from "../data/checkbacks";
 import { withoutCard, withoutCards, withoutHiddenReview, withoutSubagentCards } from "./without-card";
 import { boardHides } from "./hidden-cards";
+import { newLook } from "../look";
 import { NO_PROJECT, useBoardFilter } from "../board-filter";
 import { leanCards } from "../cards/lean-cards";
 import { isHiddenFromReview, useReviewHiddenVersion } from "../actions/review-hidden";
 import { dismissAsk } from "../actions/ask-dismissals";
-import { DEFAULT_TASKS_SETTINGS, TASKS_SETTINGS, effectiveCard, type CardSettings, type LaneWidth, type TasksSettings } from "../../../shared/tasks-settings";
+import { DEFAULT_TASKS_SETTINGS, TASKS_SETTINGS, doneWindowMs, effectiveCard, type CardSettings, type LaneWidth, type TasksSettings } from "../../../shared/tasks-settings";
 import { permissionButtons, respondToPermission, useArchiveControl, useReadControl, useStopControl, useUnarchiveControl, useUnreadControl, type ArchiveControl, type PermissionButton, type ReadControl, type StopControl, type UnarchiveControl, type UnreadControl } from "../actions";
 import type { CardCallbacks, TaskClock } from "../cards";
 import { filterLanes, openedTask, setTasksArchivedLane, useTasks, withSubagentCards, type TasksHandle } from "../data";
@@ -440,7 +441,7 @@ export function useBoard(
   // A lane whose cards and paging held keeps its identity, so it skips its render when another lane changes.
   // This fork: To review as an inbox, its updates and older cards folded until opened.
   const [reviewOpen, setReviewOpen] = useState<ReviewFolds["open"]>({ update: true, older: false });
-  const inbox = useMemo(() => withReviewInbox(sorted, sort !== null, Date.now(), reviewOpen), [sorted, sort, reviewOpen]);
+  const inbox = useMemo(() => withReviewInbox(sorted, sort !== null, Date.now(), reviewOpen, newLook() ? { ms: doneWindowMs(searching ? "all" : doneWindow) } : undefined), [sorted, sort, reviewOpen, searching, doneWindow]);
   const toggleReviewFold = useCallback((fold: "update" | "older") => setReviewOpen((was) => ({ ...was, [fold]: !was[fold] })), []);
   const lanesRef = useRef(inbox);
   const lanes = useMemo(() => keepSameLanes(lanesRef.current, inbox), [inbox]);

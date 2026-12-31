@@ -8,13 +8,15 @@ import { withAlpha } from "../../components/theme-tokens";
 import { TaskText as Text, HOST_FONT as F } from "../typography";
 import type { TaskTokens } from "../cards/tokens";
 import { formatRelative } from "../cards/format";
-import type { LaneId, TaskCard } from "../model";
+import type { TaskCard } from "../model";
 import { slackFilesRpc, type SlackItem } from "../../../shared/slack-rpc";
 import { slackFilesText } from "../../../shared/slack-files-text";
 export { slackFilesText };
 import { useAgentSend } from "../actions/pending-answers";
 import { slackEmoji } from "../../../shared/slack-emoji";
-import { agentNameOf, agentProjectOf, useAgentNames, useProjectMap } from "../data/checkbacks";
+import { agentNameOf, agentProjectOf, useAgentNames, useOverseerId, useProjectMap, useSpawned } from "../data/checkbacks";
+import { lookColors } from "../look-colors";
+import { boardHides } from "./hidden-cards";
 import { projectInk } from "../project-colors";
 import { shortState } from "../short-state";
 
@@ -64,13 +66,6 @@ export function forwardTargets(cards: Iterable<TaskCard>, query: string, limit =
 
 const INPUT = { outlineStyle: "none" } as unknown as TextStyle;
 
-function laneColor(lane: LaneId, tokens: TaskTokens): string {
-  if (lane === "needs_input") return tokens.status.warning;
-  if (lane === "running") return tokens.status.running;
-  if (lane === "review") return tokens.status.success;
-  return tokens.foregroundMuted;
-}
-
 /** The board's agents and how it sends to them; null where the board offers neither. */
 export function useSlackForward(): { agents: ReadonlyMap<string, TaskCard>; send: (agentId: string, text: string) => Promise<void> } | null {
   const agents = useContext(BoardAgentsContext);
@@ -97,7 +92,10 @@ export function SlackAgentPicker(props: {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const targets = useMemo(() => forwardTargets(props.agents.values(), query), [props.agents, query]);
+  const spawned = useSpawned();
+  const assistantId = useOverseerId();
+  // Only the person's own agents: one another agent started reports to that agent.
+  const targets = useMemo(() => forwardTargets([...props.agents.values()].filter((card) => !card.subagent && !boardHides(card, { projectOf: new Map(), spawned, hiddenProjects: [], showSpawned: false, searching: false, noProject: "", assistantId })), query), [props.agents, query, spawned, assistantId]);
   const chosen = chosenId ? props.agents.get(chosenId) ?? null : null;
   const names = useAgentNames();
   const projectOf = useProjectMap();
@@ -177,7 +175,7 @@ export function SlackAgentPicker(props: {
               autoFocus
               autoCapitalize="none"
               autoCorrect={false}
-              placeholder="Send to which agent? Search title or project"
+              placeholder="Send to which agent?"
               placeholderTextColor={tokens.foregroundMuted}
               onSubmitEditing={() => { if (targets[0]) setChosenId(targets[0].id); }}
               style={[{ flex: 1, height: 32, fontSize: F.sm, color: tokens.foreground }, INPUT]}
@@ -194,14 +192,17 @@ export function SlackAgentPicker(props: {
             return (
               <Pressable key={card.id} testID={`slack-agent-option-${card.id}`} accessibilityRole="button" accessibilityLabel={`Send to ${name}`} onPress={() => setChosenId(card.id)}
                 style={{ flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 6, paddingVertical: 5, borderRadius: 6, backgroundColor: project ? withAlpha(project.color, tokens.isDark ? 0.14 : 0.16) : "transparent", borderLeftWidth: project ? 4 : 0, borderLeftColor: project?.color }}>
-                <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: laneColor(card.lane, tokens) }} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text numberOfLines={1} style={{ fontSize: F.sm, fontWeight: "600", color: tokens.foreground }}>{name}</Text>
                   <Text numberOfLines={1} style={{ fontSize: F.sm, color: tokens.foregroundMuted }}>
-                    {project ? <Text style={{ fontSize: F.sm, fontWeight: "700", color: projectInk(project.color, tokens.isDark) }}>{`${project.name} · `}</Text> : null}
                     {[shortState(card), lastActive(card) ? formatRelative(now - lastActive(card), "en") : null].filter(Boolean).join(" · ")}
                   </Text>
                 </View>
+                {project ? (
+                  <View style={{ flexShrink: 0, maxWidth: "45%", borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, backgroundColor: lookColors(project.color, tokens.isDark).solid }}>
+                    <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: "600", color: "#ffffff" }}>{project.name}</Text>
+                  </View>
+                ) : null}
               </Pressable>
             );
           })}

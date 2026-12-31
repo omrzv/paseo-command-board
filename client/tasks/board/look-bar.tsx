@@ -3,7 +3,7 @@ import { Platform, Pressable, ScrollView, View } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import type { PluginTheme } from "@getpaseo/plugin";
 import type { BoardProject } from "../../../shared/projects-rpc";
-import { withAlpha } from "../../components/theme-tokens";
+import { mix, withAlpha } from "../../components/theme-tokens";
 import { useHover } from "../../ui/use-hover";
 import { NO_PROJECT, setShowSpawned, soloProject, toggleProjectHidden, useBoardFilter } from "../board-filter";
 import { setBoardView, useBoardView } from "../board-view";
@@ -144,7 +144,7 @@ export function TagChips(props: { board: BoardController; theme: PluginTheme; ma
     return <View style={{ width: 8, height: 8, borderRadius: 4, borderWidth: off ? 1.5 : 0, borderColor: color, backgroundColor: off ? "transparent" : color }} />;
   };
   return (
-    <View testID="project-strip" onLayout={(event) => setWidth(Math.floor(event.nativeEvent.layout.width))} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 2, zIndex: open ? 40 : 1 }}>
+    <View testID="project-strip" onLayout={(event) => setWidth(Math.floor(event.nativeEvent.layout.width))} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4, zIndex: open ? 40 : 1 }}>
       <Pressable testID="project-chip-show-all" accessibilityRole="button" accessibilityState={{ selected: nothingHidden }} accessibilityLabel="Show all tags" onPress={showAll}
         style={{ height: HEIGHT, paddingHorizontal: 8, borderRadius: 7, justifyContent: "center", backgroundColor: nothingHidden ? withAlpha(tokens.foreground, 0.07) : "transparent" }}>
         <Text style={{ fontSize: FONT, fontWeight: "600", color: nothingHidden ? tokens.foreground : tokens.accentText }}>All</Text>
@@ -155,10 +155,9 @@ export function TagChips(props: { board: BoardController; theme: PluginTheme; ma
           <Pressable key={tag.id} testID={`project-chip-${tag.id}`} accessibilityRole="button" accessibilityState={{ selected: !off }} accessibilityLabel={`${off ? "Show" : "Hide"} tag ${tag.name}`}
             onPress={(event) => press(tag, event)} onLongPress={() => setEditing(tag)}
             {...({ onContextMenu: (event: { preventDefault(): void }) => { event.preventDefault(); setEditing(tag); }, title: `${off ? "Show" : "Hide"} ${tag.name} \u00b7 ${alt}click: only this \u00b7 right-click: edit` } as object)}
-            style={(state) => ({ flexShrink: 0, height: HEIGHT, paddingHorizontal: 7, borderRadius: 7, flexDirection: "row", alignItems: "center", gap: 5, opacity: off ? 0.5 : 1, backgroundColor: (state as { hovered?: boolean }).hovered ? withAlpha(tokens.foreground, 0.06) : "transparent" })}>
-            {dot(tag, off)}
-            <Text numberOfLines={1} style={{ fontSize: FONT, color: off ? tokens.foregroundMuted : tokens.foreground, textDecorationLine: off ? "line-through" : "none" }}>{tag.name}</Text>
-            {counts.get(tag.id) ? <Text style={{ fontSize: FONT, color: tokens.foregroundMuted }}>{counts.get(tag.id)}</Text> : null}
+            style={(state) => { const solid = lookColors(tag.color, tokens.isDark).solid; const over = (state as { hovered?: boolean }).hovered; return { flexShrink: 0, height: HEIGHT - 2, paddingHorizontal: 8, borderRadius: 7, borderWidth: 1, borderColor: off ? withAlpha(solid, 0.55) : "transparent", flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: off ? (over ? withAlpha(solid, 0.12) : "transparent") : over ? mix(solid, "#ffffff", 0.1) : solid }; }}>
+            <Text numberOfLines={1} style={{ fontSize: 13.6, fontWeight: "600", color: off ? tokens.foregroundMuted : "#ffffff", textDecorationLine: off ? "line-through" : "none" }}>{tag.name}</Text>
+            {counts.get(tag.id) ? <Text style={{ fontSize: 13.6, color: off ? tokens.foregroundMuted : "rgba(255,255,255,0.88)" }}>{counts.get(tag.id)}</Text> : null}
           </Pressable>
         );
       })}

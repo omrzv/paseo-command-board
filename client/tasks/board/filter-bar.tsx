@@ -20,6 +20,7 @@ import { MENU_EDGE, menuWidth, type MenuSection } from "../../ui/menu/menu-model
 import { LABEL_GAP, nextBarLayout, type BarBoxes, type BarLayout, type Box } from "./label-fit";
 import type { BoardController } from "./use-board";
 import { LaneWidthMark } from "./lane-width-mark";
+import { newLook } from "../look";
 import { useReducedMotion } from "../../ui/use-reduced-motion";
 import { useSwitchSpace } from "../../ui/use-switch-space";
 import { liftStyle, scaleStyle, surfaceLift } from "../cards/surface-lift";
@@ -94,7 +95,7 @@ function MoreActions({ board, theme, items, updateAvailable }: { board: BoardCon
       testID="desktop-toolbar-more"
     />
     {updateAvailable ? <View testID="desktop-more-update-dot" pointerEvents="none" style={{ position: "absolute", bottom: 2, right: 2, width: 4, height: 4, borderRadius: 2, backgroundColor: UPDATE_INDICATOR_COLOR }} /> : null}
-    {open ? <CascadeMenu theme={theme} width={menuWidth(200, scale, window.width - MENU_EDGE * 2)} fitContent top={toolbarButtonSize(scale) + 6} align="right" onClose={() => setOpen(false)} testID="desktop-more-menu" sections={[{ key: "more", items: [
+    {open ? <CascadeMenu theme={theme} width={menuWidth(newLook() ? 290 : 200, scale, window.width - MENU_EDGE * 2)} fitContent top={toolbarButtonSize(scale) + 6} align="right" onClose={() => setOpen(false)} testID="desktop-more-menu" sections={[{ key: "more", items: [
       { key: "refresh", label: board.strings.refreshTasks, icon: "RefreshCw", shortcut: "⌥R", disabled: busy, onSelect: press },
       ...items,
     ] }]} /> : null}

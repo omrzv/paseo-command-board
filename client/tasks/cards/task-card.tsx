@@ -624,10 +624,10 @@ function TaskCardViewImpl(given: TaskCardViewProps) {
   const parentProject = useAgentProject(card.parent?.id);
   const boardProject = ownProject ?? parentProject;
   const cardShape = useCardShape();
-  const short = useCardView() === "short" || cardShape === "lines";
+  const short = useCardView() === "short" || cardShape === "cells";
   const askDismissed = useAskDismissed(card.id, card.ask?.at ?? 0);
   // This fork's look: a short card is drawn by how much it needs the person (`look-card.tsx`).
-  const lookShape: LookShape | null = newLook() && short ? (cardShape === "lines" ? "row" : cardStrength(card, askDismissed)) : null;
+  const lookShape: LookShape | null = newLook() && short ? (cardShape === "cells" ? "cell" : cardStrength(card, askDismissed)) : null;
   const shownTitle = useRevealedTitle(streamedTitle || (titleUpdate.state === "done" ? titleUpdate.title : card.title),
     Boolean(streamedTitle) || titleUpdate.state === "done", props.animated !== false);
   const updatingTitle = titleUpdate.state === "running" || titleUpdate.state === "done" && shownTitle !== titleUpdate.title;

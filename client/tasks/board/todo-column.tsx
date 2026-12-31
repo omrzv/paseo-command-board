@@ -212,7 +212,7 @@ export function TodoColumn(props: { theme: PluginTheme; width: number; visible: 
         />
       </View>}
       {startedNote ? <Text testID="todo-started-note" numberOfLines={2} style={{ marginRight: 8, marginBottom: 6, fontSize: F.sm, color: tokens.success }}>{startedNote}</Text> : null}
-      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets scrollEnabled={!drag.dragging} style={{ flex: 1 }} contentContainerStyle={look ? { gap: 1, paddingBottom: 12 } : { gap: 6, paddingRight: 8, paddingBottom: 16 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets scrollEnabled={!drag.dragging} style={{ flex: 1 }} contentContainerStyle={look ? { gap: 4, paddingBottom: 12 } : { gap: 6, paddingRight: 8, paddingBottom: 16 }}>
         {openTodos.length === 0 ? <Text style={{ fontSize: F.sm, color: tokens.foregroundMuted, paddingVertical: 8 }}>Nothing to remember. Add anything above.</Text> : null}
         {withDropLines(openTodos, drag, "todos", tokens.accent, (todo) => (
           <TodoRow key={todo.id} todo={todo} tokens={tokens} open={open === todo.id} today={today} tomorrow={tomorrow} drag={drag} members={members} onGive={(memberId) => give(todo, memberId)}
@@ -303,8 +303,9 @@ function TodoRow(props: {
   const paint = lookColors(project?.color, tokens.isDark);
   const boxColor = overdue && !project ? tokens.danger : paint.dot;
   return (
-    <View ref={(node) => { rootRef.current = node; register?.(node); }} collapsable={false} testID={`todo-${todo.id}`} style={look ? { borderRadius: 8, paddingHorizontal: 7, paddingVertical: 4, gap: 7, opacity: props.drag?.dragging === todo.id ? 0.4 : todo.done && !props.open ? 0.6 : 1,
-      backgroundColor: props.open ? (tokens.isDark ? tokens.surface2 : "#ffffff") : hovered ? withAlpha(tokens.foreground, 0.045) : "transparent", ...(props.open && !tokens.isDark ? { boxShadow: "0 0 0 1px rgba(18,22,32,.07), 0 1px 3px rgba(18,22,32,.07)" } : null) } : { borderRadius: 10, borderWidth: 1, borderColor: props.open ? withAlpha(tokens.accent, 0.6) : project ? withAlpha(project.color, tokens.isDark ? 0.45 : 0.6) : tokens.card.border, backgroundColor: project ? mix(tokens.card.background, project.color, tokens.isDark ? 0.15 : 0.2) : tokens.card.background, padding: 8, paddingLeft: props.drag ? 2 : 8, overflow: "hidden", gap: 6, opacity: props.drag?.dragging === todo.id ? 0.4 : todo.done && !props.open ? 0.6 : 1 }}>
+    <View ref={(node) => { rootRef.current = node; register?.(node); }} collapsable={false} testID={`todo-${todo.id}`} style={look ? { borderRadius: 8, paddingRight: 8, paddingLeft: props.drag && Platform.OS === "web" ? 20 : 10, paddingVertical: 5, gap: 7, overflow: "hidden", opacity: props.drag?.dragging === todo.id ? 0.4 : todo.done && !props.open ? 0.6 : 1,
+      backgroundColor: mix(props.open ? (tokens.isDark ? tokens.surface2 : "#ffffff") : tokens.card.background, project ? paint.solid : tokens.foreground, (project ? (tokens.isDark ? 0.24 : 0.15) : 0.03) + (hovered && !props.open ? 0.04 : 0)), ...(props.open && !tokens.isDark ? { boxShadow: "0 0 0 1px rgba(18,22,32,.07), 0 1px 3px rgba(18,22,32,.07)" } : null) } : { borderRadius: 10, borderWidth: 1, borderColor: props.open ? withAlpha(tokens.accent, 0.6) : project ? withAlpha(project.color, tokens.isDark ? 0.45 : 0.6) : tokens.card.border, backgroundColor: project ? mix(tokens.card.background, project.color, tokens.isDark ? 0.15 : 0.2) : tokens.card.background, padding: 8, paddingLeft: props.drag ? 2 : 8, overflow: "hidden", gap: 6, opacity: props.drag?.dragging === todo.id ? 0.4 : todo.done && !props.open ? 0.6 : 1 }}>
+      {look ? <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 3.5, backgroundColor: project ? paint.solid : withAlpha(tokens.foreground, 0.2) }} /> : null}
       {look ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: todo.done }} accessibilityLabel={todo.done ? "Mark not done" : "Mark done"} onPress={() => props.onPatch({ done: !todo.done })} hitSlop={8}
@@ -314,14 +315,14 @@ function TodoRow(props: {
           <Pressable accessibilityRole="button" accessibilityLabel={props.open ? "Close task" : "Open task"} onPress={props.onToggleOpen} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6 }}>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text numberOfLines={props.open ? undefined : 2} style={{ fontSize: 13.8, color: tokens.foreground, textDecorationLine: todo.done ? "line-through" : "none" }}>{todo.title}</Text>
-              {project ? <Text testID="todo-project-name" numberOfLines={1} style={{ fontSize: 12.3, fontWeight: "600", color: paint.ink }}>{project.name}</Text> : null}
+              {project ? <View style={{ alignSelf: "flex-start", maxWidth: "100%", marginTop: 2, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, backgroundColor: paint.solid }}><Text testID="todo-project-name" numberOfLines={1} style={{ fontSize: 12, fontWeight: "600", color: "#ffffff" }}>{project.name}</Text></View> : null}
             </View>
             {todo.notes && !props.open ? <Icon name="StickyNote" size={11} color={tokens.foregroundMuted} /> : null}
             {todo.agentId ? <Icon name="Bot" size={11} color={tokens.foregroundMuted} /> : null}
             {todo.due ? <Text style={{ fontSize: 12.5, color: dueColor, fontWeight: overdue || dueToday ? "600" : "400" }}>{shortDue(todo.due, props.today, props.tomorrow)}</Text> : null}
           </Pressable>
           {/* The grip comes out under the pointer, over the row's end; a finger always has it. */}
-          {props.drag ? <View style={Platform.OS === "web" ? { position: "absolute", left: -7, top: 0, bottom: 0, width: 10, opacity: hovered || props.drag.dragging === todo.id ? 1 : 0 } : undefined}><DragHandle drag={props.drag} dragKey={todo.id} color={tokens.foregroundMuted} /></View> : null}
+          {props.drag ? <View style={Platform.OS === "web" ? { position: "absolute", left: -17, top: 0, bottom: 0, width: 16, opacity: hovered || props.drag.dragging === todo.id ? 1 : 0 } : undefined}><DragHandle drag={props.drag} dragKey={todo.id} color={tokens.foregroundMuted} /></View> : null}
         </View>
       ) : <>
       {project ? <View pointerEvents="none" testID="todo-project-stripe" style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: tokens.isDark ? 4 : 5, backgroundColor: project.color }} /> : null}

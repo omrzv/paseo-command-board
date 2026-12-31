@@ -1,10 +1,12 @@
-import React from "react";
+import React, { useSyncExternalStore } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { mix, withAlpha } from "../../components/theme-tokens";
 import { useHover } from "../../ui/use-hover";
 import { tipProps } from "../cards/card-hints";
 import type { TaskTokens } from "../cards/tokens";
+import { memberColor, type Member } from "../../../shared/team-rpc";
+import { lookColors } from "../look-colors";
 import { TaskText as Text } from "../typography";
 
 /** This fork's look: what Slack, My tasks and Team share: initials, small icon buttons, the headers' text sizes. */
@@ -18,10 +20,33 @@ export function initials(name: string): string {
   return letters.toUpperCase();
 }
 
-export function Initials(props: { name: string; tokens: TaskTokens; size?: number }) {
+let team: readonly Member[] = [];
+const teamListeners = new Set<() => void>();
+
+/** The Team column tells who has which colour, so a person looks the same in Slack. */
+export function rememberTeam(members: readonly Member[]): void {
+  if (members.length === team.length && members.every((member, index) => member.id === team[index]!.id && member.name === team[index]!.name && member.colorIndex === team[index]!.colorIndex)) return;
+  team = members;
+  for (const listener of teamListeners) listener();
+}
+
+/** Draws again when the team's colours arrive. */
+export function useTeamColors(): void {
+  useSyncExternalStore((listener) => { teamListeners.add(listener); return () => { teamListeners.delete(listener); }; }, () => team, () => team);
+}
+
+/** A person's own colour, the same everywhere their name shows, when the team list gives them none. */
+export function personColor(name: string, isDark: boolean): string {
+  const key = name.toLowerCase();
+  const member = team.find((entry) => entry.name.toLowerCase() === key) ?? team.find((entry) => entry.name.toLowerCase().split(/\s+/)[0] === key.split(/\s+/)[0]);
+  if (member) return memberColor(member, isDark);
+  return memberColor({ id: name.toLowerCase(), colorIndex: null }, isDark);
+}
+
+export function Initials(props: { name: string; tokens: TaskTokens; size?: number; color?: string }) {
   const size = props.size ?? 21;
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, flexShrink: 0, alignItems: "center", justifyContent: "center", backgroundColor: mix(props.tokens.surface0, props.tokens.foreground, props.tokens.isDark ? 0.3 : 0.62) }}>
+    <View style={{ width: size, height: size, borderRadius: size / 2, flexShrink: 0, alignItems: "center", justifyContent: "center", backgroundColor: props.color ? lookColors(props.color, props.tokens.isDark).solid : mix(props.tokens.surface0, props.tokens.foreground, props.tokens.isDark ? 0.3 : 0.62) }}>
       <Text style={{ fontSize: 9.8, fontWeight: "700", color: "#ffffff" }}>{initials(props.name)}</Text>
     </View>
   );

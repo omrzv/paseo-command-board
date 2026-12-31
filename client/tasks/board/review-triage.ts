@@ -38,9 +38,13 @@ function stamp(value: string | null | undefined): number {
   return Number.isFinite(at) ? at : 0;
 }
 
-export function reviewSection(card: TaskCard, now: number): ReviewSection {
-  const last = Math.max(stamp(card.timing.updatedAt), card.ask?.at ?? 0);
-  if (last > 0 && now - last > OLDER_AFTER_MS) return "older";
+function lastTouched(card: TaskCard): number {
+  return Math.max(stamp(card.timing.updatedAt), card.ask?.at ?? 0);
+}
+
+export function reviewSection(card: TaskCard, now: number, keepOlder = false): ReviewSection {
+  const last = lastTouched(card);
+  if (!keepOlder && last > 0 && now - last > OLDER_AFTER_MS) return "older";
   if (card.status === "failed") return "do";
   switch (card.ask?.kind) {
     case "decision": return "decide";
@@ -63,9 +67,9 @@ function pressing(left: TaskCard, right: TaskCard): number {
 }
 
 /** The review cards in inbox order (the same card objects), each card's place by id, and how many each fold holds. */
-export function triageReview(cards: readonly TaskCard[], now: number, open: ReviewFolds["open"]): { cards: TaskCard[]; triage: Record<string, ReviewTriage>; folds: ReviewFolds } {
+export function triageReview(cards: readonly TaskCard[], now: number, open: ReviewFolds["open"], keepOlder = false): { cards: TaskCard[]; triage: Record<string, ReviewTriage>; folds: ReviewFolds } {
   const bySection = new Map<ReviewSection, TaskCard[]>(REVIEW_SECTIONS.map((section) => [section, []]));
-  for (const card of cards) bySection.get(card.parent ? "check" : reviewSection(card, now))!.push(card);
+  for (const card of cards) bySection.get(card.parent ? "check" : reviewSection(card, now, keepOlder))!.push(card);
   const out: TaskCard[] = [];
   const places: Record<string, ReviewTriage> = {};
   for (const section of REVIEW_SECTIONS) {
@@ -104,13 +108,21 @@ export function triageReview(cards: readonly TaskCard[], now: number, open: Revi
   };
 }
 
-/** The lanes with To review as an inbox; any other lane, and a lane the person sorted, stay as they are. */
-export function withReviewInbox(lanes: Record<LaneId, LaneModel>, sorted: boolean, now: number, open: ReviewFolds["open"]): Record<LaneId, LaneModel> {
-  const review = lanes.review;
+/**
+ * The lanes with To review as an inbox; any other lane, and a lane the person
+ * sorted, stay as they are. With a `range` (the board's time range, null for
+ * all time) nothing folds by age: cards inside it all show, older ones are out.
+ */
+export function withReviewInbox(lanes: Record<LaneId, LaneModel>, sorted: boolean, now: number, open: ReviewFolds["open"], range?: { ms: number | null }): Record<LaneId, LaneModel> {
+  const all = lanes.review;
+  if (!all) return lanes;
+  const kept = range && range.ms !== null ? all.cards.filter((card) => { const last = lastTouched(card); return last === 0 || now - last <= range.ms!; }) : all.cards;
+  const review = kept.length === all.cards.length ? all : { ...all, cards: kept };
+  if (sorted && review !== all) return { ...lanes, review };
   if (sorted || !review) return lanes;
   // "Older" counts from the board's latest activity, not the clock: after a week away, nothing folds before something new happens.
   let latest = 0;
   for (const lane of Object.values(lanes)) for (const card of lane.cards) latest = Math.max(latest, stamp(card.timing.updatedAt));
-  const { cards, triage, folds } = triageReview(review.cards, latest > 0 ? Math.min(now, latest) : now, open);
+  const { cards, triage, folds } = triageReview(review.cards, latest > 0 ? Math.min(now, latest) : now, open, range !== undefined);
   return { ...lanes, review: { ...review, cards, reviewTriage: triage, reviewFolds: folds } };
 }

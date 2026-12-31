@@ -3,6 +3,7 @@ import { Animated, Platform, Pressable, StyleSheet, View, type StyleProp, type T
 import { Icon } from "@getpaseo/plugin/client/ui";
 import type { PluginTheme } from "@getpaseo/plugin";
 import { TaskText as Text, HOST_FONT as F, HOST_LINE, useTasksFontScale, taskControlHeight } from "../typography";
+import { newLook } from "../look";
 import type { DoneWindow } from "../../../shared/tasks-settings";
 import { DONE_WINDOWS } from "../../../shared/tasks-settings";
 import { useHover } from "../../ui/use-hover";
@@ -384,6 +385,7 @@ export function HoverPressable(
 /** A lane's colour: the hue of its status icon. */
 export function laneHue(theme: PluginTheme, lane: LaneId): string {
   const status = taskTokens(theme).status;
+  if (newLook() && (lane === "done" || lane === "archived")) return theme.colors.foregroundMuted;
   return lane === "needs_input" ? status.warning : lane === "running" ? status.running : theme.colors.accent;
 }
 

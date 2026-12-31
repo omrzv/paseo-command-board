@@ -9,7 +9,7 @@ import type { PermissionButton } from "../actions";
 import { flushAnswer, queueAnswer, undoAnswer, useAgentSend, usePendingAnswer } from "../actions/pending-answers";
 import type { TodoSummary } from "../data/todo-summary";
 import type { TasksLanguage } from "../i18n";
-import { cardAge, stateWords, type CardStrength } from "../look-card-model";
+import { cardAge, reviewSentence, stateWords, type CardStrength } from "../look-card-model";
 import { WASH, type LookColors } from "../look-colors";
 import type { TaskCard } from "../model";
 import { TaskText as Text } from "../typography";
@@ -27,29 +27,30 @@ import type { TaskTokens } from "./tokens";
  */
 const WEB = Platform.OS === "web";
 
-/** `lines`: the Tags view, where a card is one line. */
-export const CardShape = createContext<"cards" | "lines">("cards");
+/** `cells`: the table by tag, where every card is white on its tag's row. */
+export const CardShape = createContext<"cards" | "cells">("cards");
 export const useCardShape = () => useContext(CardShape);
 
-export type LookShape = CardStrength | "row";
+export type LookShape = CardStrength | "cell";
 
 /** The card's own box; the lane sets the space between cards. */
 export function lookCardStyle(options: { shape: LookShape; colors: LookColors; tokens: TaskTokens; compact: boolean; hovered: boolean; current: boolean; focused: boolean; highlighted: boolean; done: boolean }): ViewStyle {
   const { shape, colors, tokens, compact, hovered } = options;
-  const filled = shape === "solid" || shape === "wash";
-  const wash = mix(tokens.card.background, colors.solid, tokens.isDark ? WASH.dark : WASH.light);
-  const rest = shape === "solid" ? colors.solid : shape === "wash" ? wash : "transparent";
-  const background = options.highlighted && !filled ? tokens.card.highlight
-    : options.current && !filled ? withAlpha(colors.dot, tokens.isDark ? 0.26 : 0.16)
-      : hovered ? (filled ? mix(rest, tokens.isDark || shape === "solid" ? "#ffffff" : "#000000", 0.05) : withAlpha(tokens.foreground, 0.05)) : rest;
-  const ring = options.highlighted ? tokens.accent : options.current && filled ? tokens.foreground : null;
+  // Every card is a card: filled while it waits, a strong wash to review, a light one while it runs or is done, white in the table.
+  const wash = (amount: number) => mix(tokens.card.background, colors.solid, tokens.isDark ? amount * 1.5 : amount);
+  const rest = shape === "solid" ? colors.solid : shape === "wash" ? wash(WASH.light) : shape === "cell" ? (tokens.isDark ? mix(tokens.card.background, "#ffffff", 0.05) : "#ffffff") : wash(options.done ? 0.06 : 0.11);
+  const background = options.highlighted && shape !== "solid" ? tokens.card.highlight : hovered ? mix(rest, tokens.isDark || shape === "solid" ? "#ffffff" : "#000000", 0.04) : rest;
+  const ring = options.highlighted ? tokens.accent : options.current ? (shape === "cell" ? colors.solid : tokens.foreground) : null;
+  const edge = shape === "solid" ? "transparent" : shape === "cell" ? withAlpha(tokens.foreground, tokens.isDark ? 0.1 : 0.05) : withAlpha(colors.solid, tokens.isDark ? 0.4 : options.done ? 0.2 : 0.32);
   return {
-    paddingHorizontal: filled ? (compact ? 12 : 9) : compact ? 10 : 6,
-    paddingVertical: shape === "row" ? (compact ? 9 : 3) : filled ? (compact ? 10 : 7) : options.done ? (compact ? 9 : 4) : compact ? 9 : 6,
-    borderRadius: filled ? 8 : 6,
+    paddingHorizontal: compact ? 12 : 9,
+    paddingVertical: compact ? 10 : options.done && shape !== "cell" ? 5 : 7,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: edge,
     backgroundColor: background,
-    ...(ring ? { boxShadow: `0 0 0 1.5px ${tokens.surface0}, 0 0 0 3px ${ring}` } : null),
-    ...(WEB ? ({ outlineStyle: options.focused ? "solid" : undefined, outlineWidth: 1, outlineColor: tokens.foregroundMuted, outlineOffset: filled ? 2 : 0, cursor: "pointer" } as object) : null),
+    ...(ring ? { boxShadow: `0 0 0 1.5px ${tokens.surface0}, 0 0 0 3px ${ring}` } : shape === "cell" && !tokens.isDark ? { boxShadow: "0 1px 2px rgba(18,22,32,.08)" } : null),
+    ...(WEB ? ({ outlineStyle: options.focused ? "solid" : undefined, outlineWidth: 1, outlineColor: tokens.foregroundMuted, outlineOffset: 2, cursor: "pointer" } as object) : null),
   } as ViewStyle;
 }
 
@@ -60,17 +61,17 @@ function AgeText(props: TimeSource & { card: TaskCard; style: TextStyle }) {
 }
 
 /** One answer on a filled card: white for the first, a lighter patch of the card for the rest. */
-function Answer(props: { label: string; icon?: string; primary: boolean; colors: LookColors; compact: boolean; small?: boolean; onSolid: boolean; tokens: TaskTokens; disabled?: boolean; testID: string; onPress(): void }) {
+function Answer(props: { label: string; icon?: string; primary: boolean; colors: LookColors; compact: boolean; /** The table: black and grey, as its cards are white. */ plain?: boolean; onSolid: boolean; tokens: TaskTokens; disabled?: boolean; testID: string; onPress(): void }) {
   const { hovered, hoverProps } = useHover();
   const { colors, tokens, onSolid } = props;
-  const fill = onSolid ? (props.primary ? "#ffffff" : withAlpha("#ffffff", hovered ? 0.32 : 0.22)) : props.primary ? colors.solid : withAlpha(tokens.foreground, hovered ? 0.13 : 0.07);
+  const fill = onSolid ? (props.primary ? "#ffffff" : withAlpha("#ffffff", hovered ? 0.32 : 0.22)) : props.primary ? (props.plain ? tokens.foreground : colors.solid) : withAlpha(tokens.foreground, hovered ? 0.13 : 0.07);
   // Text on white keeps the light theme's dark ink in both themes.
-  const ink = onSolid ? (props.primary ? mix(colors.solid, "#000000", 0.18) : "#ffffff") : props.primary ? "#ffffff" : tokens.foreground;
-  const height = props.compact ? 36 : props.small ? 20 : 23;
+  const ink = onSolid ? (props.primary ? mix(colors.solid, "#000000", 0.18) : "#ffffff") : props.primary ? (props.plain ? tokens.surface0 : "#ffffff") : tokens.foreground;
+  const height = props.compact ? 36 : 23;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={props.label} testID={props.testID} disabled={props.disabled} onPress={props.onPress} {...hoverProps} {...tipProps(props.label)}
       hitSlop={props.compact ? 4 : 0}
-      style={{ ...(props.icon ? { width: height } : props.small ? { flexShrink: 1, maxWidth: 170 } : { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 72 }), height, paddingHorizontal: props.icon ? 0 : 7, borderRadius: 6, alignItems: "center", justifyContent: "center",
+      style={{ ...(props.icon ? { width: height } : { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 72 }), height, paddingHorizontal: props.icon ? 0 : 7, borderRadius: 6, alignItems: "center", justifyContent: "center",
         backgroundColor: hovered && props.primary && onSolid ? "#f1f2f4" : fill, opacity: props.disabled ? 0.5 : 1 }}>
       {props.icon ? <Icon name={props.icon} size={13} color={ink} /> : <Text numberOfLines={1} style={{ fontSize: props.compact ? 14 : 12.5, fontWeight: "600", color: ink }}>{props.label}</Text>}
     </Pressable>
@@ -129,7 +130,7 @@ export function LookBody(props: LookBodyProps) {
   const send = useAgentSend();
   const { pending, error } = usePendingAnswer(card.id);
   const solid = shape === "solid";
-  const row = shape === "row";
+  const cell = shape === "cell";
   const failed = card.status === "failed";
   const waits = card.lane === "needs_input" || (card.lane === "review" && card.ask?.kind === "decision" && !props.dismissed);
   const calm = card.lane === "done" || card.lane === "archived";
@@ -137,13 +138,14 @@ export function LookBody(props: LookBodyProps) {
   const second = solid ? withAlpha("#ffffff", 0.9) : shape === "wash" ? withAlpha(tokens.foreground, 0.72) : tokens.foregroundMuted;
   const title = compact ? 15.5 : 14.2;
   const small = compact ? 14 : 12.5;
+  const review = card.lane === "review" ? reviewSentence(card, props.dismissed) : null;
   const words = stateWords(card, { dismissed: props.dismissed, todo: props.todo });
   const time = <View {...props.timeHint}><AgeText card={card} now={props.now} clock={props.clock} style={{ fontSize: small, color: second, fontVariant: ["tabular-nums"] }} /></View>;
 
   // What can be answered here: a request's own buttons, or the one question of a decision.
   const decision = waits && card.lane === "review" && card.ask?.decisions.length === 1 ? card.ask.decisions[0]! : null;
   const answers: ReactNode[] = [];
-  const base = { colors, tokens, compact, small: row, onSolid: solid };
+  const base = { colors, tokens, compact, plain: cell, onSolid: solid };
   if (card.lane === "needs_input") {
     const plan = card.permission?.kind === "plan";
     // The primary answer leads; a question's own options keep their order.
@@ -162,10 +164,10 @@ export function LookBody(props: LookBodyProps) {
   }
   const pendingRow = pending ? <Pending agentId={card.id} due={pending.due} text={pending.text} color={main} /> : null;
 
-  const check = props.onCheck ? <CheckButton {...props} onPress={props.onCheck} size={compact ? 36 : row ? 20 : 24} /> : null;
+  const check = props.onCheck ? <CheckButton {...props} onPress={props.onCheck} size={compact ? 36 : 24} /> : null;
   const mark = card.lane === "running"
     ? props.animated === false ? <Ring color={colors.dot} /> : <SpinnerRing size={13} color={colors.dot} />
-    : <View style={{ width: 13, alignItems: "center" }}><View style={{ width: waits && row ? 9 : 7, height: waits && row ? 9 : 7, borderRadius: 5, backgroundColor: failed ? tokens.danger : colors.dot }} /></View>;
+    : <View style={{ width: 13, alignItems: "center" }}><View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: failed ? tokens.danger : colors.dot }} /></View>;
   const marks = (
     <>
       {card.scheduled ? <Icon name="CalendarClock" size={12} color={second} /> : null}
@@ -191,42 +193,38 @@ export function LookBody(props: LookBodyProps) {
     </View>
   ) : null;
 
-  // The Tags view, and done cards in a lane: one line.
-  if (row || (shape === "line" && calm)) {
-    const strong = row && (waits || card.lane === "review");
-    return (
-      <View style={{ minHeight: compact ? 22 : 20, flexDirection: "row", alignItems: "center", gap: 7 }} testID="task-card-line">
-        {mark}
-        <Text numberOfLines={1} testID="task-card-title" style={{ flexShrink: row ? 1 : 1, maxWidth: row && !compact ? "46%" : undefined, fontSize: title, fontWeight: strong ? "600" : "400", color: calm ? withAlpha(tokens.foreground, 0.78) : main }}>{props.name}</Text>
-        {marks}
-        {row ? <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 7 }}>{pendingRow ?? <>{state(1)}{pr}{parent}</>}</View> : <>{failed ? state(1) : null}{parent}<View style={{ flex: 1 }} /></>}
-        {row && !pending && !compact ? <View style={{ flexDirection: "row", gap: 4, flexShrink: 1 }}>{answers}</View> : null}
-        {row ? check : null}
-        {time}
-      </View>
-    );
-  }
-
-  const tag = props.tag ? solid || shape === "wash" ? (
-    <View style={{ flexShrink: 0, maxWidth: "50%", borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, backgroundColor: solid ? withAlpha("#ffffff", 0.2) : colors.solid }}>
+  const tag = props.tag && !cell ? (
+    <View style={{ flexShrink: 0, maxWidth: "60%", borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, backgroundColor: solid ? withAlpha("#ffffff", 0.2) : colors.solid }}>
       <Text numberOfLines={1} testID="task-card-project-name" style={{ fontSize: compact ? 13 : 12, fontWeight: "600", color: "#ffffff" }}>{props.tag}</Text>
     </View>
-  ) : <Text numberOfLines={1} testID="task-card-project-name" style={{ flexShrink: 0, maxWidth: "50%", fontSize: small, fontWeight: "600", color: colors.ink }}>{props.tag}</Text> : null;
+  ) : null;
+  const running = card.lane === "running";
+  // What to read before answering or checking: whole, never cut.
+  const full = card.lane === "needs_input" || review;
+  const said = { fontSize: compact ? 14.5 : 13.4, lineHeight: compact ? 20 : 18 } as const;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      {shape === "line" ? <View style={{ alignSelf: "flex-start", paddingTop: compact ? 4 : 2 }}>{mark}</View> : null}
       <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <Text numberOfLines={1} testID="task-card-title" style={{ flex: 1, minWidth: 0, fontSize: title, fontWeight: shape === "line" ? "500" : "600", color: main }}>{props.name}</Text>
+          {running ? mark : null}
+          <Text numberOfLines={review ? 2 : 1} testID="task-card-title" style={{ flex: 1, minWidth: 0, fontSize: title, fontWeight: "600", color: calm ? withAlpha(tokens.foreground, 0.85) : main }}>{props.name}</Text>
           {marks}
           {time}
         </View>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          {tag}
-          {state(solid && props.hovered ? 4 : 1)}
-          {pr}
-          {parent}
-        </View>
+        {review ? (
+          <>
+            {review.summary ? <Text testID="task-card-sentence" style={{ ...said, color: review.ask ? second : main }}>{review.summary}</Text> : null}
+            {review.ask ? <Text testID="task-card-ask" style={{ ...said, fontWeight: "600", color: main }}>{review.ask}</Text> : null}
+          </>
+        ) : full ? <Text testID="task-card-sentence" style={{ ...said, color: main }}>{words.text}{words.strong ? <Text style={{ fontWeight: "600", color: main }}>{` ${words.strong}`}</Text> : null}</Text> : null}
+        {tag || !full || pr || parent ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            {tag}
+            {full ? null : state(1)}
+            {pr}
+            {parent}
+          </View>
+        ) : null}
         {pendingRow || answers.length ? <View testID="task-card-answers" style={{ flexDirection: "row", flexWrap: "wrap", gap: 5, marginTop: 3 }}>{pendingRow ?? answers}</View> : null}
         {error ? <Text style={{ fontSize: small, color: solid ? "#ffffff" : tokens.danger }}>{error}</Text> : null}
       </View>
@@ -242,7 +240,7 @@ function Ring(props: { color: string }) {
 function CheckButton(props: LookBodyProps & { size: number; onPress(): void }) {
   const { hovered, hoverProps } = useHover();
   const { tokens, colors } = props;
-  const plain = props.shape === "row";
+  const plain = props.shape === "cell";
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={props.checkLabel} testID="task-card-read" disabled={props.checkPending} onPress={props.onPress} hitSlop={props.compact ? 6 : 3} {...hoverProps} {...tipProps(props.checkLabel)}
       style={{ width: props.size, height: props.size, flexShrink: 0, borderRadius: 7, alignItems: "center", justifyContent: "center", opacity: props.checkPending ? 0.5 : 1,

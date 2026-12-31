@@ -48,6 +48,20 @@ export function stateWords(card: TaskCard, options: { dismissed?: boolean; todo?
   return { text: capital(shortState(card)) };
 }
 
+/** The first sentence of a summary (older ones hold two). A dot inside a name such as INDEX.md does not end it. */
+export function firstSentence(text: string): string {
+  const line = oneLine(text);
+  return /^.*?[.!?](?=\s+\S)/.exec(line)?.[0] ?? line;
+}
+
+/** A card to review: what the agent did, and what it asks of the person when it asks something. Whole sentences. */
+export function reviewSentence(card: TaskCard, dismissed = false): { summary: string; ask: string } {
+  const asked = !dismissed && card.ask && card.ask.kind !== "done" && card.ask.kind !== "working" ? oneLine(card.ask.ask) : "";
+  const summary = card.status === "failed" ? (card.error ? oneLine(card.error) : "Failed") : card.insight?.summary ? firstSentence(card.insight.summary) : "";
+  if (!summary && !asked) return { summary: capital(shortState(card)), ask: "" };
+  return { summary: summary === asked ? "" : summary, ask: asked };
+}
+
 /** "5m", "2h", "3d": how long it waits, runs, or has been finished; empty when not known. */
 export function cardAge(card: Pick<TaskCard, "lane" | "timing" | "waitingOnSubtasks" | "permission">, now: number): string {
   const { timing } = card;

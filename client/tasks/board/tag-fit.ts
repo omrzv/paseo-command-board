@@ -3,7 +3,7 @@
  * some do not. Widths are estimates from the names' lengths, a little wide, so
  * a chip never shows cut.
  */
-export function tagsThatFit(names: readonly string[], width: number, charWidth = 6.9, extra = 38, more = 64): number {
+export function tagsThatFit(names: readonly string[], width: number, charWidth = 6.9, extra = 40, more = 64): number {
   let used = 0;
   let fits = 0;
   for (const [index, name] of names.entries()) {

@@ -3,10 +3,11 @@ import type { Meeting } from "../../shared/calendar-rpc";
 import type { BoardProject } from "../../shared/projects-rpc";
 import { setNewLookForTests } from "../../client/tasks/look";
 import { contrastRatio, lookColors, SOLID_CONTRAST } from "../../client/tasks/look-colors";
-import { answerableDecision, cardAge, cardStrength, stateWords } from "../../client/tasks/look-card-model";
+import { answerableDecision, cardAge, cardStrength, firstSentence, reviewSentence, stateWords } from "../../client/tasks/look-card-model";
 import { dayBlocks, dayRange } from "../../client/tasks/board/day-line-model";
 import { tagsThatFit } from "../../client/tasks/board/tag-fit";
-import { tagColumns, tagColumnsFor, tagGroups } from "../../client/tasks/board/tags-model";
+import { TABLE_LANES, tableLayout, tagCardOrder, tagRows } from "../../client/tasks/board/tags-model";
+import { tagIcon } from "../../client/tasks/board/tag-icon";
 import { boardLaneLayout, laneWidthIn } from "../../client/tasks/board/navigation";
 import { boardLaneOrder, type LaneId, type TaskCard } from "../../client/tasks/model";
 
@@ -118,21 +119,47 @@ describe("the board's look: tags", () => {
     expect(some).toBeLessThan(4);
   });
 
-  it("groups open cards by tag, what waits first; a subtask goes with its parent's tag", () => {
-    const lanes = (over: Partial<Record<LaneId, TaskCard[]>>) => Object.fromEntries((["needs_input", "review", "running", "done", "archived"] as const).map((id) => [id, { cards: over[id] ?? [] }])) as unknown as Parameters<typeof tagGroups>[2];
-    const tags = [tag("lab"), tag("board"), tag("quiet")];
-    const tagOf = new Map([["1", tags[0]!], ["2", tags[0]!], ["3", tags[1]!], ["5", tags[1]!]]);
-    const { groups, quiet } = tagGroups(tags, tagOf, lanes({
+  it("puts every card in its tag's row and its lane's column; a subtask goes with its parent's tag", () => {
+    const lanes = (over: Partial<Record<LaneId, TaskCard[]>>) => Object.fromEntries((["needs_input", "review", "running", "done", "archived"] as const).map((id) => [id, { cards: over[id] ?? [] }])) as unknown as Parameters<typeof tagRows>[2];
+    const tags = [tag("old"), tag("lab"), tag("board"), tag("quiet")];
+    const tagOf = new Map([["1", tags[1]!], ["2", tags[1]!], ["3", tags[2]!], ["5", tags[2]!], ["6", tags[0]!]]);
+    const { rows, quiet } = tagRows(tags, tagOf, lanes({
       running: [card({ id: "1" }), card({ id: "child", parent: { id: "3" } })],
       needs_input: [card({ id: "2" })],
       review: [card({ id: "3" }), card({ id: "4" })],
-      done: [card({ id: "5" })],
+      done: [card({ id: "5" }), card({ id: "6" }), card({ id: "7", parent: { id: "6" } }), card({ id: "8", parent: { id: "6" } })],
     }));
-    expect(groups.map((group) => [group.tag?.id ?? null, group.open.map((item) => item.id), group.done.length])).toEqual([["lab", ["2", "1"], 0], ["board", ["3", "child"], 1], [null, ["4"], 0]]);
-    expect(quiet.map((group) => group.tag?.id)).toEqual(["quiet"]);
-    const columns = tagColumns(groups, tagColumnsFor(1100));
-    expect(columns).toHaveLength(2);
-    expect(columns.flat()).toHaveLength(3);
-    expect(tagColumnsFor(700)).toBe(1);
+    const shape = rows.map((row) => [row.tag?.id ?? null, ...TABLE_LANES.map((lane) => row.cells[lane].map((item) => item.id).join(" "))]);
+    expect(shape).toEqual([["lab", "2", "", "1", ""], ["board", "", "3", "child", "5"], [null, "", "4", "", ""], ["old", "", "", "", "6 7 8"]]);
+    expect(quiet.map((item) => item.id)).toEqual(["quiet"]);
+    expect(tagCardOrder(rows)).toEqual(["2", "1", "3", "child", "5", "4", "6", "7"]);
+  });
+
+  it("fits the table to the board and only scrolls it once the columns get too narrow", () => {
+    expect(tableLayout(1130).total).toBe(1130);
+    const { columns, total } = tableLayout(1130);
+    expect(TABLE_LANES.reduce((sum, lane) => sum + columns[lane], 0)).toBeLessThan(total);
+    expect(columns.review).toBeGreaterThan(columns.done);
+    expect(tableLayout(500).total).toBeGreaterThan(500);
+  });
+
+  it("gives every tag a picture, the same one each time", () => {
+    for (const name of ["Lab", "Talks", "Something else", "", null]) expect(tagIcon(name)).toMatch(/^[A-Z]/);
+    expect(tagIcon("Something else")).toBe(tagIcon("Something else"));
+  });
+});
+
+describe("the board's look: a review card's sentence", () => {
+  it("takes the first whole sentence, past dots inside names", () => {
+    expect(firstSentence("Sorted v1.2 files; INDEX.md is ready. More follows.")).toBe("Sorted v1.2 files; INDEX.md is ready.");
+    expect(firstSentence("No dot at all")).toBe("No dot at all");
+  });
+
+  it("says what was done and what is asked, once each", () => {
+    const insight = { summary: "Done and checked." };
+    expect(reviewSentence(card({ insight, ask: { kind: "action", ask: "Pick one" } }))).toEqual({ summary: "Done and checked.", ask: "Pick one" });
+    expect(reviewSentence(card({ insight, ask: { kind: "action", ask: "Pick one" } }), true).ask).toBe("");
+    expect(reviewSentence(card({ insight, ask: { kind: "done", ask: "Nothing" } })).ask).toBe("");
+    expect(reviewSentence(card({}))).toEqual({ summary: "Ready for review", ask: "" });
   });
 });
